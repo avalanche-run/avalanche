@@ -6,6 +6,8 @@ Delta validates the exported document at its manifest admission boundary.
 
 from __future__ import annotations
 
+import re
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
@@ -14,6 +16,32 @@ from .machine_host import MachineOpSpec
 from .mapping import MapSpec
 from .policies import StepPolicy, WaitSpec
 from .run_steps import RunOpSpec
+
+MIN_REACTION_INTERVAL_SECONDS = 60
+_CRON_BASELINE = datetime(2000, 1, 1, tzinfo=UTC)
+_RANDOM_CRON_MEMBER = re.compile(r"(?i:r)(?:\(\d+-\d+\))?(?:/\d+)?")
+
+
+def _valid_reaction_cron(expression: str) -> bool:
+    """Five fields, each one valid, and a time that comes around.
+
+    A random member (``R``) is refused because every host must compute the same
+    ticks; an expression that never matches (``0 0 31 2 *``) has no next tick.
+    """
+    # Imported here so that importing the SDK does not load croniter for the
+    # machines, nearly all of them, that have no cron reaction.
+    from croniter import CroniterBadDateError, croniter
+
+    fields = expression.split()
+    if len(fields) != 5 or not croniter.is_valid(expression):
+        return False
+    if any(_RANDOM_CRON_MEMBER.fullmatch(member) for f in fields for member in f.split(",")):
+        return False
+    try:
+        croniter(expression, _CRON_BASELINE).get_next(datetime)
+    except CroniterBadDateError:
+        return False
+    return True
 
 
 class MachineTransitionSpec(BaseModel):
@@ -29,14 +57,43 @@ class MachineTimerSpec(BaseModel):
     target: str
 
 
-class MachineStateSpec(BaseModel):
+class MachineReactionSpec(BaseModel):
+    """Work a state runs without leaving it, on exactly one trigger.
+
+    The trigger is a fixed interval, a five-field UTC cron expression, or an event.
+    """
+
     model_config = ConfigDict(extra="forbid", frozen=True)
     work: str
+    interval_seconds: float | None = Field(
+        default=None, allow_inf_nan=False, exclude_if=lambda value: value is None
+    )
+    cron: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    event: str | None = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
+    payload_schema: dict[str, JsonValue] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+class MachineStateSpec(BaseModel):
+    """One state: its entry work, its ways out, and its exit work and reactions.
+
+    The exit work and the reactions are left out of the exported JSON when unset.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    work: str | None = Field(default=None, exclude_if=lambda value: value is None)
     initial: bool = False
     final: bool = False
     defer: tuple[str, ...] = ()
     transitions: tuple[MachineTransitionSpec, ...] = ()
     timers: tuple[MachineTimerSpec, ...] = ()
+    exit_work: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    reactions: tuple[MachineReactionSpec, ...] = Field(
+        default=(), exclude_if=lambda value: not value
+    )
 
 
 class MachineMapSpec(MapSpec):
@@ -135,14 +192,73 @@ class MachineSpec(BaseModel):
         if len(set(self.key_fields)) != len(self.key_fields):
             raise ValueError("duplicate machine key fields")
         for name, state in self.states.items():
-            if state.work not in self.work_graphs:
+            if state.work is not None and state.work not in self.work_graphs:
                 raise ValueError(f"unknown work graph for state {name}")
             if state.final and (state.transitions or state.timers):
                 raise ValueError(f"final state {name} has outgoing transitions")
+            if state.final and state.exit_work is not None:
+                raise ValueError(f"final state {name} has an exit hook")
+            if state.final and state.reactions:
+                raise ValueError(f"final state {name} has reactions")
+            if not (
+                state.final
+                or state.work is not None
+                or state.transitions
+                or state.timers
+                or state.reactions
+            ):
+                raise ValueError(
+                    f"state {name} can never do anything: it has no entry hook, "
+                    "transitions, deadlines or reactions"
+                )
             events = [transition.event for transition in state.transitions]
             if len(events) != len(set(events)):
                 raise ValueError(f"duplicate event transition in state {name}")
             for edge in (*state.transitions, *state.timers):
                 if edge.target not in self.states:
                     raise ValueError(f"unknown target state {edge.target}")
+            if state.exit_work is not None:
+                if state.exit_work not in self.work_graphs:
+                    raise ValueError(f"unknown exit work graph for state {name}")
+                if self.work_graphs[state.exit_work].emits:
+                    raise ValueError(f"exit work for state {name} declares events")
+            reacted: set[str] = set()
+            for reaction in state.reactions:
+                if reaction.work not in self.work_graphs:
+                    raise ValueError(f"unknown reaction work graph for state {name}")
+                triggers = (reaction.interval_seconds, reaction.cron, reaction.event)
+                if sum(trigger is not None for trigger in triggers) != 1:
+                    raise ValueError(
+                        f"a reaction in state {name} needs exactly one trigger: "
+                        "interval_seconds, cron or event"
+                    )
+                if reaction.payload_schema is not None and reaction.event is None:
+                    raise ValueError(
+                        f"a reaction in state {name} has a payload schema but no event"
+                    )
+                if (
+                    reaction.interval_seconds is not None
+                    and reaction.interval_seconds < MIN_REACTION_INTERVAL_SECONDS
+                ):
+                    raise ValueError(
+                        f"a reaction interval in state {name} is under "
+                        f"{MIN_REACTION_INTERVAL_SECONDS} seconds"
+                    )
+                if reaction.cron is not None and not _valid_reaction_cron(reaction.cron):
+                    raise ValueError(
+                        f"reaction cron {reaction.cron!r} in state {name} is not a valid "
+                        "five-field expression"
+                    )
+                if reaction.event is None:
+                    continue
+                if reaction.event in events:
+                    raise ValueError(
+                        f"event {reaction.event!r} in state {name} is both a transition "
+                        "and a reaction"
+                    )
+                if reaction.event in reacted:
+                    raise ValueError(
+                        f"event {reaction.event!r} in state {name} has two reactions"
+                    )
+                reacted.add(reaction.event)
         return self
