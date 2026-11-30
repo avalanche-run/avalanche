@@ -284,8 +284,8 @@ def history_reads(page, run_id: str) -> int:
 def host_neutral(page, url: str, evidence: Path) -> list[dict]:
     """A host with its own vocabulary and a slow first snapshot, at both acceptance sizes.
 
-    The timeline mounts after the host's loading fallback, so its sizing must attach
-    late; `admitted`/`parked` are live only because the host declares them; receipt
+    The run's first snapshot arrives after the page has rendered, so the timeline's
+    sizing must attach late; the host publishes the shared run statuses; receipt
     ids are 64 hex characters; machine reads follow the update stream, and poll only
     while the run is live, with backoff.
     """
@@ -296,7 +296,8 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
     ):
         page.set_viewport_size(size)
         page.goto(url + "?host&run=machine-1")
-        expect(page.get_by_test_id("host-loading")).to_be_visible()
+        # The page renders progressively: the host's loading surface covers only the
+        # catalog, so the run's slow first snapshot does not hide the page behind it.
         timeline = page.locator(".workspace-timeline")
         expect(timeline).to_be_visible()
         graph = page.locator(".run-graph-shell")
@@ -307,7 +308,7 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
         cover = page.evaluate(TIMELINE_COVER)
         assert cover == {"covered": [], "controls": []}, (tag, cover)
         geometry = arc_geometry(page, f"host-{tag}-run-horizontal", 4)
-        # `admitted` is live on this host: no snapshot banner, Cancel offered.
+        # A running run is live on this host: no snapshot banner, Cancel offered.
         banner = page.get_by_text("Viewing a run snapshot", exact=True)
         expect(banner).to_have_count(0)
         expect(page.get_by_role("button", name="Cancel run", exact=True)).to_be_visible()
@@ -372,7 +373,7 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
             }"""
         )
         assert fit["line_right"] <= fit["panel_right"] and fit["overflowing"] == 0, (tag, fit)
-        # `parked` (the machine waiting between state entries) is still live on this host.
+        # A machine waiting between state entries is `waiting`, still live on this host.
         expect(current_state(page)).to_contain_text("ready")
         # The deferred event shows in the timeline from the host's event facts.
         expect(
@@ -380,7 +381,7 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
         ).to_have_count(1)
         show_runs(page)
         status = page.locator(".run-list-row.active [data-status]")
-        expect(status).to_have_attribute("data-status", "parked")
+        expect(status).to_have_attribute("data-status", "waiting")
         expect(banner).to_have_count(0)
         expect(page.get_by_role("button", name="Cancel run", exact=True)).to_be_visible()
         page.screenshot(path=str(evidence / f"31-host-{tag}-long-receipt.png"))
@@ -519,14 +520,22 @@ def scenario(page, url: str, evidence: Path) -> dict:
     expect(page.get_by_role("button", name=RERUN)).to_have_count(0)
     expect(page.get_by_role("table")).to_have_count(0)
     expect(page.get_by_role("button", name="Refresh instances")).to_have_count(0)
-    # The deferred event, plus the events the current state accepts.
-    expect(waits.locator('[data-wait-kind="event"]')).to_have_count(1)
-    expect(waits.locator('[data-wait-kind="accepts"]')).to_have_count(1)
+    # The run was interrupted in its first entry: the host reports it as waiting
+    # with a reason, and the page says so first and offers the retry.
+    pending = waits.get_by_role("list", name="Pending")
+    expect(pending.locator("li").first).to_have_attribute("data-pending-kind", "held")
+    expect(actions.get_by_role("button", name="Retry entry", exact=True)).to_be_visible()
+    # Then the deferred event, plus the events the current state accepts.
+    expect(pending.locator('li[data-pending-kind="deferred"]')).to_have_count(1)
+    expect(pending.locator('li[data-pending-kind="accepts"]')).to_have_count(1)
     arcs.append(arc_geometry(page, "run-horizontal", 4))
     page.screenshot(path=str(evidence / "01-machine-run.png"))
 
-    actions.get_by_role("button", name="Retry state entry", exact=True).click()
+    actions.get_by_role("button", name="Retry entry", exact=True).click()
     expect(waits.locator('[data-entry-id="e2:enter"]')).to_be_visible()
+    # The retried run is no longer held: no interruption line, no retry offered.
+    expect(pending.locator('li[data-pending-kind="held"]')).to_have_count(0)
+    expect(actions.get_by_role("button", name="Retry entry", exact=True)).to_have_count(0)
     # Hovering an entry highlights its state on the graph.
     waits.locator('[data-entry-id="e2:enter"]').hover()
     expect(graph.locator(".react-flow__node.timeline-highlight")).to_have_count(1)
@@ -535,8 +544,8 @@ def scenario(page, url: str, evidence: Path) -> dict:
     open_state_entry(page, 2)
     expect(graph.locator(".react-flow__edge-machine")).to_have_count(0)
     expect(graph.locator(".react-flow__node")).to_have_count(3)
-    expect(graph.get_by_label("Map items")).to_be_visible()
-    expect(graph.get_by_role("button", name="Inspect e2.fanout[0]")).to_be_visible()
+    # A mapped step shows its items as marks on its own card, not as child cards.
+    expect(graph.get_by_label("2 map items")).to_be_visible()
     detail = waits
     expect(detail.get_by_role("list", name="Pending")).to_contain_text("Approve entry 2?")
     page.screenshot(path=str(evidence / "02-state-entry-detail.png"))
@@ -618,7 +627,9 @@ def scenario(page, url: str, evidence: Path) -> dict:
     )
     # Clicking a state on the machine graph filters the timeline to that state.
     graph.get_by_role("button", name="Inspect review", exact=True).click()
-    expect(waits.locator(".run-timeline-filter")).to_contain_text("state review")
+    # The scope chip atop the bottom pane names the state and clears the filter.
+    scope = page.locator('.run-log-pane .run-pane-scope-chip[data-scoped="true"]')
+    expect(scope).to_contain_text("review")
     states = waits.locator("[data-entry-id]").evaluate_all(
         "els => els.map(e => [e.dataset.state, e.dataset.entryId])"
     )
@@ -626,7 +637,8 @@ def scenario(page, url: str, evidence: Path) -> dict:
         state == "review" or "enter" in entry or "leave" in entry for state, entry in states
     ), states
     page.screenshot(path=str(evidence / "04b-state-filter.png"))
-    waits.get_by_role("button", name="Show all", exact=True).click()
+    scope.get_by_role("button").click()
+    expect(scope).to_have_count(0)
 
     # The timer advances in the host without a click; the arc counts down too.
     send_panel.get_by_label("Event", exact=True).select_option("advance")
@@ -655,7 +667,7 @@ def scenario(page, url: str, evidence: Path) -> dict:
     page.get_by_role("button", name="Current definition", exact=True).click()
     start_run(page, 45, 1)
     expect(selected_row).to_contain_text("acme/api #45")
-    actions.get_by_role("button", name="Retry state entry", exact=True).click()
+    actions.get_by_role("button", name="Retry entry", exact=True).click()
     actions.get_by_role("button", name="Send event", exact=True).click()
     send_panel.get_by_label("Event", exact=True).select_option("advance")
     send.get_by_role("button", name="Send event").click()
@@ -712,7 +724,7 @@ def scenario(page, url: str, evidence: Path) -> dict:
     expect(graph.locator(".node-card")).to_have_count(3)
     # The run pane keeps the tab last shown (Timeline): its steps are listed there too.
     expect(
-        run_timeline(page).locator('[data-timeline-kind="step-started"]').first
+        run_timeline(page).locator('[data-timeline-kind="step-finished"]').first
     ).to_be_visible()
     page.get_by_role("tab", name="Logs").click()
     expect(page.get_by_text("fetched document")).to_be_visible()
@@ -751,7 +763,9 @@ def scenario(page, url: str, evidence: Path) -> dict:
     row = page.locator(".run-list-row")
     expect(row).to_have_count(1)
     expect(row).to_have_attribute("data-run-history", "expired")
-    expect(row).to_contain_text("acme/api #7")
+    # The narrow runs panel drops whole fields that do not fit beside "expired";
+    # the key label stays in the row's accessible name.
+    expect(row).to_have_attribute("aria-label", re.compile(r"^acme/api #7, "))
     expect(row).to_contain_text("expired")
     badge = page.locator('.run-graph-shell [data-run-history="expired"]')
     expect(badge).to_be_visible()
@@ -771,10 +785,12 @@ def scenario(page, url: str, evidence: Path) -> dict:
     page.screenshot(path=str(evidence / "14b-expired-state-entry.png"))
     page.get_by_test_id("flow-nav").click()
     flow_row = page.locator('.run-list-row[data-run-history="expired"]')
-    expect(flow_row).to_contain_text("doc-3")
+    expect(flow_row).to_have_attribute("aria-label", re.compile(r"^doc-3, "))
     flow_row.click()
     expect(badge).to_be_visible()
-    expect(page.locator(".run-list-row.active")).to_contain_text("doc-3")
+    expect(page.locator(".run-list-row.active")).to_have_attribute(
+        "aria-label", re.compile(r"^doc-3, ")
+    )
     page.screenshot(path=str(evidence / "16-expired-keyed-flow-run.png"))
     expired_calls = page.evaluate("window.machineHarness.calls")
     assert not [

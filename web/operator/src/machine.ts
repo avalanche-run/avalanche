@@ -55,12 +55,37 @@ export interface MachineInstance {
   /** Absolute Unix seconds, never a relative delay. */
   due: number | null;
   finished: boolean;
+  /**
+   * Why the host holds this unfinished run, when it does (local operator):
+   * `outcome_unknown` after a restart interrupted the state's work, `state_missing`
+   * when the loaded definition no longer has the run's state. The run's status
+   * stays `waiting`; the reason is the only sign.
+   */
+  reason?: string | null;
   /** Host-resolved definition for this run (pinned for deployment-based hosts). */
   machine_spec?: MachineSpec;
   /** Local operator extension; receipt admission is distinct from later event facts. */
   /** `payload` is omitted by hosts that keep event payloads out of the run read (Delta). */
   pending_events?: { event: string; receipt_id: string; payload?: JsonValue }[];
   receipts?: MachineEventReceipt[];
+}
+/** The held runs a person resumes with a retry of the state entry, by host reason. */
+export const MACHINE_HELD_REASONS: Record<string, { title: string; detail: string }> = {
+  outcome_unknown: {
+    title: "Interrupted",
+    detail:
+      "the operator restarted during this state's work; retry the entry or cancel the run",
+  },
+  state_missing: {
+    title: "Needs attention",
+    detail: "this state is not in the current definition; restore it, then retry the entry",
+  },
+};
+/** The entry of `MACHINE_HELD_REASONS` for an unfinished run the host holds. */
+export function machineHeld(instance: MachineInstance) {
+  return instance.finished || !instance.reason
+    ? undefined
+    : MACHINE_HELD_REASONS[instance.reason];
 }
 export interface MachineStateEntryNode {
   state: string;

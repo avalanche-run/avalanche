@@ -326,6 +326,7 @@ function enter(
   item.state = state;
   item.status = source === "cancel" ? "cancelled" : state === "closed" ? "final" : "waiting";
   item.finished = state === "closed";
+  item.reason = null;
   item.accepts = spec.states[state].transitions.map((t) => t.event);
   item.due = state === "ready" ? now + 6 : null;
   entries.get(runId)!.set(item.entry, {
@@ -400,7 +401,7 @@ class FakeOperatorApi implements OperatorApi {
   }
   async getLatestRunSnapshot(runId: string) {
     record("snapshot", runId);
-    // The foreign host answers slowly: the page shows its loading fallback first.
+    // The foreign host answers slowly: the page renders before this first snapshot.
     if (foreignHost) await new Promise((resolve) => setTimeout(resolve, 800));
     // Retention removed the history; the summary (status, label) stays readable.
     if (runs.get(runId)?.expired)
@@ -721,7 +722,9 @@ class FakeOperatorApi implements OperatorApi {
       run_id,
       deployment_id: "",
       state: "review",
-      status: "interrupted",
+      // What the local operator reports after a restart interrupted the entry's work.
+      status: "waiting",
+      reason: "outcome_unknown",
       entry: 1,
       version: 1,
       accepts: ["amend", "advance"],
@@ -765,7 +768,7 @@ class FakeOperatorApi implements OperatorApi {
       workflowId: machine,
       flowName: machine,
       label: runKeyLabel(key),
-      status: "interrupted",
+      status: "waiting",
       createdSequence: String(instances.size),
       revision: "1",
       triggeredAt: Date.now() / 1000,

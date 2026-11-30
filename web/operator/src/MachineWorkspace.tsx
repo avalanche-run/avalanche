@@ -15,6 +15,7 @@ import type {
   MachineSpec,
   MachineTransition,
 } from "./machine";
+import { machineHeld } from "./machine";
 import type { FlowInfoMsg, InputFileAttachment } from "./model";
 import { parseRunInput } from "./RunControls";
 import { runKeyLabel } from "./runKey";
@@ -453,9 +454,7 @@ export function MachineRunActions({
   }, []);
   if (!instance || !enabled || instance.finished) return null;
   const sendable = sendableEvents(instance.machine_spec ?? spec, instance).length > 0;
-  const retryable = ["interrupted", "needs_attention", "indeterminate"].includes(
-    instance.status,
-  );
+  const retryable = machineHeld(instance) !== undefined;
   async function act(mutate: () => Promise<void>) {
     setBusy(true);
     setError(undefined);

@@ -17,6 +17,7 @@ import type {
   MachineStateEntry,
   MachineStateEntryEvent,
 } from "./machine";
+import { machineHeld } from "./machine";
 import type { NodeSnapshotMsg, RunSnapshotMsg } from "./model";
 import type { WaitCard } from "./RunWaitPanel";
 
@@ -81,7 +82,7 @@ export interface TimelineEntry {
 /** Something the run is waiting for now, pinned above the timeline. */
 export interface PendingItem {
   id: string;
-  kind: "timer" | "deferred" | "accepts" | "wait";
+  kind: "held" | "timer" | "deferred" | "accepts" | "wait";
   title: string;
   detail?: string;
   /** Absolute Unix seconds a pending timer fires at. */
@@ -792,6 +793,16 @@ export function machinePending(
   const items: PendingItem[] = [];
   const state = instance.state ?? undefined;
   const declaration = state ? spec?.states[state] : undefined;
+  const held = machineHeld(instance);
+  if (held)
+    items.push({
+      id: "held",
+      kind: "held",
+      title: `${held.title} in ${state ?? "its state"} (entry ${instance.entry})`,
+      detail: held.detail,
+      state,
+      entry: instance.entry,
+    });
   if (instance.due !== null && state) {
     const timer = declaration?.timers[0];
     items.push({

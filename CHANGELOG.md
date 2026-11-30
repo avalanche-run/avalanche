@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The run page of a state machine run now says when the run is held and offers
+  "Retry entry". After the operator restarts in the middle of a state's work, the
+  timeline's Pending list starts with "Interrupted in <state> (entry N)"; when the
+  run's state is no longer in the definition, it starts with "Needs attention".
+  Before, such a run looked like an ordinary waiting run and only
+  `ava run retry RUN_ID --entry` could resume it.
+
 ## 0.20.40
 
 - The Avalanche skill has a getting-started file: how to create a starter project with
