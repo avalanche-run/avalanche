@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.41
 
 - The run page of a state machine run now says when the run is held and offers
   "Retry entry". After the operator restarts in the middle of a state's work, the
