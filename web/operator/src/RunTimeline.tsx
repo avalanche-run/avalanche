@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import type { HookRun } from "./machine";
 import { formatElapsedSeconds } from "./elapsedDuration";
 import { WaitStatus } from "./RunStatusBadge";
 import { formatRemaining } from "./machineGraph";
@@ -72,7 +73,7 @@ export interface RunTimelineProps {
   onHover: (focus: TimelineFocus | undefined) => void;
   onSelect: (entry: TimelineEntry | undefined) => void;
   /** Opens a machine state entry's steps on the graph (absent: no Steps action). */
-  onOpenStateEntry?: (entry: number, reaction?: number) => void;
+  onOpenStateEntry?: (entry: number, reaction?: HookRun) => void;
   /** Shows the entry's step or state entry logs in the Logs tab (absent: no Logs action). */
   onOpenLogs?: (entry: TimelineEntry) => void;
   /** An inline action for a pending row (a decision form). */

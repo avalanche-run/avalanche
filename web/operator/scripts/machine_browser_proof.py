@@ -439,6 +439,64 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
     return checks
 
 
+def exit_hook(page, url: str, evidence: Path) -> dict:
+    """A state with an exit hook: its card row, its runs' lines before each move, their
+    steps through the selector."""
+    rows_text = ["on entry: deploy", "on exit: release_lock"]
+    page.goto(url + "?exit&workflow=deployer&run=machine-3")
+    current = current_state(page)
+    expect(current.locator("[data-hook-row]")).to_have_text(rows_text)
+    timeline = run_timeline(page)
+
+    def line(entry_id: str):
+        return timeline.locator(f'[data-entry-id="{entry_id}"]')
+
+    # Each exit hook run sits under the entry being left, just before the move, and
+    # the move is shown whatever its outcome.
+    expect(line("e1:exit")).to_contain_text("Exit hook release_lock ran in deploying (entry 1)")
+    expect(line("e1:exit")).to_have_attribute("data-status", "succeeded")
+    expect(line("e1:exit")).to_contain_text("took 2.4s")
+    expect(line("e2:exit")).to_have_attribute("data-status", "failed")
+    expect(line("e2:exit")).to_contain_text("failed")
+    expect(line("e2:leave")).to_contain_text("Left deploying (entry 2) → deploying")
+    ids = timeline.locator("[data-entry-id]").evaluate_all(
+        "els => els.map(e => e.getAttribute('data-entry-id'))"
+    )
+    for entry in (1, 2):
+        exit_at, leave_at = ids.index(f"e{entry}:exit"), ids.index(f"e{entry}:leave")
+        assert exit_at + 1 == leave_at, (entry, ids)
+    expect(line("e3:exit")).to_have_count(0)
+    line("e2:leave").scroll_into_view_if_needed()
+    page.screenshot(path=str(evidence / "47-exit-hook-run.png"))
+
+    # The failed run's line opens to its steps; the selector names the exit hook.
+    line("e2:exit").scroll_into_view_if_needed()
+    line("e2:exit").locator("button[aria-pressed]").click()
+    line("e2:exit").get_by_role("button", name="Steps", exact=True).click()
+    nav = page.get_by_role("navigation", name="Machine state entry")
+    choice = nav.get_by_label("Hook run")
+    expect(choice).to_have_value("exit")
+    expect(choice.locator("option")).to_have_text(["Entry hook", "Exit hook · failed"])
+    steps = page.locator(".run-graph-shell .node-card")
+    expect(steps).to_have_count(1)
+    expect(steps).to_contain_text("release_lock")
+    expect(steps).to_have_attribute("data-node-state", "failed")
+    page.screenshot(path=str(evidence / "48-exit-hook-run-steps.png"))
+    # Back to the entry hook, then the exit hook again from the selector.
+    choice.select_option("")
+    expect(steps.first).not_to_contain_text("release_lock")
+    choice.select_option("exit")
+    expect(steps).to_contain_text("release_lock")
+    reads = page.evaluate(
+        "() => window.machineHarness.calls.filter(c => c.method === 'exit').map(c => c.args[1])"
+    )
+    assert reads and set(reads) == {2}, reads
+    # The entry still being run has no exit hook choice yet.
+    nav.get_by_role("button", name="State machine", exact=True).click()
+    expect(current_state(page).locator("[data-hook-row]")).to_have_text(rows_text)
+    return {"exit_reads": len(reads)}
+
+
 def reactions(page, url: str, evidence: Path) -> dict:
     """A state with a timed reaction: card rows, reaction run lines, their steps, paging."""
     rows_text = [
@@ -965,6 +1023,7 @@ def scenario(page, url: str, evidence: Path) -> dict:
     host = host_neutral(page, url, evidence)
     return {
         "reactions": reactions(page, url, evidence),
+        "exit_hook": exit_hook(page, url, evidence),
         "host_neutral": host,
         "machine_canvas": machine_look,
         "flow_canvas": flow_look,

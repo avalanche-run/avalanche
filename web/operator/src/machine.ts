@@ -125,7 +125,11 @@ export interface MachineStateEntry {
   nodes: Record<string, MachineStateEntryNode>;
   /** Local operator extension: catalog revision that actually executed this state entry. */
   catalog_revision?: string;
+  /** The exit hook's run ("entry N, exit"), without its steps; absent when it has none. */
+  exit?: MachineReactionRun;
 }
+/** One run of a state entry's hooks: its entry hook (undefined), reaction M, or its exit hook. */
+export type HookRun = number | "exit";
 /**
  * One run of a reaction inside a state entry ("entry N, reaction M"): its timeline
  * line. `reaction` is the position of the reaction in the state's `reactions`.

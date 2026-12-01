@@ -204,6 +204,25 @@ export function useMachineReactionRun(
   );
 }
 
+/** A state entry's exit hook run with its steps, read like a reaction run. */
+export function useMachineExitRun(
+  api: OperatorApi,
+  runId: string | undefined,
+  entry: number | undefined,
+  selected: boolean,
+  live: boolean,
+  refreshKey: string,
+) {
+  const load = useCallback(
+    (signal: AbortSignal) => api.getMachineExitRun!(runId!, entry!, signal),
+    [api, runId, entry],
+  );
+  return useRead(
+    api.getMachineExitRun && runId && entry !== undefined && selected ? load : undefined,
+    { live, refreshKey },
+  );
+}
+
 /**
  * The run's waits (decision, event and sleep cards), read on each run change like
  * the machine reads (no fixed poll); absent when the host does not list waits.

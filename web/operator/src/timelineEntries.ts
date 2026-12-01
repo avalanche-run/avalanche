@@ -10,6 +10,7 @@
  */
 import { formatDelay, reactionEvents, reactionTrigger } from "./machineGraph";
 import type {
+  HookRun,
   MachineEventReceipt,
   MachineInstance,
   MachineReactionRun,
@@ -37,6 +38,7 @@ export type TimelineKind =
   | "step-retried"
   | "step-finished"
   | "reaction-run"
+  | "exit-hook"
   | "cancelled"
   | "outcome";
 
@@ -77,8 +79,8 @@ export interface TimelineEntry {
   arc?: TimelineArc;
   /** Step node (flow run node ID, or a state-entry-qualified step `e<entry>.<step>`). */
   nodeId?: string;
-  /** A reaction run's number inside `entry` ("entry N, reaction M"). */
-  reaction?: number;
+  /** The hook run inside `entry`: reaction M ("entry N, reaction M") or its exit hook. */
+  reaction?: HookRun;
   /** Sort key: state entry, phase within the state entry, offset, sequence. */
   sort: readonly [number, number, number, number];
 }
@@ -712,6 +714,26 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
         state,
         reaction: run.number,
         sort: [entry, PHASE_BODY, offset ?? Infinity, run.number],
+      });
+    }
+    // The exit hook runs once the way out is chosen, just before the state is left.
+    const exit = record?.exit;
+    if (exit) {
+      const done = exit.outcome ? REACTION_DONE[exit.outcome] : undefined;
+      entries.push({
+        id: `e${entry}:exit`,
+        kind: "exit-hook",
+        offset: wallOffset(exit.started_at),
+        at: exit.started_at,
+        title: `Exit hook${declaration?.exit_work ? ` ${declaration.exit_work}` : ""} ${done?.verb ?? "started"} in ${state} (entry ${entry})`,
+        detail: done?.word ?? "running",
+        took: span(exit.started_at, exit.ended_at),
+        status: exit.outcome ?? "running",
+        tone: done?.tone ?? "neutral",
+        entry,
+        state,
+        reaction: "exit",
+        sort: [entry, PHASE_EXIT, left ?? Infinity, 1],
       });
     }
     if (!transition) continue;

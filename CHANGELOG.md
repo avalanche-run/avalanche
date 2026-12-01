@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The operator UI can show a state's exit hook, which nothing can author yet.
+  The state's card gets a row, "on exit: release_lock". The exit hook's run has
+  a line under the state entry being left, just before "Left X", with its
+  outcome and duration; a failed run shows as failed and the move still follows
+  it. The step view's selector lists the exit hook with the entry hook and the
+  reaction runs, and the line opens to its steps.
+
 - The local operator can run a state's exit hook, which nothing can author yet.
   Once a way out of a state is chosen (a deadline, a returned event or an
   outside event), the exit work runs as "entry N, exit" on the state's current

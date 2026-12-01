@@ -282,6 +282,12 @@ export interface OperatorApi {
     reaction: number,
     signal?: AbortSignal,
   ): Promise<MachineReactionRunDetail>;
+  /** A state entry's exit hook run ("entry N, exit") with its steps. */
+  getMachineExitRun?(
+    runId: string,
+    entry: number,
+    signal?: AbortSignal,
+  ): Promise<MachineReactionRunDetail>;
   /**
    * `inputFiles` fill File fields of `payload` exactly as they fill a run input
    * (staged with `stageInputFile({ ..., event })`); the host binds them before it
@@ -1157,6 +1163,25 @@ export class GrpcWebOperatorApi implements OperatorApi {
     );
   }
 
+  async getMachineExitRun(
+    runId: string,
+    entry: number,
+    signal?: AbortSignal,
+  ): Promise<MachineReactionRunDetail> {
+    const result = await this.controlMachine({ op: "exit", run_id: runId, entry }, signal);
+    if (!isUnknownRecord(result) || result.entry !== entry || result.hook !== "exit")
+      throw new Error("Invalid machine exit hook run");
+    const { snapshot, ...rest } = result;
+    return {
+      ...(rest as unknown as MachineReactionRunDetail),
+      snapshot:
+        snapshot == null
+          ? undefined
+          : this.mapRunSnapshot(
+              RunSnapshotV2Message.fromJson(snapshot as never, { ignoreUnknownFields: true }),
+            ),
+    };
+  }
   async getMachineReactionRun(
     runId: string,
     entry: number,

@@ -228,6 +228,7 @@ export function machineHookRows(state: MachineState): string[] {
       const trigger = reactionTrigger(reaction);
       return trigger ? [`${trigger}: ${reaction.work}`] : [];
     }),
+    ...(state.exit_work ? [`on exit: ${state.exit_work}`] : []),
   ];
 }
 

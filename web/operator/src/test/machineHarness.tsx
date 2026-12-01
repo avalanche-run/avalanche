@@ -214,6 +214,43 @@ const pollerSpec: MachineSpec = {
   },
   work_graphs: {},
 };
+// A deployer whose `deploying` state releases a lock on the way out (an exit hook)
+// and can go back to itself. `?exit` opens a run of it that left `deploying` twice:
+// once after a successful exit hook, once after a failed one.
+const deployerSpec: MachineSpec = {
+  schema_version: "avalanche.machine/v1",
+  name: "deployer",
+  key_fields: ["release"],
+  input_schema: {
+    type: "object",
+    properties: { release: { type: "string" } },
+    required: ["release"],
+  },
+  initial: "deploying",
+  states: {
+    deploying: lifecycleState(
+      "deploy",
+      [
+        ["retry", "deploying"],
+        ["deployed", "live"],
+      ],
+      { initial: true, exit_work: "release_lock" },
+    ),
+    live: lifecycleState("announce", [], { final: true }),
+  },
+  work_graphs: {},
+};
+const deployer = FlowInfoMsg.create({
+  name: "deployer",
+  displayName: "Deployer",
+  workflowId: "deployer",
+  machineSpec: deployerSpec,
+  inputDeclarationJson: JSON.stringify({
+    type_name: "Release",
+    json_schema: deployerSpec.input_schema,
+    consumer_node_ids: [],
+  }),
+});
 const poller = FlowInfoMsg.create({
   name: "poller",
   displayName: "CI poller",
@@ -316,17 +353,23 @@ function stateEntrySnapshot(runId: string, entry: number, status: string): RunSn
         ],
   });
 }
-/** The host's snapshot of one reaction run: its own steps, qualified `e<entry>.r<M>.`. */
+/**
+ * The host's snapshot of one reaction run or exit hook run: its own steps, qualified
+ * `e<entry>.r<M>.` or `e<entry>.x.`.
+ */
 function reactionSnapshot(runId: string, run: MachineReactionRun): RunSnapshotMsg {
-  const work = ["check_ci", "morning_report", "triage"][run.reaction ?? 0];
-  const nodeId = `e${run.entry}.r${run.number}.${work}`;
+  const exit = run.hook === "exit";
+  const work = exit
+    ? "release_lock"
+    : ["check_ci", "morning_report", "triage"][run.reaction ?? 0];
+  const nodeId = exit ? `e${run.entry}.x.${work}` : `e${run.entry}.r${run.number}.${work}`;
   const status =
     run.outcome === "failed" ? "failed" : run.outcome === "succeeded" ? "success" : "running";
   return RunSnapshotMsg.create({
     operatorInstanceId: catalog.operatorInstanceId,
     asOfEventUlid: String(sequence).padStart(26, "0"),
     summary: RunSummaryMsg.create({ runId, workflowId: "poller", status }),
-    logPageToken: `logs:${runId}:${run.entry}:r${run.number}`,
+    logPageToken: `logs:${runId}:${run.entry}:${exit ? "x" : `r${run.number}`}`,
     topology: WorkflowTopologyMsg.create({
       nodeIds: [nodeId],
       nodeTypes: { [nodeId]: "step" },
@@ -361,7 +404,7 @@ const catalog = CatalogSnapshotMsg.create({
   operatorInstanceId: "machine-browser",
   revision: "1",
   asOfEventUlid: "00000000000000000000000001",
-  workflows: [flow, ordinary, lifecycle, poller],
+  workflows: [flow, ordinary, lifecycle, poller, deployer],
 });
 const calls: { method: string; args: JsonValue[] }[] = [];
 const instances = new Map<string, MachineInstance>();
@@ -705,6 +748,22 @@ class FakeOperatorApi implements OperatorApi {
     return structuredClone(
       page([...(reactionRuns.get(`${runId}:${entry}`) ?? [])].reverse(), request),
     );
+  }
+  async getMachineExitRun(runId: string, entry: number) {
+    record("exit", runId, entry);
+    const run = entries.get(runId)?.get(entry)?.exit;
+    if (!run) throw new Error("Exit hook run unavailable");
+    const snapshot = reactionSnapshot(runId, run);
+    return structuredClone({
+      ...run,
+      snapshot,
+      nodes: Object.fromEntries(
+        snapshot.nodes.map((node) => [
+          node.nodeId,
+          { state: node.status, kind: "step", deps: [], g: 0, attempts: 1 },
+        ]),
+      ),
+    });
   }
   async getMachineReactionRun(runId: string, entry: number, reaction: number) {
     record("reaction", runId, entry, reaction);
@@ -1149,6 +1208,94 @@ if (withReactions) {
       revision: "1",
       triggeredAt: entered,
       startedAt: entered,
+    }),
+  );
+}
+if (params.has("exit")) {
+  // machine-3: `deploying` entered three times. Entries 1 and 2 left it on `retry`,
+  // after their exit hook ran: it succeeded the first time and failed the second.
+  const now = Date.now() / 1000;
+  const start = now - 600;
+  const exitRun = (entry: number, at: number, outcome: "succeeded" | "failed") => ({
+    entry,
+    hook: "exit" as const,
+    number: 1,
+    reaction: null,
+    tick_at: null,
+    receipt_id: null,
+    started_at: at,
+    ended_at: at + 2.4,
+    outcome,
+    skipped_ticks: 0,
+    returned_event: null,
+  });
+  const left = (entry: number, at: number) => ({
+    entry,
+    state: "deploying",
+    snapshot: stateEntrySnapshot("machine-3", entry, "success"),
+    entered_at: at,
+    left_at: at + 120 + 2.5,
+    disposition: "retained" as const,
+    transition: {
+      from: "deploying",
+      to: "deploying",
+      entry,
+      event: "retry",
+      source: "external" as const,
+    },
+    catalog_revision: "21",
+    nodes: {},
+    exit: exitRun(entry, at + 120, entry === 1 ? "succeeded" : "failed"),
+  });
+  entries.set(
+    "machine-3",
+    new Map<number, MachineStateEntry>([
+      [1, left(1, start)],
+      [2, left(2, start + 200)],
+      [
+        3,
+        {
+          entry: 3,
+          state: "deploying",
+          snapshot: stateEntrySnapshot("machine-3", 3, "success"),
+          entered_at: start + 400,
+          left_at: null,
+          disposition: "current",
+          transition: null,
+          catalog_revision: "21",
+          nodes: {},
+        },
+      ],
+    ]),
+  );
+  instances.set("machine-3", {
+    machine: "deployer",
+    key: ["v42"],
+    run_id: "machine-3",
+    deployment_id: "",
+    state: "deploying",
+    status: "waiting",
+    entry: 3,
+    version: 1,
+    accepts: ["retry", "deployed"],
+    due: null,
+    finished: false,
+    machine_spec: deployerSpec,
+    pending_events: [],
+    receipts: [],
+  });
+  runs.set(
+    "machine-3",
+    RunSummaryMsg.create({
+      runId: "machine-3",
+      workflowId: "deployer",
+      flowName: "deployer",
+      label: runKeyLabel(["v42"]),
+      status: "waiting",
+      createdSequence: "3",
+      revision: "1",
+      triggeredAt: start,
+      startedAt: start,
     }),
   );
 }

@@ -1,4 +1,5 @@
 import { capText } from "./capText";
+import type { HookRun } from "./machine";
 import {
   type CSSProperties,
   type ReactNode,
@@ -19,6 +20,7 @@ import {
   machineStateEntries,
   useMachineHistory,
   useMachineInstance,
+  useMachineExitRun,
   useMachineReactionRun,
   useMachineStateEntry,
   useMachineStateEntryDetails,
@@ -602,18 +604,21 @@ export function WorkflowWorkspaceSurface({
       ? machineRead.value
       : undefined;
   const machineHistory = useMachineHistory(api, machineRunId, machineRefresh);
-  // `reaction` picks one reaction run of the entry; without it, the entry hook.
+  // `reaction` picks one reaction run of the entry, or its exit hook run; without it,
+  // the entry hook.
   const [stateEntrySelection, setStateEntrySelection] = useState<{
     runId: string;
     entry: number;
-    reaction?: number;
+    reaction?: HookRun;
   }>();
   const selectedStateEntry =
     stateEntrySelection && stateEntrySelection.runId === machineRunId
       ? stateEntrySelection.entry
       : undefined;
-  const selectedReaction =
+  const selectedHookRun =
     selectedStateEntry === undefined ? undefined : stateEntrySelection?.reaction;
+  const selectedExit = selectedHookRun === "exit";
+  const selectedReaction = typeof selectedHookRun === "number" ? selectedHookRun : undefined;
   const currentStateEntry =
     selectedStateEntry !== undefined &&
     selectedStateEntry === machineInstance?.entry &&
@@ -637,16 +642,27 @@ export function WorkflowWorkspaceSurface({
     currentStateEntry,
     `${machineInstance?.entry}:${machineInstance?.status}:${runRevision}`,
   );
-  const reactionRun =
-    selectedReaction !== undefined &&
-    reactionRunRead.value?.entry === selectedStateEntry &&
-    reactionRunRead.value?.number === selectedReaction
+  const exitRunRead = useMachineExitRun(
+    api,
+    machineRunId,
+    selectedStateEntry,
+    selectedExit,
+    currentStateEntry,
+    `${machineInstance?.entry}:${machineInstance?.status}:${runRevision}`,
+  );
+  const reactionRun = selectedExit
+    ? exitRunRead.value?.entry === selectedStateEntry && exitRunRead.value?.hook === "exit"
+      ? exitRunRead.value
+      : undefined
+    : selectedReaction !== undefined &&
+        reactionRunRead.value?.entry === selectedStateEntry &&
+        reactionRunRead.value?.number === selectedReaction
       ? reactionRunRead.value
       : undefined;
-  // A selected state entry's steps (its entry hook's, or one reaction run's) are
-  // shown exactly like a flow run's.
+  // A selected state entry's steps (its entry hook's, one reaction run's or its exit
+  // hook's) are shown exactly like a flow run's.
   const stateEntryRun =
-    selectedReaction === undefined ? stateEntry?.snapshot : reactionRun?.snapshot;
+    selectedHookRun === undefined ? stateEntry?.snapshot : reactionRun?.snapshot;
   // Retention removed this state entry's steps; say so instead of drawing another graph.
   const stateEntryExpired = stateEntry?.disposition === "expired";
   // The key-to-run link outlives history: the run stays, its history reads `expired`.
@@ -660,7 +676,7 @@ export function WorkflowWorkspaceSurface({
     setSendFor(machineRunId);
   }, [machineRunId]);
   const selectStateEntry = useCallback(
-    (next: number | undefined, reaction?: number) => {
+    (next: number | undefined, reaction?: HookRun) => {
       setInspectedNode(undefined);
       setStateEntrySelection(
         next === undefined || machineRunId === undefined
@@ -966,7 +982,7 @@ export function WorkflowWorkspaceSurface({
     setPendingStateEntryNode(undefined);
   }, [pendingStateEntryNode, topologyNodeIds, stateEntry]);
   const openStateEntryStep = useCallback(
-    (stateEntryNumber: number, nodeId?: string, reaction?: number) => {
+    (stateEntryNumber: number, nodeId?: string, reaction?: HookRun) => {
       selectStateEntry(stateEntryNumber, reaction);
       setPendingStateEntryNode(nodeId ? { entry: stateEntryNumber, nodeId } : undefined);
     },
@@ -1043,6 +1059,8 @@ export function WorkflowWorkspaceSurface({
     selectedStateEntry === undefined
       ? undefined
       : stateEntryDetails.details.get(selectedStateEntry);
+  // The selected entry's exit hook run, from the entry's own record.
+  const exitChoice = stateEntry?.exit;
   const reactionChoices: { number: number; outcome?: string | null }[] = [
     ...(selectedReaction !== undefined &&
     !selectedEntryDetail?.reactions?.some((item) => item.number === selectedReaction)
@@ -1071,16 +1089,21 @@ export function WorkflowWorkspaceSurface({
           {stateEntryExpired ? " · expired" : ""}
           {stateEntry?.catalog_revision ? ` · revision ${stateEntry.catalog_revision}` : ""}
         </span>
-        {(reactionChoices.length > 0 || selectedReaction !== undefined) && (
-          // Which of the entry's runs the graph shows: its entry hook, or one reaction run.
+        {(reactionChoices.length > 0 || exitChoice || selectedHookRun !== undefined) && (
+          // Which of the entry's runs the graph shows: its entry hook, one reaction run
+          // or its exit hook.
           <select
             aria-label="Hook run"
             className="rounded border border-line bg-canvas px-1 py-0.5 font-mono text-[10px] text-ink"
-            value={selectedReaction ?? ""}
+            value={selectedHookRun ?? ""}
             onChange={(event) =>
               selectStateEntry(
                 selectedStateEntry,
-                event.target.value === "" ? undefined : Number(event.target.value),
+                event.target.value === ""
+                  ? undefined
+                  : event.target.value === "exit"
+                    ? "exit"
+                    : Number(event.target.value),
               )
             }
           >
@@ -1091,6 +1114,14 @@ export function WorkflowWorkspaceSurface({
                 {choice.outcome ? ` · ${choice.outcome}` : ""}
               </option>
             ))}
+            {(exitChoice || selectedExit) && (
+              <option value="exit">
+                Exit hook
+                {(exitChoice ?? reactionRun)?.outcome
+                  ? ` · ${(exitChoice ?? reactionRun)!.outcome}`
+                  : ""}
+              </option>
+            )}
           </select>
         )}
         {selectedEntryDetail?.reactionsCursor != null && (
@@ -1103,9 +1134,15 @@ export function WorkflowWorkspaceSurface({
           </button>
         )}
         <span>steps on the graph</span>
-        {!(selectedReaction === undefined ? stateEntry : reactionRun) && (
+        {!(selectedHookRun === undefined ? stateEntry : reactionRun) && (
           <span role="status">
-            Loading {selectedReaction === undefined ? "entry" : "reaction run"}…
+            Loading{" "}
+            {selectedHookRun === undefined
+              ? "entry"
+              : selectedExit
+                ? "exit hook run"
+                : "reaction run"}
+            …
           </span>
         )}
       </nav>
@@ -1198,7 +1235,7 @@ export function WorkflowWorkspaceSurface({
       onSelect={onTimelineSelect}
       onOpenStateEntry={
         machineRunId && api.getMachineStateEntry
-          ? (stateEntryNumber: number, reaction?: number) =>
+          ? (stateEntryNumber: number, reaction?: HookRun) =>
               openStateEntryStep(stateEntryNumber, undefined, reaction)
           : undefined
       }

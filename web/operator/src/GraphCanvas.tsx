@@ -1745,8 +1745,10 @@ function GraphCanvasView({
       }),
     );
     const routes = routeMachineArcs(links, boxes, ranks, orientation, labelScale);
-    // A machine with no reaction keeps the one-line card it always had.
-    const rows = Object.values(spec.states).some((state) => state.reactions?.length);
+    // A machine with no reaction and no exit hook keeps the one-line card it always had.
+    const rows = Object.values(spec.states).some(
+      (state) => state.reactions?.length || state.exit_work,
+    );
     const states: Node<CardData>[] = Object.entries(spec.states).map(([name, declaration]) => {
       const current = name === machine.state;
       return {
