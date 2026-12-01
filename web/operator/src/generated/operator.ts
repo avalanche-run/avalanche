@@ -2148,6 +2148,12 @@ export interface GetRunResultRequestV2 {
      * @generated from protobuf field: optional uint32 reaction = 4
      */
     reaction?: number;
+    /**
+     * The state entry's exit hook run ("entry N, exit"); needs entry, not with reaction.
+     *
+     * @generated from protobuf field: optional bool exit = 5
+     */
+    exit?: boolean;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunResultV2
@@ -8693,7 +8699,8 @@ class GetRunResultRequestV2$Type extends MessageType<GetRunResultRequestV2> {
             { no: 1, name: "run_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "entry", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 3, name: "node_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "reaction", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
+            { no: 4, name: "reaction", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 5, name: "exit", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<GetRunResultRequestV2>): GetRunResultRequestV2 {
@@ -8720,6 +8727,9 @@ class GetRunResultRequestV2$Type extends MessageType<GetRunResultRequestV2> {
                 case /* optional uint32 reaction */ 4:
                     message.reaction = reader.uint32();
                     break;
+                case /* optional bool exit */ 5:
+                    message.exit = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8744,6 +8754,9 @@ class GetRunResultRequestV2$Type extends MessageType<GetRunResultRequestV2> {
         /* optional uint32 reaction = 4; */
         if (message.reaction !== undefined)
             writer.tag(4, WireType.Varint).uint32(message.reaction);
+        /* optional bool exit = 5; */
+        if (message.exit !== undefined)
+            writer.tag(5, WireType.Varint).bool(message.exit);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

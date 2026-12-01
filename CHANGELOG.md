@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The local operator can read a state entry's exit hook run, which nothing can
+  author yet: `GET /v1/runs/{run}/machine/entries/{entry}/exit` and the gRPC
+  machine control return its record and steps, an entry's detail names its exit
+  hook run when it has one, and `ava run result RUN_ID --entry N --exit
+  [--node NAME]` (`exit=true` on the result route) reads its result or a step's.
+  `--exit` needs `--entry` and cannot be given with `--reaction`. The result
+  request gains a field, so the protobuf modules, the TypeScript client and the
+  packaged browser assets are regenerated. Existing documents are unchanged.
+
 - The operator UI can show a state's exit hook, which nothing can author yet.
   The state's card gets a row, "on exit: release_lock". The exit hook's run has
   a line under the state entry being left, just before "Left X", with its

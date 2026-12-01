@@ -1077,7 +1077,10 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         try:
             command = MachineControlRequest.model_validate_json(request.request_json)
             result = control_machine(self._op, command)
-            if command.op in {"entry", "reaction"} and result.get("read_state") != "expired":
+            if (
+                command.op in {"entry", "reaction", "exit"}
+                and result.get("read_state") != "expired"
+            ):
                 with self._op._state_store.transaction() as connection:
                     stored = stored_snapshot(connection, command)
                 snapshot = stored or self._op.get_latest_run_snapshot(
@@ -1653,15 +1656,22 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
 
     # ── Results ───────────────────────────────────────────
 
-    def _result_payload(self, run_id: str, context, *, entry=None, node_id=None, reaction=None):
+    def _result_payload(
+        self, run_id: str, context, *, entry=None, node_id=None, reaction=None, exit=False
+    ):
         if reaction is not None and (entry is None or reaction < 1):
             context.abort(
                 grpc.StatusCode.INVALID_ARGUMENT,
                 "A reaction run is a positive number and needs its state entry",
             )
+        if exit and (entry is None or reaction is not None):
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "The exit hook run needs its state entry and is not a reaction run",
+            )
         try:
             return self._op._get_run_result_payload(
-                run_id, entry=entry, node_id=node_id, reaction=reaction
+                run_id, entry=entry, node_id=node_id, reaction=reaction, exit=exit
             )
         except KeyError:
             context.abort(grpc.StatusCode.NOT_FOUND, f"Run {run_id} not found")
@@ -1690,6 +1700,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             entry=request.entry if request.HasField("entry") else None,
             node_id=request.node_id if request.HasField("node_id") else None,
             reaction=request.reaction if request.HasField("reaction") else None,
+            exit=request.HasField("exit") and request.exit,
         )
         run_sequence = self._run_sequence(request.run_id)
         value_bytes = payload.value_json.encode("utf-8")

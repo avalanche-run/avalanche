@@ -399,6 +399,18 @@ class MachinesTable:
         )
 
     @staticmethod
+    def exit_run(
+        connection: sqlite3.Connection, run_id: str, entry: int
+    ) -> HookRunRecord | None:
+        """The exit hook run of an entry, without its steps; None when the entry has none."""
+        row = connection.execute(
+            "SELECT record_json FROM machine_hook_runs "
+            "WHERE run_id=? AND entry=? AND hook='exit' AND number=1",
+            (run_id, entry),
+        ).fetchone()
+        return None if row is None else HookRunRecord.model_validate_json(row[0])
+
+    @staticmethod
     def reaction_runs(
         connection: sqlite3.Connection,
         run_id: str,

@@ -715,12 +715,17 @@ class GrpcStateProvider:
         entry: int | None = None,
         node_id: str | None = None,
         reaction: int | None = None,
+        exit: bool = False,
     ) -> RunResult:
         """Read the shared result model without materializing artifact references."""
         response = self._call(
             self._stub.GetRunResult,
             pb.GetRunResultRequestV2(
-                run_id=run_id, entry=entry, node_id=node_id, reaction=reaction
+                run_id=run_id,
+                entry=entry,
+                node_id=node_id,
+                reaction=reaction,
+                exit=exit or None,
             ),
         )
         raw = response.value.value_json.encode("utf-8")
@@ -734,6 +739,7 @@ class GrpcStateProvider:
             entry=entry,
             node_id=node_id,
             reaction=reaction,
+            exit=exit or None,
         )
 
     def get_run_result(
@@ -743,6 +749,7 @@ class GrpcStateProvider:
         entry: int | None = None,
         node_id: str | None = None,
         reaction: int | None = None,
+        exit: bool = False,
     ) -> Any:
         """Retrieve and decode a terminally successful workflow result.
 
@@ -756,7 +763,11 @@ class GrpcStateProvider:
         try:
             response = self._stub.GetRunResult(
                 pb.GetRunResultRequestV2(
-                    run_id=run_id, entry=entry, node_id=node_id, reaction=reaction
+                    run_id=run_id,
+                    entry=entry,
+                    node_id=node_id,
+                    reaction=reaction,
+                    exit=exit or None,
                 ),
                 **kwargs,
             )

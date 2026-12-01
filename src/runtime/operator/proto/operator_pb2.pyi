@@ -1220,16 +1220,18 @@ class ResultFileDescriptorV2(_message.Message):
     def __init__(self, artifact_ref: _Optional[_Union[RunOutputArtifactRefV2, _Mapping]] = ..., name: _Optional[str] = ..., media_type: _Optional[str] = ...) -> None: ...
 
 class GetRunResultRequestV2(_message.Message):
-    __slots__ = ("run_id", "entry", "node_id", "reaction")
+    __slots__ = ("run_id", "entry", "node_id", "reaction", "exit")
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     ENTRY_FIELD_NUMBER: _ClassVar[int]
     NODE_ID_FIELD_NUMBER: _ClassVar[int]
     REACTION_FIELD_NUMBER: _ClassVar[int]
+    EXIT_FIELD_NUMBER: _ClassVar[int]
     run_id: str
     entry: int
     node_id: str
     reaction: int
-    def __init__(self, run_id: _Optional[str] = ..., entry: _Optional[int] = ..., node_id: _Optional[str] = ..., reaction: _Optional[int] = ...) -> None: ...
+    exit: bool
+    def __init__(self, run_id: _Optional[str] = ..., entry: _Optional[int] = ..., node_id: _Optional[str] = ..., reaction: _Optional[int] = ..., exit: bool = ...) -> None: ...
 
 class RunResultV2(_message.Message):
     __slots__ = ("cursor", "run_id", "value", "files", "scope_ref", "workspace_root")

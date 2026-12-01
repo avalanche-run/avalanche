@@ -852,6 +852,8 @@ message GetRunResultRequestV2 {
   optional string node_id = 3;
   // Reaction run M of the state entry ("entry N, reaction M"); needs entry.
   optional uint32 reaction = 4;
+  // The state entry's exit hook run ("entry N, exit"); needs entry, not with reaction.
+  optional bool exit = 5;
 }
 
 message RunResultV2 {

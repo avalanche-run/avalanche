@@ -28,6 +28,7 @@ class MachineControlRequest(BaseModel):
         "events",
         "reactions",
         "reaction",
+        "exit",
         "retry",
         "fire_next",
         "links",
@@ -131,11 +132,13 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
 def stored_snapshot(
     connection: sqlite3.Connection, request: MachineControlRequest
 ) -> RunSnapshot | None:
-    """The kept steps of a state entry or of one of its reaction runs; None while it runs."""
+    """The kept steps of a state entry or of one of its hook runs; None while it runs."""
     if request.op == "reaction":
         return MachinesTable.hook_run(
             connection, request.run_id, request.entry, "reaction", request.reaction
         )[1]
+    if request.op == "exit":
+        return MachinesTable.hook_run(connection, request.run_id, request.entry, "exit")[1]
     return MachinesTable.entry(connection, request.run_id, request.entry).snapshot
 
 
@@ -155,6 +158,7 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
         "entry",
         "reactions",
         "reaction",
+        "exit",
     }:
         return {"read_state": "expired", "items": [], "next_cursor": None}
     if request.op == "links":
@@ -182,19 +186,27 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
     # Never acquire the operator lock while holding the store transaction lock.
     current_snapshot = (
         op.get_latest_run_snapshot(request.run_id, operator_instance_id=op.operator_instance_id)
-        if request.op in {"entry", "reaction"}
+        if request.op in {"entry", "reaction", "exit"}
         else None
     )
     with op._state_store.transaction() as connection:
         if MachinesTable.load(connection, request.run_id) is None:
             raise ValueError("not_machine")
-        if request.op in {"entry", "reaction"}:
+        if request.op in {"entry", "reaction", "exit"}:
             if request.op == "entry":
                 entry = MachinesTable.entry(connection, request.run_id, request.entry)
                 result, stored = entry.model_dump(mode="json", by_alias=True), entry.snapshot
+                # The entry names its exit hook run, without its steps, when it has one.
+                exit_run = MachinesTable.exit_run(connection, request.run_id, request.entry)
+                if exit_run is not None:
+                    result["exit"] = exit_run.model_dump(mode="json")
             else:
                 run, stored = MachinesTable.hook_run(
-                    connection, request.run_id, request.entry, "reaction", request.reaction
+                    connection,
+                    request.run_id,
+                    request.entry,
+                    request.op,
+                    request.reaction if request.op == "reaction" else 1,
                 )
                 result = run.model_dump(mode="json")
             snapshot = stored or current_snapshot

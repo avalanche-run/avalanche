@@ -87,6 +87,7 @@ class RunResult(BaseModel):
         entry: int | None = None,
         node_id: str | None = None,
         reaction: int | None = None,
+        exit: Literal[True] | None = None,
     ) -> RunResult:
         validate_workflow_result_document(payload.value_json, set())
         return cls(
@@ -94,6 +95,7 @@ class RunResult(BaseModel):
             entry=entry,
             node_id=node_id,
             reaction=reaction,
+            exit=exit,
             **strict_json_loads(payload.value_json),
         )
 

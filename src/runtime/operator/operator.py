@@ -1963,6 +1963,7 @@ class Operator:
         entry: int | None = None,
         node_id: str | None = None,
         reaction: int | None = None,
+        exit: bool = False,
     ) -> Any:
         """Return a successful run's decoded workflow result.
 
@@ -1972,7 +1973,7 @@ class Operator:
         """
         return decode_workflow_result(
             self._get_run_result_payload(
-                run_id, entry=entry, node_id=node_id, reaction=reaction
+                run_id, entry=entry, node_id=node_id, reaction=reaction, exit=exit
             )
         )
 
@@ -1983,6 +1984,7 @@ class Operator:
         entry: int | None = None,
         node_id: str | None = None,
         reaction: int | None = None,
+        exit: bool = False,
     ) -> EncodedWorkflowResult:
         """Load one validated result payload from the persisted result store.
 
@@ -1992,11 +1994,15 @@ class Operator:
         """
         if reaction is not None and (entry is None or reaction < 1):
             raise ValueError("a reaction run is a positive number inside a state entry")
+        if exit and (entry is None or reaction is not None):
+            raise ValueError("the exit hook run is inside a state entry, not a reaction run")
         if entry is not None or node_id is not None:
             if entry is not None and entry < 1:
                 raise ValueError("state entry must be positive")
             if reaction is not None:
                 qualified = reaction_result_node(entry, reaction, node_id)
+            elif exit:
+                qualified = exit_result_node(entry, node_id)
             else:
                 qualified = (
                     f"e{entry}.{node_id}" if entry is not None and node_id else node_id or ""

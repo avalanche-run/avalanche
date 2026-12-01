@@ -368,7 +368,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "--reaction", type=int, help="Reaction run of --entry (1-based); needs --entry"
     )
     result.add_argument(
-        "--node", help="Step ID, local to --entry (and --reaction) when supplied"
+        "--exit",
+        action="store_true",
+        help="The exit hook run of --entry; needs --entry, not with --reaction",
+    )
+    result.add_argument(
+        "--node", help="Step ID, local to --entry (and --reaction or --exit) when supplied"
     )
     result.add_argument("--json", action="store_true", help="Reference-only shared result JSON")
     result.set_defaults(handler=_run_result)
@@ -719,9 +724,14 @@ def _run_result(args: argparse.Namespace) -> int:
     if args.reaction is not None and args.entry is None:
         print("--reaction needs --entry", file=sys.stderr)
         return 2
+    if args.exit and (args.entry is None or args.reaction is not None):
+        print("--exit needs --entry and cannot be given with --reaction", file=sys.stderr)
+        return 2
     selected: dict[str, int | str | None] = {"entry": args.entry, "node_id": args.node}
     if args.reaction is not None:
         selected["reaction"] = args.reaction
+    if args.exit:
+        selected["exit"] = True
     provider = _make_provider(args.connect)
     try:
         if args.wait and not _wait_for_result(
