@@ -574,6 +574,6 @@ Exceptions exported at top level: `ava.ConnectionNotResolvedError`, `ava.Connect
 | --- | --- |
 | `ava.Executor`, `ava.LocalExecutor`, `ava.get_default_executor` | execution engine internals; `Workflow.run` picks the local executor itself |
 | `ava.ExecutionServices`, `ExecutionServicesSpec`, `ExecutionServiceReceipt`, `ExecutionTaskSpec`, `EXECUTION_SERVICES_V1` | host-side worker services |
-| `ava.PROTOCOL_VERSION`, `ava.ProtocolVersion` | host and SDK protocol version (`3.2`) |
+| `ava.PROTOCOL_VERSION`, `ava.ProtocolVersion` | host and SDK protocol version (`3.3`) |
 | `ava.ReferenceBinder`, `LocalReferenceBinder`, `rebind_arguments`, `file_reference_context` | how hosts bind files and workspaces |
 | `ava.iceberg`, `ava.lance`, `ava.Stream`, `ava.ModelStream`, `ava.Cursor`, `ava.AppendResult` | removed; any use raises `TablesAndStreamsRemovedError` |

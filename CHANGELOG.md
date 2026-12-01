@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `ava.PROTOCOL_VERSION` is 3.3. The machine spec can describe a state with no
+  entry work, exit work and reactions; nothing authors them yet. A deployment
+  built on 3.2 runs unchanged on a 3.3 worker.
+
 ## 0.20.41
 
 - The run page of a state machine run now says when the run is held and offers

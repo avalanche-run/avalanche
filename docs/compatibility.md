@@ -62,6 +62,17 @@ scheduler records the step as skipped (never retried, never a run failure, its
 workspace writes kept as for a success), and a step reading its output binds it
 with the same rule as the local operator (`avalanche.skips.bind_skipped_inputs`).
 
+## Protocol 3.3: state hooks and reactions in the machine spec
+
+The machine spec (`MachineSpec`) can describe a state with no entry work, a
+state's exit work, and reactions: work a state runs without leaving it, on an
+interval, a cron expression or an event. Protocol **3.3** extends 3.2. A
+deployment built on 3.2 runs unchanged on a 3.3 worker, with no redeploy. A
+deployment built on 3.3 needs a 3.3 worker. A machine that uses none of the new
+fields exports the same spec bytes as before. Nothing authors the new fields
+yet, and Delta refuses a deployment whose machine carries one
+(`machine_feature_unavailable`) until it runs them.
+
 ## Avalanche 0.18.0
 
 Ray execution is removed: the `ray` extra, `RayExecutor` export, `--ray`
