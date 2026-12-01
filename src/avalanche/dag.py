@@ -747,7 +747,11 @@ def _event_step(fn: F, emits: tuple[str, ...]) -> F:
             if value.name not in emits:
                 raise NonRetryableError(f"undeclared event {value.name!r}; declares {emits!r}")
             if adapter is not None:
-                validated = adapter.validate_python(value.model_dump(mode="python"))
+                # Validate the data as it is, not a dump of it: a dump would rebuild
+                # each File or Workspace without the host binding it came with.
+                validated = adapter.validate_python(
+                    {"name": value.name, "output": value.output}, from_attributes=True
+                )
                 return event(value.name, validated.output)
         return value
 
