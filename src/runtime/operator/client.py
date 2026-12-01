@@ -733,6 +733,7 @@ class GrpcStateProvider:
             EncodedWorkflowResult(value_json=response.value.value_json),
             entry=entry,
             node_id=node_id,
+            reaction=reaction,
         )
 
     def get_run_result(

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic_core import PydanticSerializationError
 
 from avalanche.runtime import File
@@ -70,6 +70,11 @@ class RunResult(BaseModel):
     run_id: str = Field(min_length=1)
     entry: int | None = Field(default=None, ge=1)
     node_id: str | None = None
+    # Which run of the state entry the value comes from, when not its entry hook:
+    # reaction run M ("entry N, reaction M") or the exit hook run ("entry N, exit").
+    # Both are left out when unset, so every other document keeps its bytes.
+    reaction: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
+    exit: Literal[True] | None = Field(default=None, exclude_if=lambda value: value is None)
     version: Literal[1] = 1
     value: ResultJsonValue
 
@@ -81,11 +86,24 @@ class RunResult(BaseModel):
         *,
         entry: int | None = None,
         node_id: str | None = None,
+        reaction: int | None = None,
     ) -> RunResult:
         validate_workflow_result_document(payload.value_json, set())
         return cls(
-            run_id=run_id, entry=entry, node_id=node_id, **strict_json_loads(payload.value_json)
+            run_id=run_id,
+            entry=entry,
+            node_id=node_id,
+            reaction=reaction,
+            **strict_json_loads(payload.value_json),
         )
+
+    @model_validator(mode="after")
+    def validate_hook_run(self) -> RunResult:
+        if self.entry is None and (self.reaction is not None or self.exit is not None):
+            raise ValueError("a reaction run or an exit hook run belongs to a state entry")
+        if self.reaction is not None and self.exit is not None:
+            raise ValueError("a result names a reaction run or the exit hook run, not both")
+        return self
 
     def decode(self) -> Any:
         return decode_workflow_result(

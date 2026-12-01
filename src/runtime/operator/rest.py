@@ -460,6 +460,7 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
             EncodedWorkflowResult(value_json=response.value.value_json),
             entry=query.entry,
             node_id=query.node_id,
+            reaction=query.reaction,
         )
 
     @router.get("/v1/runs/{run_id}/output", summary="Get a completed run's output")

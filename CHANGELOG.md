@@ -18,6 +18,11 @@
   --reaction M [--node NAME]` (`reaction=` on the result route). The machine
   view gains `next_tick`, the current state's next tick time, when it has one.
 
+- A result document (`ava run result --json`, the result routes) names the
+  reaction run its value comes from: `"reaction": M` next to `"entry": N`. The
+  document also has an `exit` field for the exit hook run, which nothing sets
+  yet. Both are left out when unset, so every existing document is unchanged.
+
 ## 0.20.41
 
 - The run page of a state machine run now says when the run is held and offers
