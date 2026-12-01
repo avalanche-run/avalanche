@@ -1,18 +1,20 @@
 """Clock-neutral machine transition and inbox policy, shared by hosts and tests.
 
 The caller owns execution, clocks, payload validation and persistence. A reducer
-never executes work or mutates an inbox. Timers are supplied as entry deadlines.
+never executes work or mutates an inbox. Timers are supplied as entry deadlines,
+ticks as the next time of each timed reaction.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+import math
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from .machine_spec import MachineSpec
+from .machine_spec import MachineReactionSpec, MachineSpec
 from .policies import Event, NonRetryableError
 
 MachineValue = BaseModel | JsonValue
@@ -35,7 +37,34 @@ class BufferedEvent:
 class MachineRecord:
     state: str
     payload: MachineValue = None
+    # The end of the work that last finished (the entry hook or a reaction) has been
+    # handled: its returned event considered, and the ticks that fell while it ran
+    # skipped. Cleared when a reaction is started, so each is done once per work.
     internal_consumed: bool = False
+
+
+@dataclass(frozen=True)
+class MachineTick:
+    """The next tick of one timed reaction of the current state entry."""
+
+    # The reaction's position in the state's reactions, as written.
+    reaction: int
+    due: float
+    # Ticks skipped since this reaction last ran; its next run takes the count.
+    skipped: int = 0
+
+
+@dataclass(frozen=True)
+class MachineReactionRun:
+    """A reaction the host runs now, on the state's data, without leaving the state."""
+
+    reaction: int
+    work: str
+    trigger: Literal["tick", "event"]
+    tick_at: float | None = None
+    skipped_ticks: int = 0
+    event: str | None = None
+    payload: MachineValue = None
 
 
 @dataclass(frozen=True)
@@ -48,10 +77,21 @@ class MachineTransition:
 
 @dataclass(frozen=True)
 class MachineReduction:
+    """The next move. At most one of finished, transition and reaction is set.
+
+    Leaving a state that has an exit hook takes two steps: ``transition`` is the way
+    out, already chosen; the host runs ``exit_work`` on the data of the state being
+    left, then applies ``record`` whatever that work's outcome.
+    """
+
     record: MachineRecord
     finished: bool = False
     transition: MachineTransition | None = None
     consumed_index: int | None = None
+    reaction: MachineReactionRun | None = None
+    exit_work: str | None = None
+    # The state's ticks after this move; none once the state is left.
+    ticks: tuple[MachineTick, ...] = ()
 
 
 def retain_inbox(
@@ -72,6 +112,79 @@ def consumable_index(inbox: Sequence[BufferedEvent], accepts: Collection[str]) -
     return next((index for index, event in enumerate(inbox) if event.name in accepts), None)
 
 
+def handled_events(
+    transitions: Iterable[str], reactions: Iterable[MachineReactionSpec]
+) -> tuple[str, ...]:
+    """The outside events a state handles: those with a transition or with a reaction.
+
+    Both kinds are kept in the inbox on entry and taken from it in arrival order.
+    """
+    return (
+        *transitions,
+        *(reaction.event for reaction in reactions if reaction.event is not None),
+    )
+
+
+def _interval(reaction: MachineReactionSpec) -> float:
+    if reaction.interval_seconds is None:
+        raise NotImplementedError("ticks of a cron reaction are not computed yet")
+    return reaction.interval_seconds
+
+
+def _grid_steps(due: float, interval: float, time: float, *, after: bool) -> int:
+    """Intervals from ``due`` to the first grid time at ``time`` or later; never negative.
+
+    With ``after``, to the first grid time strictly later than ``time``. The grid of
+    a tick is its due time plus whole intervals.
+    """
+
+    def reached(steps: int) -> bool:
+        at = due + steps * interval
+        return at > time if after else at >= time
+
+    steps = max(0, math.floor((time - due) / interval))
+    # Division and multiplication may round differently by one step.
+    while not reached(steps):
+        steps += 1
+    while steps > 0 and reached(steps - 1):
+        steps -= 1
+    return steps
+
+
+def first_ticks(
+    reactions: Sequence[MachineReactionSpec], entered_at: float
+) -> tuple[MachineTick, ...]:
+    """The ticks of a state just entered: each timed reaction, one interval after entry.
+
+    The grid is fixed from entry and starts afresh on each entry, the same state or not.
+    """
+    return tuple(
+        MachineTick(index, entered_at + _interval(reaction))
+        for index, reaction in enumerate(reactions)
+        if reaction.event is None
+    )
+
+
+def _skip_busy_ticks(
+    ticks: Sequence[MachineTick],
+    reactions: Sequence[MachineReactionSpec],
+    busy_since: float,
+    now: float,
+) -> tuple[MachineTick, ...]:
+    """Skip and count the ticks whose time fell strictly inside the busy period.
+
+    A tick already due when the state became busy stays due and runs once.
+    """
+    result = []
+    for tick in ticks:
+        interval = _interval(reactions[tick.reaction])
+        first = _grid_steps(tick.due, interval, busy_since, after=True)
+        end = _grid_steps(tick.due, interval, now, after=False)
+        due = tick.due + end * interval if first == 0 else tick.due
+        result.append(MachineTick(tick.reaction, due, tick.skipped + max(0, end - first)))
+    return tuple(result)
+
+
 def reduce_machine(
     spec: MachineSpec,
     record: MachineRecord,
@@ -81,11 +194,17 @@ def reduce_machine(
     now: float,
     *,
     work_done: bool,
+    ticks: Sequence[MachineTick] = (),
+    busy_since: float | None = None,
+    reaction: int | None = None,
 ) -> MachineReduction:
-    """Select the next move of a machine from its spec; see ``reduce_state``."""
-    if not work_done:
-        return MachineReduction(record)
+    """Select the next move of a machine from its spec; see ``reduce_state``.
+
+    ``reaction`` is the position of the reaction that returned ``outcome``; None
+    when the entry hook did. A state with no entry hook has finished its work on entry.
+    """
     declaration = spec.states[record.state]
+    work = declaration.work if reaction is None else declaration.reactions[reaction].work
     return reduce_state(
         record,
         inbox,
@@ -94,8 +213,12 @@ def reduce_machine(
         now,
         final=declaration.final,
         transitions={edge.event: edge.target for edge in declaration.transitions},
-        emits=spec.work_graphs[declaration.work].emits,
-        work_done=work_done,
+        emits=() if work is None else spec.work_graphs[work].emits,
+        work_done=work_done or declaration.work is None,
+        reactions=declaration.reactions,
+        exit_work=declaration.exit_work,
+        ticks=ticks,
+        busy_since=busy_since,
     )
 
 
@@ -110,18 +233,43 @@ def reduce_state(
     transitions: Mapping[str, str],
     emits: Collection[str],
     work_done: bool,
+    reactions: Sequence[MachineReactionSpec] = (),
+    exit_work: str | None = None,
+    ticks: Sequence[MachineTick] = (),
+    busy_since: float | None = None,
 ) -> MachineReduction:
-    """Select final, earliest expired timer, internal, then first external event.
+    """Select the next move of a state that is free, in this order.
+
+    1. A final state finishes the run.
+    2. The earliest passed deadline takes its transition.
+    3. The event returned by the work that just finished takes its transition,
+       if the state has one. A returned event never selects a reaction.
+    4. The earliest due tick runs its reaction; ticks due at the same moment run
+       one after the other, in the order written.
+    5. The oldest outside event the state handles takes its transition or runs
+       its reaction.
 
     The current state is given by what the rule reads: whether it is final, its
-    transitions as event to target, and the events its work may return. A host
-    that stores the spec in another form calls this directly.
+    transitions as event to target, its reactions, its exit work, and the events
+    that the work that just finished (the entry hook or a reaction) may return.
+    A host that stores the spec in another form calls this directly.
 
-    No transition interrupts unfinished state entry work. Equal timer deadlines retain
-    declaration order. None payloads preserve the previous transition payload.
+    Nothing interrupts running work: ``work_done`` is false while the entry hook
+    runs, and the host does not ask while a reaction or the exit hook runs. A
+    state with no entry hook has finished its work on entry: ``reduce_machine``
+    reads that from the spec, and a direct caller passes ``work_done`` true. Equal
+    timer deadlines retain declaration order. None payloads preserve the previous
+    transition payload.
+
+    ``busy_since`` is when the work that last finished started (the entry time for
+    the entry hook). It is read once, when the rules are first asked after that
+    work: a tick whose time fell strictly inside the busy period is skipped and
+    counted, and its next time is the first grid time not before ``now``. A tick
+    whose time passed while the state was free runs once, however late, and its
+    next time is the first grid time after ``now``.
     """
     if not work_done:
-        return MachineReduction(record)
+        return MachineReduction(record, ticks=tuple(ticks))
     if final:
         return MachineReduction(record, finished=True)
     expired = [(due, target) for due, target in timers if due <= now]
@@ -134,6 +282,8 @@ def reduce_state(
     else:
         if not consumed:
             consumed = True
+            if busy_since is not None:
+                ticks = _skip_busy_ticks(ticks, reactions, busy_since, now)
             if isinstance(outcome, Event) and outcome.name is not None:
                 if outcome.name not in emits:
                     raise NonRetryableError(f"undeclared workflow event {outcome.name!r}")
@@ -141,18 +291,59 @@ def reduce_state(
                     transition = MachineTransition(
                         transitions[outcome.name], outcome.name, "internal", outcome.output
                     )
-        if transition is None:
-            index = consumable_index(inbox, transitions)
+        run = None
+        due = [tick for tick in ticks if tick.due <= now]
+        if transition is None and due:
+            tick = min(due, key=lambda item: (item.due, item.reaction))
+            interval = _interval(reactions[tick.reaction])
+            following = tick.due + _grid_steps(tick.due, interval, now, after=True) * interval
+            ticks = tuple(
+                MachineTick(tick.reaction, following) if item is tick else item
+                for item in ticks
+            )
+            run = MachineReactionRun(
+                tick.reaction,
+                reactions[tick.reaction].work,
+                "tick",
+                tick_at=tick.due,
+                skipped_ticks=tick.skipped,
+            )
+        if transition is None and run is None:
+            index = consumable_index(inbox, handled_events(transitions, reactions))
             if index is not None:
                 event = inbox[index]
-                transition = MachineTransition(
-                    transitions[event.name], event.name, "external", event.payload
-                )
+                if event.name in transitions:
+                    transition = MachineTransition(
+                        transitions[event.name], event.name, "external", event.payload
+                    )
+                else:
+                    position = next(
+                        position
+                        for position, reaction in enumerate(reactions)
+                        if reaction.event == event.name
+                    )
+                    run = MachineReactionRun(
+                        position,
+                        reactions[position].work,
+                        "event",
+                        event=event.name,
+                        payload=event.payload,
+                    )
+        if run is not None:
+            return MachineReduction(
+                MachineRecord(record.state, record.payload),
+                consumed_index=index,
+                reaction=run,
+                ticks=tuple(ticks),
+            )
     if transition is None:
-        return MachineReduction(MachineRecord(record.state, record.payload, consumed))
+        return MachineReduction(
+            MachineRecord(record.state, record.payload, consumed), ticks=tuple(ticks)
+        )
     payload = transition.payload if transition.payload is not None else record.payload
     return MachineReduction(
         MachineRecord(transition.target, payload),
         transition=transition,
         consumed_index=index,
+        exit_work=exit_work,
     )
