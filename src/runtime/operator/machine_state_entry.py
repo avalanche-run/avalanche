@@ -9,12 +9,13 @@ from avalanche.dag import NodeFuture, Workflow
 from avalanche.waits import WaitNode
 
 
-def qualify_state_entry(
-    workflow: Workflow, entry: int, reaction: int | None = None
-) -> Workflow:
-    """Prefix the node ids with the state entry, and with the reaction run when given."""
+def qualify_state_entry(workflow: Workflow, entry: int, run: str | None = None) -> Workflow:
+    """Prefix the node ids with the state entry, then with the hook run when given.
+
+    ``run`` is ``r{M}`` for reaction run M and ``x`` for the exit hook run.
+    """
     graph = deepcopy(workflow)
-    prefix = f"e{entry}." if reaction is None else f"e{entry}.r{reaction}."
+    prefix = f"e{entry}." if run is None else f"e{entry}.{run}."
     identities = {node_id: prefix + node_id for node_id in graph.nodes}
     seen: set[int] = set()
 

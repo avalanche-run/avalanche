@@ -214,7 +214,12 @@ from .state.integration_accounts import IntegrationAccountsTable
 from .state.logs import RunLogsTable
 from .state.machines import InstanceRecord, MachinesTable
 from .state.metadata import OperatorMetadataTable
-from .state.results import RunResultTable, StepResultTable, reaction_result_node
+from .state.results import (
+    RunResultTable,
+    StepResultTable,
+    exit_result_node,
+    reaction_result_node,
+)
 from .state.run_calls import RunCallsTable, RunLink
 from .state.run_details import load_run_detail_totals
 from .state.runs import RunRequest, RunsTable, StoredRun
@@ -379,15 +384,17 @@ class _MachineRunHandle(_RunHandle):
     def finished(
         self, status: str, output: JsonValue = None, event: str | None = None
     ) -> StateEntryFinished:
-        """The end of this coordinator's work: the entry hook, or the reaction run."""
+        """The end of this coordinator's work: the entry hook, a reaction or the exit hook."""
         record = self.machine_state_entry
+        hook = record.hook
         return StateEntryFinished(
             record.run_id,
             record.entry,
             status,
             output,
             event,
-            None if record.reaction is None else record.reaction.number,
+            hook.number if hook is not None and hook.hook == "reaction" else None,
+            exit=hook is not None and hook.hook == "exit",
         )
 
 
@@ -3662,16 +3669,19 @@ class Operator:
             )
             if stored_result is not None and result_value_json is not None:
                 entry = handle.machine_state_entry.entry
-                reaction = handle.machine_state_entry.reaction
+                hook = handle.machine_state_entry.hook
                 with self._state_store.transaction() as connection:
                     StepResultTable.put(
                         connection,
                         run_id,
                         entry,
-                        # The return of the entry hook, or of "entry N, reaction M".
+                        # The return of the entry hook, of "entry N, reaction M" or of
+                        # "entry N, exit".
                         ""
-                        if reaction is None
-                        else reaction_result_node(entry, reaction.number),
+                        if hook is None
+                        else exit_result_node(entry)
+                        if hook.hook == "exit"
+                        else reaction_result_node(entry, hook.number),
                         result_value_json,
                     )
                 if handle.machine_state_entry.spec.states[

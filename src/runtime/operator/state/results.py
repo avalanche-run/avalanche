@@ -47,6 +47,11 @@ def reaction_result_node(entry: int, reaction: int, node_id: str | None = None) 
     return f"e{entry}.r{reaction}.{node_id or ''}"
 
 
+def exit_result_node(entry: int, node_id: str | None = None) -> str:
+    """The step_results node of a state entry's exit hook run ("entry N, exit")."""
+    return f"e{entry}.x.{node_id or ''}"
+
+
 class StepResultTable:
     """Reference-only typed outputs; state entry zero means an ordinary flow.
 

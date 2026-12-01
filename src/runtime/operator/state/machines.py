@@ -18,11 +18,13 @@ class JournalModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class ReactionStart(JournalModel):
-    """The reaction run a coordinator executes in place of the entry hook."""
+class HookStart(JournalModel):
+    """The reaction run or exit hook run a coordinator executes instead of the entry hook."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    # "entry N, reaction M": M counts the reaction runs of the state entry from 1.
+    hook: Literal["reaction", "exit"] = "reaction"
+    # "entry N, reaction M": M counts the reaction runs of the state entry from 1. The
+    # exit hook run ("entry N, exit") is number 1.
     number: int = Field(ge=1)
     work: str
     # In a reaction to an event: the event's data, handed to the work after the
@@ -30,13 +32,26 @@ class ReactionStart(JournalModel):
     event_payload: JsonValue = None
 
 
+class ChosenMove(JournalModel):
+    """The way out of a state, chosen and kept while the state's exit hook runs."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    target: str
+    event: str | None
+    source: Literal["internal", "external", "timer"]
+    # The data the next state receives.
+    payload: JsonValue = None
+    exit_work: str
+
+
 class InstanceRecord(JournalModel):
     run_id: str = Field(exclude=True)
     machine: str = Field(exclude=True)
     key: list[JsonValue] = Field(exclude=True)
     run_status: RunStatus = Field(default=RunStatus.PENDING, exclude=True)
-    # Set only on the copy handed to a coordinator that runs a reaction; never stored.
-    reaction: ReactionStart | None = Field(default=None, exclude=True)
+    # Set only on the copy handed to a coordinator that runs a reaction or the exit
+    # hook; never stored.
+    hook: HookStart | None = Field(default=None, exclude=True)
     state: str
     entry: int = Field(ge=1)
     spec: MachineSpec
@@ -45,6 +60,9 @@ class InstanceRecord(JournalModel):
     internal_event: str | None = None
     internal_consumed: bool = False
     reason: str | None = None
+    # Set while the exit hook runs: the move applied when it ends. Left out of the
+    # stored record when unset, so records without an exit hook keep their bytes.
+    leaving: ChosenMove | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def phase(self) -> str:

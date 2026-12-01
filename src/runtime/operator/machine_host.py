@@ -59,11 +59,12 @@ from .registry import UnknownWorkflow
 from .results import encode_workflow_result
 from .source import resolve_live_source
 from .state.machines import (
+    ChosenMove,
     HookRunRecord,
+    HookStart,
     InboxRecord,
     InstanceRecord,
     MachinesTable,
-    ReactionStart,
     StateEntryRecord,
     TickRecord,
     TimerRecord,
@@ -115,6 +116,8 @@ class StateEntryFinished:
     internal_event: str | None
     # The reaction run that ended ("entry N, reaction M"); None for the entry hook.
     reaction: int | None = None
+    # The exit hook run ended ("entry N, exit").
+    exit: bool = False
 
 
 @dataclass(frozen=True)
@@ -498,31 +501,15 @@ class MachineHost:
                 previous.transition = transition
                 MachinesTable.write_state_entry(connection, record.run_id, previous)
                 MachinesTable.cancel_timers(connection, record.run_id, previous.entry)
-            if fired is not None:
-                MachinesTable.write_timer(connection, fired)
-                MachinesTable.fact(
-                    connection,
-                    record.run_id,
-                    fired.entry,
-                    status="timer_fired",
-                    source="timer",
-                    reason=fired.reason,
-                    at=now,
-                )
-            if consumed_receipt is not None:
-                connection.execute(
-                    "DELETE FROM wait_inbox WHERE run_id=? AND receipt_id=?",
-                    (record.run_id, consumed_receipt),
-                )
-                MachinesTable.fact(
-                    connection,
-                    record.run_id,
-                    record.entry - 1,
-                    status="consumed",
-                    receipt_id=consumed_receipt,
-                    event=transition.event,
-                    at=now,
-                )
+            self._take_way_out(
+                connection,
+                record.run_id,
+                record.entry - 1,
+                fired,
+                consumed_receipt,
+                None if transition is None else transition.event,
+                now,
+            )
             inbox = MachinesTable.inbox(connection, record.run_id)
             accepts = self._handled(spec, record.state)
             # Use the same shared policy; equal payloads must not collapse queue entries.
@@ -595,6 +582,43 @@ class MachineHost:
             )
             self.queue.put(
                 StateEntryFinished(record.run_id, record.entry, "failed", None, None)
+            )
+
+    @staticmethod
+    def _take_way_out(
+        connection: sqlite3.Connection,
+        run_id: str,
+        entry: int,
+        fired: TimerRecord | None,
+        consumed_receipt: str | None,
+        event: str | None,
+        now: float,
+    ) -> None:
+        """Record the deadline fired or the event consumed by the way out of an entry."""
+        if fired is not None:
+            MachinesTable.write_timer(connection, fired)
+            MachinesTable.fact(
+                connection,
+                run_id,
+                fired.entry,
+                status="timer_fired",
+                source="timer",
+                reason=fired.reason,
+                at=now,
+            )
+        if consumed_receipt is not None:
+            connection.execute(
+                "DELETE FROM wait_inbox WHERE run_id=? AND receipt_id=?",
+                (run_id, consumed_receipt),
+            )
+            MachinesTable.fact(
+                connection,
+                run_id,
+                entry,
+                status="consumed",
+                receipt_id=consumed_receipt,
+                event=event,
+                at=now,
             )
 
     def resolve(self, selector: str, fields: dict[str, JsonValue]) -> str:
@@ -1055,6 +1079,20 @@ class MachineHost:
                 if reduction.consumed_index is None
                 else inbox[reduction.consumed_index].receipt_id
             )
+            if reduction.exit_work is not None:
+                self._start_exit(
+                    record,
+                    ChosenMove(
+                        target=transition.target,
+                        event=transition.event,
+                        source=transition.source,
+                        payload=reduction.record.payload,
+                        exit_work=reduction.exit_work,
+                    ),
+                    chosen,
+                    receipt_id,
+                )
+                return
             record.state = reduction.record.state
             record.payload = reduction.record.payload
             record.entry += 1
@@ -1118,11 +1156,16 @@ class MachineHost:
 
     @staticmethod
     def _stop_ticks(connection: sqlite3.Connection, record: InstanceRecord) -> None:
-        """The state's ticks stop; a reaction still running is recorded as interrupted."""
+        """The state's ticks stop; a reaction or exit hook still running is interrupted."""
         MachinesTable.stop_ticks(connection, record.run_id)
-        for run in MachinesTable.reaction_runs(
+        running = MachinesTable.reaction_runs(
             connection, record.run_id, record.entry, before=None, limit=1
-        ):
+        )
+        if record.leaving is not None:
+            running += (
+                MachinesTable.hook_run(connection, record.run_id, record.entry, "exit")[0],
+            )
+        for run in running:
             if run.ended_at is None:
                 run.ended_at = time.time()
                 run.outcome = "interrupted"
@@ -1181,7 +1224,7 @@ class MachineHost:
         self._commit(record, write, RunStatus.PENDING)
         handed = record.model_copy(
             update={
-                "reaction": ReactionStart(
+                "hook": HookStart(
                     number=started.number, work=run.work, event_payload=run.payload
                 )
             }
@@ -1201,21 +1244,23 @@ class MachineHost:
                 )
             )
 
-    def _end_reaction(
+    def _end_hook_run(
         self,
         record: InstanceRecord,
+        hook: Literal["reaction", "exit"],
         number: int,
         outcome: Literal["succeeded", "failed", "interrupted"],
         returned_event: str | None = None,
     ) -> None:
-        """Record how a reaction run ended, with its steps; the machine waits again.
+        """Record how a reaction run or the exit hook run ended, with its steps.
 
-        A failed or interrupted reaction leaves the run going: nothing is parked and
-        nothing is replayed.
+        A failed or interrupted run leaves the run going: nothing is parked and
+        nothing is replayed. After a reaction the machine waits again; after the exit
+        hook it moves on, so it stays pending.
         """
         with self.op._state_store.transaction() as connection:
             run, _ = MachinesTable.hook_run(
-                connection, record.run_id, record.entry, "reaction", number
+                connection, record.run_id, record.entry, hook, number
             )
         run.ended_at = time.time()
         run.outcome = outcome
@@ -1237,18 +1282,102 @@ class MachineHost:
             if outcome == "interrupted":
                 connection.execute("DELETE FROM run_nodes WHERE run_id=?", (record.run_id,))
 
-        self._commit(record, write, RunStatus.WAITING)
+        self._commit(record, write, RunStatus.PENDING if hook == "exit" else RunStatus.WAITING)
+
+    def _start_exit(
+        self,
+        record: InstanceRecord,
+        move: ChosenMove,
+        fired: TimerRecord | None,
+        consumed_receipt: str | None,
+    ) -> None:
+        """Run the state's exit hook as "entry N, exit", on the state's current data.
+
+        The way out is already chosen and kept on the record: its deadline or event is
+        used up now, the state's deadlines and ticks stop, and the move is applied when
+        the exit work ends, whatever its outcome. Outside events wait in the inbox.
+        """
+        started = HookRunRecord(
+            entry=record.entry, hook="exit", number=1, started_at=time.time()
+        )
+        record.leaving = move
+        record.outcome = record.internal_event = None
+
+        def write(connection: sqlite3.Connection) -> None:
+            self._take_way_out(
+                connection,
+                record.run_id,
+                record.entry,
+                fired,
+                consumed_receipt,
+                move.event,
+                started.started_at,
+            )
+            MachinesTable.cancel_timers(connection, record.run_id, record.entry)
+            MachinesTable.stop_ticks(connection, record.run_id)
+            MachinesTable.write_hook_run(connection, record.run_id, started)
+
+        self.heap = [entry for entry in self.heap if entry[1] != record.run_id]
+        heapq.heapify(self.heap)
+        self._commit(record, write, RunStatus.PENDING)
+        handed = record.model_copy(
+            update={"hook": HookStart(hook="exit", number=1, work=move.exit_work)}
+        )
+        try:
+            self.op.start_run(record.machine, run_id=record.run_id, _machine_state_entry=handed)
+        except Exception:
+            logger.exception(
+                "Machine exit hook could not start: %s state entry %s",
+                record.run_id,
+                record.entry,
+            )
+            self.queue.put(
+                StateEntryFinished(record.run_id, record.entry, "failed", None, None, exit=True)
+            )
+
+    def _apply_move(self, record: InstanceRecord) -> None:
+        """Leave the state by the move kept while its exit hook ran; enter the next one."""
+        move = record.leaving
+        assert move is not None
+        with self.op._state_store.transaction() as connection:
+            entry = MachinesTable.entry(connection, record.run_id, record.entry)
+        old_state_entry = record.entry
+        record.leaving = None
+        record.state = move.target
+        record.payload = move.payload
+        record.entry += 1
+        self._enter(
+            record,
+            previous=entry,
+            transition=TransitionRecord(
+                **{
+                    "from": entry.state,
+                    "to": move.target,
+                    "event": move.event,
+                    "source": move.source,
+                    "entry": old_state_entry,
+                }
+            ),
+        )
 
     def _finished(self, command: StateEntryFinished) -> None:
         record = self._load(command.run_id)
         if record.entry != command.entry or record.phase != "active":
             return
+        if command.exit:
+            # The exit work's return is shown on its line only; it never routes.
+            self._end_hook_run(
+                record, "exit", 1, "succeeded" if command.status == "success" else "failed"
+            )
+            self._apply_move(record)
+            return
         if command.reaction is not None:
             succeeded = command.status == "success"
             if succeeded:
                 record.outcome, record.internal_event = command.output, command.internal_event
-            self._end_reaction(
+            self._end_hook_run(
                 record,
+                "reaction",
                 command.reaction,
                 "succeeded" if succeeded else "failed",
                 command.internal_event if succeeded else None,
@@ -1300,6 +1429,16 @@ class MachineHost:
             return timers[0].due if timers else float("inf")
 
         for record in sorted(records, key=next_due):
+            if record.leaving is not None and record.phase == "active":
+                with self.op._state_store.transaction() as connection:
+                    run, _ = MachinesTable.hook_run(
+                        connection, record.run_id, record.entry, "exit"
+                    )
+                if run.ended_at is None:
+                    # An exit hook cut short by the stop is not replayed.
+                    self._end_hook_run(record, "exit", 1, "interrupted")
+                self._apply_move(record)
+                continue
             with self.op._state_store.transaction() as connection:
                 parked = record.run_id in RunCallsTable.parents(connection)
                 running = [
@@ -1311,7 +1450,7 @@ class MachineHost:
                 ]
             if running:
                 # A reaction cut short by the stop is not replayed; the run carries on.
-                self._end_reaction(record, running[0].number, "interrupted")
+                self._end_hook_run(record, "reaction", running[0].number, "interrupted")
                 self._drive(record, catchup=True)
                 continue
             if parked:

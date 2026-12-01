@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The local operator can run a state's exit hook, which nothing can author yet.
+  Once a way out of a state is chosen (a deadline, a returned event or an
+  outside event), the exit work runs as "entry N, exit" on the state's current
+  data, then the machine enters the next state, whether the exit work succeeded
+  or failed. A state going back to itself runs its exit hook, then its entry
+  hook; reactions and cancel never run it. Outside events sent meanwhile wait
+  for the next state. After a restart, an exit hook that was running is
+  recorded as interrupted, is not replayed, and the machine moves on. Machines
+  without an exit hook behave as before.
+
 - `state.on(event, payload=Model, run=work)` handles an event without leaving
   the state: `work` runs when the event arrives and the machine stays. The work
   receives the state's data, then the event's data (work that declares one

@@ -210,15 +210,15 @@ def _run_worker(
                 raise TypeError("Machine builder was replaced by an ordinary workflow")
             if machine_state_entry.state not in builder.spec.states:
                 raise ValueError("state_missing")
-            reaction = machine_state_entry.reaction
+            hook = machine_state_entry.hook
             workflow = qualify_state_entry(
                 builder.works[
                     builder.spec.states[machine_state_entry.state].work
-                    if reaction is None
-                    else reaction.work
+                    if hook is None
+                    else hook.work
                 ],
                 machine_state_entry.entry,
-                None if reaction is None else reaction.number,
+                None if hook is None else "x" if hook.hook == "exit" else f"r{hook.number}",
             )
         if not isinstance(workflow, Workflow):
             raise TypeError("Marked builder did not return a Workflow")
@@ -503,8 +503,8 @@ def _run_worker(
             machine_payload=machine_state_entry.payload
             if machine_state_entry is not None
             else None,
-            machine_event_payload=machine_state_entry.reaction.event_payload
-            if machine_state_entry is not None and machine_state_entry.reaction is not None
+            machine_event_payload=machine_state_entry.hook.event_payload
+            if machine_state_entry is not None and machine_state_entry.hook is not None
             else None,
             on_nodes_expanded=nodes_expanded,
             on_node_start=lambda node_id: (
