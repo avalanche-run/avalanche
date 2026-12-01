@@ -331,6 +331,8 @@ class RunsTable:
             "wait_inbox",
             "machine_state_entries",
             "machine_facts",
+            "machine_hook_runs",
+            "machine_ticks",
         ):
             connection.execute(f"DELETE FROM {table} WHERE run_id=?", (run_id,))
         connection.execute(

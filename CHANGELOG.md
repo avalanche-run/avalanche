@@ -6,6 +6,12 @@
   entry work, exit work and reactions; nothing authors them yet. A deployment
   built on 3.2 runs unchanged on a 3.3 worker.
 
+- The local operator's state database migrates to version 21, which adds the
+  tables that will keep the runs of a state's reactions and exit hook and the
+  next tick of its timed reactions. Nothing writes them yet, and existing runs
+  and machines are unchanged. As after every migration, an older Avalanche
+  version refuses to open a database this version has opened.
+
 ## 0.20.41
 
 - The run page of a state machine run now says when the run is held and offers

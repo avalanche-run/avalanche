@@ -6,7 +6,7 @@ import json
 import sqlite3
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
 from avalanche.machine_spec import MachineSpec
 from avalanche.run_keys import canonical_json as canonical_key_json
@@ -77,6 +77,51 @@ class TimerRecord(JournalModel):
     reason: Literal["due", "catchup", "manual", "cancelled"] | None = None
 
 
+class TickRecord(JournalModel):
+    """The next tick of one timed reaction of the current state entry."""
+
+    run_id: str
+    entry: int = Field(ge=1)
+    # The reaction's position in the state's reactions, as written.
+    reaction: int = Field(ge=0)
+    due: float
+    # Ticks skipped since this reaction last ran; its next run's record takes the count.
+    skipped: int = Field(default=0, ge=0)
+
+
+class HookRunRecord(JournalModel):
+    """One reaction run ("entry N, reaction M") or one exit hook run ("entry N, exit").
+
+    This is the run's timeline line. Its steps are a snapshot stored beside it.
+    """
+
+    entry: int = Field(ge=1)
+    hook: Literal["reaction", "exit"]
+    number: int = Field(ge=1)
+    # Which reaction ran: its position in the state's reactions. None for the exit hook.
+    reaction: int | None = Field(default=None, ge=0)
+    # What triggered a reaction: the time of its tick, or the receipt of its event.
+    tick_at: float | None = None
+    receipt_id: str | None = None
+    started_at: float
+    ended_at: float | None = None
+    outcome: Literal["succeeded", "failed", "interrupted"] | None = None
+    skipped_ticks: int = Field(default=0, ge=0)
+    returned_event: str | None = None
+
+    @model_validator(mode="after")
+    def validate_hook_run(self) -> HookRunRecord:
+        triggers = (self.tick_at is not None) + (self.receipt_id is not None)
+        if self.hook == "exit":
+            if self.number != 1 or self.reaction is not None or triggers:
+                raise ValueError("an exit hook run is number 1 and has no reaction or trigger")
+        elif self.reaction is None or triggers != 1:
+            raise ValueError("a reaction run names its reaction and exactly one trigger")
+        if (self.ended_at is None) != (self.outcome is None):
+            raise ValueError("a hook run has an outcome exactly when it has ended")
+        return self
+
+
 class InboxRecord(JournalModel):
     receipt_id: str
     event: str
@@ -92,6 +137,9 @@ class FactRecord(JournalModel):
     receipt_id: str | None = None
     source: Literal["external", "internal", "timer"] = "external"
     reason: str | None = None
+
+
+_SNAPSHOT = TypeAdapter(RunSnapshot)
 
 
 def journal_json(value: JsonValue) -> str:
@@ -247,6 +295,90 @@ class MachinesTable:
                 MachinesTable.write_timer(
                     connection, timer.model_copy(update={"reason": "cancelled"})
                 )
+
+    @staticmethod
+    def ticks(
+        connection: sqlite3.Connection, run_id: str, entry: int
+    ) -> tuple[TickRecord, ...]:
+        """The entry's next ticks, soonest first; same-moment ticks in the order written."""
+        return tuple(
+            TickRecord(run_id=run_id, entry=entry, reaction=row[0], due=row[1], skipped=row[2])
+            for row in connection.execute(
+                "SELECT reaction, due, skipped FROM machine_ticks WHERE run_id=? AND entry=? "
+                "ORDER BY due, reaction",
+                (run_id, entry),
+            )
+        )
+
+    @staticmethod
+    def write_tick(connection: sqlite3.Connection, record: TickRecord) -> None:
+        connection.execute(
+            "INSERT INTO machine_ticks VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(run_id, entry, reaction) DO UPDATE SET due=excluded.due, "
+            "skipped=excluded.skipped",
+            (record.run_id, record.entry, record.reaction, record.due, record.skipped),
+        )
+
+    @staticmethod
+    def stop_ticks(connection: sqlite3.Connection, run_id: str) -> None:
+        """Ticks stop when the state is left; unlike a deadline, a tick leaves no card."""
+        connection.execute("DELETE FROM machine_ticks WHERE run_id=?", (run_id,))
+
+    @staticmethod
+    def write_hook_run(
+        connection: sqlite3.Connection,
+        run_id: str,
+        record: HookRunRecord,
+        snapshot: RunSnapshot | None = None,
+    ) -> None:
+        connection.execute(
+            "INSERT INTO machine_hook_runs VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(run_id, entry, hook, number) DO UPDATE SET "
+            "record_json=excluded.record_json, snapshot_json=excluded.snapshot_json",
+            (
+                run_id,
+                record.entry,
+                record.hook,
+                record.number,
+                record.model_dump_json(),
+                None if snapshot is None else _SNAPSHOT.dump_json(snapshot).decode(),
+            ),
+        )
+
+    @staticmethod
+    def hook_run(
+        connection: sqlite3.Connection,
+        run_id: str,
+        entry: int,
+        hook: Literal["reaction", "exit"],
+        number: int = 1,
+    ) -> tuple[HookRunRecord, RunSnapshot | None]:
+        """One reaction run or the exit hook run of an entry, with its steps."""
+        row = connection.execute(
+            "SELECT record_json, snapshot_json FROM machine_hook_runs "
+            "WHERE run_id=? AND entry=? AND hook=? AND number=?",
+            (run_id, entry, hook, number),
+        ).fetchone()
+        if row is None:
+            raise KeyError(f"Unknown machine {hook} run {number} of state entry {entry}")
+        return (
+            HookRunRecord.model_validate_json(row[0]),
+            None if row[1] is None else _SNAPSHOT.validate_json(row[1]),
+        )
+
+    @staticmethod
+    def reaction_runs(
+        connection: sqlite3.Connection, run_id: str, entry: int, *, after: int, limit: int
+    ) -> tuple[HookRunRecord, ...]:
+        """A page of an entry's reaction runs in number order, without their steps."""
+        return tuple(
+            HookRunRecord.model_validate_json(row[0])
+            for row in connection.execute(
+                "SELECT record_json FROM machine_hook_runs WHERE run_id=? AND entry=? "
+                "AND hook='reaction' AND number>? ORDER BY number LIMIT ?",
+                (run_id, entry, after, limit),
+            )
+        )
 
     @staticmethod
     def inbox(connection: sqlite3.Connection, run_id: str) -> tuple[InboxRecord, ...]:

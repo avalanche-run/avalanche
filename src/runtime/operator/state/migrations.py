@@ -629,6 +629,44 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=21,
+        name="machine hook runs and ticks",
+        statements=(
+            # One row per reaction run ("entry N, reaction M") and per exit hook run
+            # ("entry N, exit", always number 1) of a state entry. record_json is the
+            # timeline line; snapshot_json is its steps, kept apart so that a page of
+            # lines never reads step detail.
+            """
+            CREATE TABLE machine_hook_runs (
+                run_id TEXT NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
+                entry INTEGER NOT NULL CHECK (entry > 0),
+                hook TEXT NOT NULL CHECK (hook IN ('reaction', 'exit')),
+                number INTEGER NOT NULL CHECK (number > 0),
+                record_json TEXT NOT NULL,
+                snapshot_json TEXT,
+                PRIMARY KEY (run_id, entry, hook, number)
+            ) STRICT
+            """,
+            # The next tick of each timed reaction of the current state entry. reaction
+            # is its position in the state's reactions; skipped counts the ticks skipped
+            # since it last ran. A tick is rewritten each time it runs and removed
+            # when the state is left: it is no wait card.
+            """
+            CREATE TABLE machine_ticks (
+                run_id TEXT NOT NULL REFERENCES runs (run_id) ON DELETE CASCADE,
+                entry INTEGER NOT NULL CHECK (entry > 0),
+                reaction INTEGER NOT NULL CHECK (reaction >= 0),
+                due REAL NOT NULL,
+                skipped INTEGER NOT NULL CHECK (skipped >= 0),
+                PRIMARY KEY (run_id, entry, reaction)
+            ) STRICT
+            """,
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 
