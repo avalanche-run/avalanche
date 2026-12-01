@@ -6,7 +6,7 @@ never executes work or mutates an inbox. Timers are supplied as entry deadlines.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -82,15 +82,47 @@ def reduce_machine(
     *,
     work_done: bool,
 ) -> MachineReduction:
+    """Select the next move of a machine from its spec; see ``reduce_state``."""
+    if not work_done:
+        return MachineReduction(record)
+    declaration = spec.states[record.state]
+    return reduce_state(
+        record,
+        inbox,
+        timers,
+        outcome,
+        now,
+        final=declaration.final,
+        transitions={edge.event: edge.target for edge in declaration.transitions},
+        emits=spec.work_graphs[declaration.work].emits,
+        work_done=work_done,
+    )
+
+
+def reduce_state(
+    record: MachineRecord,
+    inbox: Sequence[BufferedEvent],
+    timers: Sequence[tuple[float, str]],
+    outcome: MachineValue,
+    now: float,
+    *,
+    final: bool,
+    transitions: Mapping[str, str],
+    emits: Collection[str],
+    work_done: bool,
+) -> MachineReduction:
     """Select final, earliest expired timer, internal, then first external event.
+
+    The current state is given by what the rule reads: whether it is final, its
+    transitions as event to target, and the events its work may return. A host
+    that stores the spec in another form calls this directly.
 
     No transition interrupts unfinished state entry work. Equal timer deadlines retain
     declaration order. None payloads preserve the previous transition payload.
     """
     if not work_done:
         return MachineReduction(record)
-    declaration = spec.states[record.state]
-    if declaration.final:
+    if final:
         return MachineReduction(record, finished=True)
     expired = [(due, target) for due, target in timers if due <= now]
     transition = None
@@ -103,23 +135,18 @@ def reduce_machine(
         if not consumed:
             consumed = True
             if isinstance(outcome, Event) and outcome.name is not None:
-                if outcome.name not in spec.work_graphs[declaration.work].emits:
+                if outcome.name not in emits:
                     raise NonRetryableError(f"undeclared workflow event {outcome.name!r}")
-                edge = next(
-                    (edge for edge in declaration.transitions if edge.event == outcome.name),
-                    None,
-                )
-                if edge is not None:
+                if outcome.name in transitions:
                     transition = MachineTransition(
-                        edge.target, outcome.name, "internal", outcome.output
+                        transitions[outcome.name], outcome.name, "internal", outcome.output
                     )
         if transition is None:
-            accepts = {edge.event: edge.target for edge in declaration.transitions}
-            index = consumable_index(inbox, accepts)
+            index = consumable_index(inbox, transitions)
             if index is not None:
                 event = inbox[index]
                 transition = MachineTransition(
-                    accepts[event.name], event.name, "external", event.payload
+                    transitions[event.name], event.name, "external", event.payload
                 )
     if transition is None:
         return MachineReduction(MachineRecord(record.state, record.payload, consumed))
