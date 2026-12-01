@@ -5,8 +5,8 @@ It does not execute state work during discovery. Assign each `ava.state(...)`
 to a local variable; that variable is the state's stable name. A state's entry
 hook is the work that runs each time the state is entered: an ordinary step or
 workflow, given as `on_entry=` or as the first argument. Exactly one state is
-initial; final states have no outgoing transitions. Each entry hook has at most
-64 nodes, including bounded map children.
+initial; final states have no outgoing transitions. Each entry hook and each
+reaction has at most 64 nodes, including bounded map children.
 
 ```python
 from datetime import timedelta
@@ -82,6 +82,66 @@ alone; it does not prove that every state can be reached or left.
 The local operator and `machine.test()` run these states. Delta does not run a
 state with no entry hook yet and refuses the deployment
 (`machine_feature_unavailable`).
+
+## Work on a timer while the machine stays in a state
+
+`state.every(interval, run=work)` adds a reaction: work that runs on a fixed
+interval while the machine stays in the state. `run=` takes one step or
+workflow, like the entry hook. A reaction does not leave or re-enter the state:
+the entry hook is not rerun and `after()` deadlines keep their time, so "check
+every 2 minutes, give up after 10" gives up after 10 minutes.
+
+```python
+@ava.machine(input=Build, key=("build",))
+def poller():
+    waiting_for_ci = ava.state(on_entry=start_ci, initial=True)
+    passed = ava.state(on_entry=announce, final=True)
+    gave_up = ava.state(on_entry=give_up, final=True)
+    waiting_for_ci.every(timedelta(minutes=2), run=check_ci)
+    waiting_for_ci.on("ci_passed") >> passed
+    waiting_for_ci.after(timedelta(minutes=10)) >> gave_up
+```
+
+The [poller example](../examples/poller.py) is this machine.
+
+- **Ticks.** The first tick is one interval after the state is entered, then one
+  per interval on a fixed grid: `every(2 minutes)` ticks at entry + 2, + 4, + 6.
+  The grid does not drift. Ticks stop when the state is left and start on a
+  fresh grid when it is entered again.
+- **Nothing interrupts running work.** A tick that falls while the state is busy
+  (its entry hook or another reaction is running) is skipped, not queued. The
+  next run of that reaction shows how many ticks were skipped before it.
+- **After downtime.** A tick whose time passed while the operator was stopped
+  runs once when it is back; the next tick is the next grid time. Missed ticks
+  are not replayed.
+- **Data.** The reaction's work receives the state's data, the value the entry
+  hook received. That data does not change while the machine stays in the state;
+  a reaction's return is kept with its run only.
+- **Moving on.** If the work returns an event the state has a transition for
+  (declared with `emits=`, as for an entry hook), the machine takes that
+  transition and the event's data becomes the next state's data. A returned
+  event never starts another reaction.
+- **Failure.** Steps retry under their own settings. A reaction that still fails
+  is recorded as failed and the run keeps going: the machine stays in the
+  state, the next tick runs and `after()` keeps counting. There is no retry
+  command for a reaction. A local operator restarted while a reaction runs
+  records it as interrupted, does not replay it and carries on.
+- **Order when the state becomes free.** A passed `after()` deadline first, even
+  over an event a reaction has just returned; then the event returned by the
+  work that just finished; then a due tick (ticks due at the same moment run
+  one after the other, in the order written); then the oldest outside event.
+- **Limits.** The shortest interval is 1 minute (`a reaction interval in state
+  NAME is under 60 seconds`). A final state takes no reaction (`final state
+  NAME has reactions`). A cron string is refused for now: `every()` takes a
+  `timedelta`.
+
+A reaction run is addressed as "entry N, reaction M": the Mth reaction run of
+the Nth state entry. Read its result, or one of its steps, with
+`ava run result RUN_ID --entry N --reaction M [--node NAME]`; see
+[reading outputs](#read-run-state-entry-and-step-outputs).
+
+The local operator and `machine.test()` run reactions. Delta does not run them
+yet and refuses the deployment (`machine_feature_unavailable`).
 
 ## Keys are a run feature
 
@@ -192,7 +252,14 @@ A depleted stub fails rather than silently calling the real effect.
   `accepted` or `ignored`.
 - `m.history`: Pydantic entries with `state`, `event` and `source` (`internal`,
   `external`, `timer`, or `None` for the final entry).
-- `m.advance_time(timedelta(...))`: fake-clock advancement.
+- `m.advance_time(timedelta(...))`: fake-clock advancement. It fires due
+  deadlines and runs due ticks under the same rules as the operator. A deadline
+  that has passed wins over a tick, and a tick that is late runs once, so move
+  the clock one interval at a time to see each run of a reaction.
+- `m.reactions`: every reaction run so far, oldest first, each with `state`,
+  `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`
+  (`succeeded` or `failed`), `returned_event`, `result` and, for a failed
+  run, `error`.
 - `m.handle`: the existing local run controls, receipt/idempotency boundary and
   terminal result/failure.
 
@@ -334,15 +401,23 @@ ava result RUN_ID --wait --output-dir ./approved-result
 ava run result RUN_ID --json                       # final output, after closure
 ava run result RUN_ID --entry 1 --json              # completed entry's return
 ava run result RUN_ID --entry 1 --node inspect_1 --json
+ava run result RUN_ID --entry 1 --reaction 2 --json # a reaction run's return
+ava run result RUN_ID --entry 1 --reaction 2 --node check_ci_1 --json
 ```
 
 The same commands read ordinary flows; omit `--entry` for a flow step.
+`--reaction M` selects the Mth reaction run of the entry and needs `--entry`.
 `ava result` is equivalent to `ava run result`. `--wait` waits for the selected
 result, so reading a completed state entry does not wait for the machine to close.
 Without `--json`, use `--output-dir PATH` to explicitly download artifacts.
 
 Operator REST serves the same document at
-`GET /api/v1/runs/RUN_ID/result?entry=1&node_id=inspect_1`.
+`GET /api/v1/runs/RUN_ID/result?entry=1&node_id=inspect_1`, with `reaction=2`
+for a reaction run. `GET /api/v1/runs/RUN_ID/machine/entries/1/reactions` lists
+an entry's reaction runs, newest first and in pages, and
+`.../reactions/2` returns one with its record and steps. The machine view
+(`GET /api/v1/runs/RUN_ID/machine`) carries `next_tick`, the time of the
+current state's next tick, next to `due`.
 The document has `run_id`, nullable `entry` and `node_id`, `version: 1`, and
 `value` in the shared result codec. Models use JSON aliases; tuples have a tuple
 kind; sets are canonical ordered lists. File and Workspace values carry references,
@@ -390,9 +465,11 @@ is not consumption: deferred, consumed and dropped events are later facts.
 `after()` uses an absolute UTC deadline from state entry. It never interrupts
 unfinished state entry work. The shared reducer chooses final completion first, then
 the earliest expired timer, a returned internal event, and the first consumable
-external event. A state transition cancels its remaining timers. `ava dev`
-additionally enables the run-owned `timers:fire-next` control; the normal
-operator refuses it.
+external event; a due tick of a timed reaction comes after a returned event
+and before an external event. A state transition cancels its remaining timers
+and stops its ticks. `ava dev` additionally enables the run-owned
+`timers:fire-next` control, which fires whichever is next, a deadline or a
+tick; the normal operator refuses it.
 
 The database retains machine runs, state entry snapshots, receipts, inbox and timers.
 Restarting while waiting re-arms the original deadlines; overdue timers fire
@@ -491,6 +568,13 @@ fired or cancelled, waits, a cancel and the outcome. What the run waits for now
 (its timer, deferred events, open waits) stays pinned on top, and Send event
 stays in the run controls.
 
+A state that has reactions lists them as rows on its card ("on entry:
+start_ci", "every 2 min: check_ci"), and the current state counts down to its
+next tick. The Timeline has one line per reaction run under its state entry,
+with its outcome, duration, skipped ticks and returned event. A state entry's
+step view has a selector: the entry hook, or one of its reaction runs; clicking
+a reaction's line selects it.
+
 Hover an entry to light up its state and arc on the graph; click a state on
 the graph to show only its entries. A state-entry row's Steps action opens that
 state entry's steps; Logs shows its step logs, which the Logs tab also lists for the
@@ -519,7 +603,12 @@ routes, not a separate machine start or list product. A run snapshot includes
 - `GET /runs/{run}/machine/entries/{entry}/events?limit=20&cursor=...`: bounded
   event facts. An empty page can still have a continuation.
 - `POST /runs/{run}/machine/entries:retry`: explicit interrupted-state-entry repair.
-- `POST /runs/{run}/machine/timers:fire-next`: dev-only timer control.
+- `POST /runs/{run}/machine/timers:fire-next`: dev-only timer control; fires the
+  next deadline or tick.
+- `GET /runs/{run}/machine/entries/{entry}/reactions?limit=20&cursor=...`: the
+  entry's reaction runs, newest first.
+- `GET /runs/{run}/machine/entries/{entry}/reactions/{reaction}`: one reaction
+  run with its record and steps.
 - `GET /runs/{run}/result?entry=&node_id=`: typed run, state entry or step result.
 - `GET /runs/{run}/links`: native parent and child links.
 

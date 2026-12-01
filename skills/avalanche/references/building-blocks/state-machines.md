@@ -60,6 +60,16 @@ The state's name is the local variable it is assigned to.
 | `s.on(name, payload=Model) >> target` | When event `name` arrives in `s`, go to `target`. `payload` is a Pydantic model the event data must match; without it the data must be empty. |
 | `s.after(timedelta) >> target` | Go to `target` when `s` has been entered for that long. The timer is dropped when `s` is left. |
 
+### Reactions
+
+| Call | Meaning |
+|---|---|
+| `s.every(timedelta, run=work)` | While the machine stays in `s`, run `work` (a step or an `@ava.workflow` function) once per interval. The first run is one interval after `s` is entered. `s` is not left or entered again: its entry hook is not rerun and its `after` timers keep their time. |
+
+The work receives the state's data. If it returns an event `s` has a transition for, the machine takes
+it. A tick that falls while the state's work is running is skipped and counted on the next run; a run
+that fails is recorded and the instance keeps going. Each run is "entry N, reaction M".
+
 An event is **external** (sent by the CLI, the API or another workflow) or **internal** (returned by the
 state's own work). For an internal event, the last step of the work declares `emits=(...)` and returns
 `ava.event(name, output)`; its return annotation is `ava.Event[OutputModel]`.
@@ -68,8 +78,9 @@ state's own work). For an internal event, the last step of the work declares `em
 
 1. The state's work runs to the end. Nothing interrupts it; events that arrive meanwhile wait in the inbox.
 2. If the state is final, the instance closes.
-3. Otherwise the first match wins: an expired timer, then the internal event the work returned, then the
-   oldest inbox event this state accepts.
+3. Otherwise the first match wins: an expired timer, then the internal event the work returned, then a
+   due tick of an `every` reaction (which runs its work and comes back to this step), then the oldest
+   inbox event this state accepts.
 4. If nothing matches, the instance waits (status `waiting`).
 
 Data carried into the next state: the event's payload, or the internal event's `output`. A timer or an
@@ -110,7 +121,8 @@ step outputs. `idempotency_key` defaults to the sending step's `ctx.step_key`.
 | `.state` | Name of the current state. |
 | `.history` | List of `(state, event, source)` records; `source` is `"internal"`, `"external"`, `"timer"` or `None` for the closing entry. |
 | `.send(name, payload=None)` | Send an external event, then run until the machine waits or closes. |
-| `.advance_time(timedelta)` | Move fake time forward; fires due timers. |
+| `.advance_time(timedelta)` | Move fake time forward; fires due timers and runs due `every` ticks. Advance one interval at a time: a late tick runs once. |
+| `.reactions` | List of reaction runs, oldest first: `state`, `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`, `returned_event`, `result`, `error`. |
 | `.decide(node, payload, *, reason)` | Answer an `ava.decision` wait inside the current state's work. |
 | `.handle.result()` / `.handle.done()` | Result of the closed instance / whether it closed. |
 | `.asend`, `.aadvance_time`, `.adecide` | Async variants, for use inside an event loop. |
@@ -295,7 +307,10 @@ ava run cancel RUN_ID
 
 `ava machine send` prints the receipt as JSON. Exit code 1 with a one-line reason on refusal.
 
-To test a timer without waiting, run under `ava dev` and fire the next timer of an instance:
+Read a reaction run with `ava run result RUN_ID --entry N --reaction M --json`.
+
+To test a timer or an `every` tick without waiting, run under `ava dev` and fire the next one of an
+instance:
 
 ```bash
 curl -X POST -H 'content-type: application/json' -d '{}' \
@@ -316,6 +331,11 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
   and no timer is refused with `state <name> can never do anything`.
 - Delta does not run a state with no entry hook yet: `delta deploy` is refused with
   `machine_feature_unavailable`. The local operator and `machine.test()` run it.
+- `every` takes a `timedelta` of at least 1 minute: `a reaction interval in state <name> is under 60
+  seconds`. A final state takes none: `final state <name> has reactions`. A cron string is refused for
+  now.
+- Delta does not run `every` yet: `delta deploy` is refused with `machine_feature_unavailable`. The
+  local operator and `machine.test()` run it.
 - One transition per event name per state: `duplicate event transition in state <name>`.
 - `ava.state` outside a machine function: `RuntimeError: ava.state must be used inside an @ava.machine
   builder`.
@@ -333,7 +353,7 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
   `inbox_full`. The same idempotency key with different data fails with `idempotency_conflict`.
 - Reuse the idempotency key when you resend the same event (a webhook delivery id). The duplicate is
   accepted once and reported with `"duplicate": true`.
-- One state's work holds at most 64 steps, counting mapped items.
+- The entry hook and each reaction hold at most 64 steps each, counting mapped items.
 - A state's work may contain `ava.sleep` and `ava.decision`. Keep it short: no transition happens
   until the work ends.
 - `machine.send` and `ava.start_run` inside a workflow need the operator. `Workflow.run()` raises

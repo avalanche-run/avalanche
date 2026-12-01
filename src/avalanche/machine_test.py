@@ -11,6 +11,7 @@ import inspect
 import json
 from collections import deque
 from collections.abc import Coroutine, Mapping
+from dataclasses import dataclass
 from datetime import timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Literal
@@ -34,7 +35,13 @@ from .dag import (
     _reverse_graph,
 )
 from .local_waits import LocalPrincipal, Reconcile, WaitReceipt, WaitRefusalError
-from .machine_core import MachineRecord, reduce_machine
+from .machine_core import (
+    MachineReactionRun,
+    MachineRecord,
+    MachineTick,
+    first_ticks,
+    reduce_machine,
+)
 from .machine_host import (
     MachineEventReceipt,
     MachineKey,
@@ -77,7 +84,37 @@ class MachineHistory(BaseModel):
     source: Literal["internal", "external", "timer"] | None
 
 
+@dataclass(frozen=True)
+class MachineReaction:
+    """One run of a reaction: "entry N, reaction M" of the state it ran in."""
+
+    state: str
+    entry: int
+    number: int
+    work: str
+    # The fake-clock time of the tick that ran it, and the ticks skipped before it.
+    tick_at: float | None
+    skipped_ticks: int
+    outcome: Literal["succeeded", "failed"]
+    # What the work returned: of a returned event, its name and the data inside it.
+    returned_event: str | None
+    result: LocalValue
+    # Why it failed, as "ErrorType: message"; None when it succeeded.
+    error: str | None = None
+
+
+@dataclass
+class _RunningReaction:
+    run: MachineReactionRun
+    number: int
+    # The entry hook's step values and waits, put back when the reaction ends.
+    entry_work: tuple[dict, dict, set, dict, dict]
+
+
 class MachineTest:
+    # The reaction running now; its steps are "entry N, reaction M".
+    _reaction: _RunningReaction | None = None
+
     def __init__(
         self,
         machine: Machine,
@@ -96,6 +133,8 @@ class MachineTest:
         )
         self.state = self.spec.initial
         self.history: list[MachineHistory] = []
+        # Every reaction run so far, oldest first, across all state entries.
+        self.reactions: list[MachineReaction] = []
         self.handle: RunHandle[LocalValue] = RunHandle(uuid4().hex)
         self.waits = MachineWaits(self.handle.run_id)
         self.handle.waits = self.waits
@@ -136,8 +175,21 @@ class MachineTest:
         self._attempts: dict[str, int] = {}
         self._work_done = False
         self._internal_consumed = False
+        # The work that last finished in this entry and what it returned: the entry
+        # hook (None) or a reaction, by its position. Ticks start on a fresh grid.
+        self._outcome: LocalValue = None
+        self._last_reaction: int | None = None
+        self._reaction = None
+        self._busy_since = self.waits.now()
+        self._ticks: tuple[MachineTick, ...] = first_ticks(
+            declaration.reactions, self._busy_since
+        )
         # With no entry hook nothing runs: no steps, no waits, the state's data unchanged.
-        work = None if declaration.work is None else self.machine.works[declaration.work]
+        self._arm_work(
+            None if declaration.work is None else self.machine.works[declaration.work]
+        )
+
+    def _arm_work(self, work: Workflow | None) -> None:
         self.handle.node_aliases = (
             {} if work is None else {slug: name for name, slug in work.node_slugs.items()}
         )
@@ -150,6 +202,64 @@ class MachineTest:
                 if isinstance(ref.node, WaitNode)
             }
         )
+
+    def _start_reaction(self, run: MachineReactionRun) -> None:
+        """Run a reaction's work on the state's data, without entering the state again."""
+        self._reaction = _RunningReaction(
+            run,
+            sum(reaction.entry == self._entry for reaction in self.reactions) + 1,
+            (
+                self._values,
+                self._map_values,
+                self._holds,
+                self._attempts,
+                self.handle.node_aliases,
+            ),
+        )
+        self._values, self._map_values, self._holds, self._attempts = {}, {}, set(), {}
+        self._busy_since = self.waits.now()
+        self._arm_work(self.work)
+
+    async def _run_reaction(self) -> bool:
+        """Drive the running reaction; False while one of its steps still waits."""
+        reaction = self._reaction
+        assert reaction is not None
+        work = self.work
+        result: LocalValue = None
+        error: str | None = None
+        try:
+            if not await self._run_work():
+                return False
+            result = work.validate_output(self._output(work.returns))
+        except Exception as exc:
+            # A reaction that fails after its retries leaves the run going.
+            cause = exc.exceptions[0] if isinstance(exc, ExceptionGroup) else exc
+            error = f"{type(cause).__name__}: {cause}"
+        named = isinstance(result, Event) and result.name is not None
+        self.reactions.append(
+            MachineReaction(
+                state=self.state,
+                entry=self._entry,
+                number=reaction.number,
+                work=reaction.run.work,
+                tick_at=reaction.run.tick_at,
+                skipped_ticks=reaction.run.skipped_ticks,
+                outcome="succeeded" if error is None else "failed",
+                returned_event=result.name if named else None,
+                result=result.output if named else result,
+                error=error,
+            )
+        )
+        (
+            self._values,
+            self._map_values,
+            self._holds,
+            self._attempts,
+            self.handle.node_aliases,
+        ) = reaction.entry_work
+        self._reaction = None
+        self._outcome, self._last_reaction = result, reaction.run.reaction
+        return True
 
     def send(
         self, name: str, payload: BaseModel | dict[str, JsonValue] | None = None
@@ -239,16 +349,17 @@ class MachineTest:
                     self.handle._future.cancel()
                     return
                 declaration = self.spec.states[self.state]
-                result: LocalValue = None
-                if declaration.work is not None:
+                if declaration.work is not None and not self._work_done:
+                    if not await self._run_work():
+                        return
+                    self._work_done = True
                     work = self.machine.works[declaration.work]
-                    if not self._work_done:
-                        if not await self._run_work():
-                            return
-                        self._work_done = True
-                        if self.handle.cancel_requested():
-                            continue
-                    result = work.validate_output(self._output(work.returns))
+                    self._outcome = work.validate_output(self._output(work.returns))
+                    if self.handle.cancel_requested():
+                        continue
+                if self._reaction is not None and not await self._run_reaction():
+                    return
+                result = self._outcome
                 reduction = reduce_machine(
                     self.spec,
                     MachineRecord(self.state, self._payload, self._internal_consumed),
@@ -257,6 +368,9 @@ class MachineTest:
                     result,
                     self.waits.now(),
                     work_done=self._work_done,
+                    ticks=self._ticks,
+                    busy_since=self._busy_since,
+                    reaction=self._last_reaction,
                 )
                 if reduction.finished:
                     self.history.append(
@@ -269,6 +383,10 @@ class MachineTest:
                     self.handle._future.set_result(result.output if named else result)
                     return
                 self._internal_consumed = reduction.record.internal_consumed
+                self._ticks = reduction.ticks
+                if reduction.reaction is not None:
+                    self._start_reaction(reduction.reaction)
+                    continue
                 transition = reduction.transition
                 if transition is None:
                     return
@@ -300,7 +418,18 @@ class MachineTest:
 
     @property
     def work(self) -> Workflow:
+        """The work running now: the reaction's when one runs, else the entry hook's."""
+        if self._reaction is not None:
+            return self.machine.works[self._reaction.run.work]
         return self.machine.works[self.spec.states[self.state].work]
+
+    @property
+    def _scope(self) -> str:
+        """Qualifies the steps of a reaction run inside its state entry."""
+        return "" if self._reaction is None else f"r{self._reaction.number}."
+
+    def _step_id(self, name: str) -> str:
+        return f"e{self._entry}.{self._scope}{name}" if self._entry else name
 
     async def _run_work(self) -> bool:
         work = self.work
@@ -327,7 +456,7 @@ class MachineTest:
                         self._values[name] = None
                         continue
                     assert isinstance(start, RunStart)
-                    address = (self.handle.run_id, self._entry, name)
+                    address = (self.handle.run_id, self._entry, self._scope + name)
                     if address not in self.host.calls:
                         check_run_wait(self.handle.run_id, start.run_id, self.host.waiting())
                         self.host.calls[address] = start
@@ -456,7 +585,7 @@ class MachineTest:
             if node.definition is not None:
                 self.host.register(node.definition)
             target = TypeAdapter(str).validate_python(bound.arguments["target"], strict=True)
-            address = (self.handle.run_id, self._entry, ref.future_id)
+            address = (self.handle.run_id, self._entry, self._scope + ref.future_id)
             if address not in self.host.starts:
                 self.host.starts[address] = await self.host._start_run(
                     target, bound.arguments["input"], drive=False)
@@ -472,7 +601,7 @@ class MachineTest:
             context = RunContext(
                 run_id=self.handle.run_id,
                 workflow_name=work.name,
-                node_id=f"e{self._entry}.{ref.future_id}" if self._entry else ref.future_id,
+                node_id=self._step_id(ref.future_id),
                 node_name=node.name,
                 node_slug=ref.node_slug,
             )
@@ -490,7 +619,7 @@ class MachineTest:
         context = RunContext(
             run_id=self.handle.run_id,
             workflow_name=work.name,
-            node_id=f"e{self._entry}.{ref.future_id}" if self._entry else ref.future_id,
+            node_id=self._step_id(ref.future_id),
             node_name=node.name,
             node_slug=ref.node_slug,
         )

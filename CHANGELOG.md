@@ -2,8 +2,21 @@
 
 ## Unreleased
 
-- The local operator can run a state's timed reactions, which nothing can
-  author yet. Each timed reaction ticks on a fixed grid from the state's entry;
+- `state.every(timedelta, run=work)` runs work on a fixed interval while the
+  machine stays in a state, without leaving it: the entry hook is not rerun and
+  `after()` deadlines keep their time, so "check every 2 minutes, give up after
+  10" gives up after 10 minutes. `run=` takes one step or workflow. The work
+  receives the state's data; a returned event the state has a transition for
+  moves the machine. A tick that falls while the state is busy is skipped and
+  counted on the reaction's next run. The shortest interval is 1 minute; a
+  final state takes no reaction; a cron string is refused for now.
+  `machine.test()` runs reactions when its clock is advanced and lists them in
+  `m.reactions`. The local operator runs them; Delta refuses a deployment that
+  has one (`machine_feature_unavailable`) for now. See the new
+  `examples/poller.py` and "Work on a timer" in `docs/state-machines.md`.
+
+- The local operator runs a state's timed reactions (`state.every`, above).
+  Each timed reaction ticks on a fixed grid from the state's entry;
   a due tick runs the reaction's work as "entry N, reaction M" without leaving
   the state, so the entry hook is not rerun and the state's deadlines keep
   their time. A reaction that fails is recorded as failed and the run keeps

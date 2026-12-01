@@ -19,6 +19,7 @@ from .dag import MapFuture, Node, NodeFuture, Workflow, WorkflowContext, _workfl
 from .machine_host import MachineEventReceipt, MachineHost, MachineKey, MachinePayload
 from .machine_spec import (
     MachineMapSpec,
+    MachineReactionSpec,
     MachineSpec,
     MachineStateSpec,
     MachineTimerSpec,
@@ -60,6 +61,10 @@ class State:
     final: bool
     defer: tuple[str, ...]
     edges: list[tuple[_Arrow, State]] = field(default_factory=list)
+    # Timed reactions, in the order written: the interval and the work it runs.
+    reactions: list[tuple[timedelta, Node | Callable[[], Workflow]]] = field(
+        default_factory=list
+    )
 
     def on(self, name: str, *, payload: type[BaseModel] | None = None) -> _Arrow:
         if not name:
@@ -72,6 +77,22 @@ class State:
         if delay.total_seconds() < 0:
             raise ValueError("timer delay must be nonnegative")
         return _Arrow(self, delay=delay)
+
+    def every(self, interval: timedelta, *, run: Node | Callable[[], Workflow]) -> None:
+        """Run work on a fixed interval while the machine stays in this state.
+
+        ``run`` is one step or workflow, like the entry hook. It receives the state's
+        data. The state is not left or entered again: the entry hook is not rerun
+        and ``after()`` deadlines keep their time. The first run is one interval
+        after the state is entered; the shortest interval is 1 minute.
+        """
+        if isinstance(interval, str):
+            raise ValueError(
+                "every() takes a timedelta: a cron schedule is not available yet"
+            )
+        if not isinstance(interval, timedelta):
+            raise TypeError("every() takes a timedelta interval")
+        self.reactions.append((interval, run))
 
 
 def state(
@@ -231,14 +252,18 @@ class Machine:
         works: dict[str, Workflow] = {}
         captured_work: dict[Node | Callable[[], Workflow], Workflow] = {}
         payloads: dict[str, dict[str, type[BaseModel] | None]] = {}
-        for definition, name in names.items():
-            hook = definition.on_entry
-            if hook is not None and hook not in captured_work:
+
+        def capture_work(hook: Node | Callable[[], Workflow]) -> str:
+            if hook not in captured_work:
                 work = _work_graph(hook, self.input_type)
                 if work.name in works:
                     raise ValueError(f"duplicate machine work name {work.name!r}")
                 captured_work[hook] = work
                 works[work.name] = work
+            return captured_work[hook].name
+
+        for definition, name in names.items():
+            hook = definition.on_entry
             transitions: list[MachineTransitionSpec] = []
             timers: list[MachineTimerSpec] = []
             payloads[name] = {}
@@ -266,12 +291,18 @@ class Machine:
                         )
                     )
             states[name] = MachineStateSpec(
-                work=None if hook is None else captured_work[hook].name,
+                work=None if hook is None else capture_work(hook),
                 initial=definition.initial,
                 final=definition.final,
                 defer=definition.defer,
                 transitions=tuple(transitions),
                 timers=tuple(timers),
+                reactions=tuple(
+                    MachineReactionSpec(
+                        work=capture_work(run), interval_seconds=interval.total_seconds()
+                    )
+                    for interval, run in definition.reactions
+                ),
             )
         initials = [name for name, declaration in states.items() if declaration.initial]
         if len(initials) != 1:
@@ -279,11 +310,13 @@ class Machine:
         specs = {name: work_spec(work) for name, work in works.items()}
         all_emits = {event for spec in specs.values() for event in spec.emits}
         for name, declaration in states.items():
-            emits = () if declaration.work is None else specs[declaration.work].emits
+            # The events the state's own work may return: its entry hook and reactions.
+            hooks = [declaration.work, *(reaction.work for reaction in declaration.reactions)]
+            emits = {event for hook in hooks if hook is not None for event in specs[hook].emits}
             for transition in declaration.transitions:
                 if transition.event not in all_emits or transition.event in emits:
                     continue
-                if declaration.work is None:
+                if not any(hooks):
                     raise ValueError(
                         f"internal event {transition.event!r} cannot be returned in {name}: "
                         "the state has no entry hook"
