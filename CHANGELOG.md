@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: on the local operator, an outside event declared without data
+  (`state.on("x") >> next`) now hands the next state the data it already
+  carried, as `machine.test()` and Delta do. It handed it an empty object. A
+  reaction to such an event likewise gets no event data: its step's second
+  input is no longer filled with an empty object.
+
 ## 0.20.45
 
 - A machine with a state that has no entry hook and a zero-second deadline

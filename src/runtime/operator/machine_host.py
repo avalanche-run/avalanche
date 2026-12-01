@@ -1010,6 +1010,11 @@ class MachineHost:
         # A reloaded definition may have lost a reaction. Its tick is dropped, and
         # an event its last run returned is not routed.
         reactions = spec.states[record.state].reactions
+        declared = {
+            edge.event
+            for edge in (*spec.states[record.state].transitions, *reactions)
+            if edge.payload_schema is not None
+        }
         ticks = [
             tick
             for tick in stored
@@ -1028,7 +1033,14 @@ class MachineHost:
         reduction = reduce_machine(
             spec,
             MachineRecord(record.state, record.payload, record.internal_consumed),
-            [BufferedEvent(row.event, row.payload, row.size_bytes) for row in inbox],
+            [
+                # An event the state declares without data carries none, as in
+                # machine.test(): a move then keeps the data already carried.
+                BufferedEvent(
+                    row.event, row.payload if row.event in declared else None, row.size_bytes
+                )
+                for row in inbox
+            ],
             [(timer.due, timer.target) for timer in timers],
             event(record.internal_event, record.outcome)
             if record.internal_event
