@@ -105,6 +105,34 @@ class MachineReaction:
     event: str | None = None
 
 
+@dataclass(frozen=True)
+class MachineExit:
+    """One run of a state's exit hook: "entry N, exit" of the state it left."""
+
+    state: str
+    entry: int
+    work: str
+    # Where the machine went: the state entered next, and the event that led there
+    # (None for a deadline).
+    target: str
+    event: str | None
+    outcome: Literal["succeeded", "failed"]
+    result: LocalValue
+    # Why it failed, as "ErrorType: message"; None when it succeeded.
+    error: str | None = None
+
+
+@dataclass
+class _Leaving:
+    """The way out of a state, chosen and kept while its exit hook runs."""
+
+    target: str
+    event: str | None
+    source: Literal["internal", "external", "timer"]
+    payload: LocalValue
+    work: str
+
+
 @dataclass
 class _RunningReaction:
     run: MachineReactionRun
@@ -118,6 +146,8 @@ class _RunningReaction:
 class MachineTest:
     # The reaction running now; its steps are "entry N, reaction M".
     _reaction: _RunningReaction | None = None
+    # The way out while the exit hook runs; its steps are "entry N, exit".
+    _leaving: _Leaving | None = None
 
     def __init__(
         self,
@@ -139,6 +169,8 @@ class MachineTest:
         self.history: list[MachineHistory] = []
         # Every reaction run so far, oldest first, across all state entries.
         self.reactions: list[MachineReaction] = []
+        # Every exit hook run so far, oldest first.
+        self.exits: list[MachineExit] = []
         self.handle: RunHandle[LocalValue] = RunHandle(uuid4().hex)
         self.waits = MachineWaits(self.handle.run_id)
         self.handle.waits = self.waits
@@ -184,6 +216,7 @@ class MachineTest:
         self._outcome: LocalValue = None
         self._last_reaction: int | None = None
         self._reaction = None
+        self._leaving = None
         self._busy_since = self.waits.now()
         self._ticks: tuple[MachineTick, ...] = first_ticks(
             declaration.reactions, self._busy_since
@@ -265,6 +298,40 @@ class MachineTest:
         ) = reaction.entry_work
         self._reaction = None
         self._outcome, self._last_reaction = result, reaction.run.reaction
+        return True
+
+    async def _run_exit(self) -> bool:
+        """Drive the exit hook, then take the kept way out whatever its outcome.
+
+        False while one of its steps still waits. Its return is recorded only: it
+        never routes.
+        """
+        leaving = self._leaving
+        assert leaving is not None
+        work = self.work
+        result: LocalValue = None
+        error: str | None = None
+        try:
+            if not await self._run_work():
+                return False
+            result = work.validate_output(self._output(work.returns))
+        except Exception as exc:
+            # A failing exit hook is recorded and the machine still moves on.
+            cause = exc.exceptions[0] if isinstance(exc, ExceptionGroup) else exc
+            error = f"{type(cause).__name__}: {cause}"
+        self.exits.append(
+            MachineExit(
+                state=self.state,
+                entry=self._entry,
+                work=leaving.work,
+                target=leaving.target,
+                event=leaving.event,
+                outcome="succeeded" if error is None else "failed",
+                result=result,
+                error=error,
+            )
+        )
+        self._transition(leaving.target, leaving.event, leaving.source, leaving.payload)
         return True
 
     def send(
@@ -354,6 +421,10 @@ class MachineTest:
                     self.handle._execution_receipts.cancel()
                     self.handle._future.cancel()
                     return
+                if self._leaving is not None:
+                    if not await self._run_exit():
+                        return
+                    continue
                 declaration = self.spec.states[self.state]
                 if declaration.work is not None and not self._work_done:
                     if not await self._run_work():
@@ -408,6 +479,24 @@ class MachineTest:
                     consumed = self.waits.consume()
                     assert consumed is not None
                     payload = consumed.payload
+                if reduction.exit_work is not None:
+                    # The way out is chosen; the exit hook runs on the state's data
+                    # first, and the move is taken when it ends.
+                    self._leaving = _Leaving(
+                        transition.target,
+                        transition.event,
+                        transition.source,
+                        payload,
+                        reduction.exit_work,
+                    )
+                    self._values, self._map_values, self._holds, self._attempts = (
+                        {},
+                        {},
+                        set(),
+                        {},
+                    )
+                    self._arm_work(self.work)
+                    continue
                 self._transition(
                     transition.target, transition.event, transition.source, payload
                 )
@@ -430,14 +519,18 @@ class MachineTest:
 
     @property
     def work(self) -> Workflow:
-        """The work running now: the reaction's when one runs, else the entry hook's."""
+        """The work running now: the exit hook's, a reaction's, else the entry hook's."""
+        if self._leaving is not None:
+            return self.machine.works[self._leaving.work]
         if self._reaction is not None:
             return self.machine.works[self._reaction.run.work]
         return self.machine.works[self.spec.states[self.state].work]
 
     @property
     def _scope(self) -> str:
-        """Qualifies the steps of a reaction run inside its state entry."""
+        """Qualifies the steps of a reaction run or the exit hook run inside its entry."""
+        if self._leaving is not None:
+            return "x."
         return "" if self._reaction is None else f"r{self._reaction.number}."
 
     def _step_id(self, name: str) -> str:

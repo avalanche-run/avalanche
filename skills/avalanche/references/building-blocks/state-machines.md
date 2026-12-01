@@ -26,7 +26,7 @@ Use something simpler when you can:
 ```python
 @ava.machine(*, input: type[ava.BaseInput], key: tuple[str, ...], cron=None, webhook=None)
 def my_machine():                                   # takes no parameters, returns nothing
-    a = ava.state(on_entry=None, *, initial=False, final=False, defer=())
+    a = ava.state(on_entry=None, *, on_exit=None, initial=False, final=False, defer=())
     a.on(name, *, payload=None) >> b                # event transition
     a.after(delay) >> b                             # timer transition
 ```
@@ -47,6 +47,7 @@ The decorated name is an `ava.Machine`. It is discovered like a workflow (see [w
 | Argument | Type | Default | Meaning |
 |---|---|---|---|
 | `on_entry` | a step, an `@ava.workflow` function, or `None` | `None` | The entry hook: runs each time the state is entered. Also accepted as the first unnamed argument (`ava.state(work)`); giving both is a `TypeError`. With none, entering the state runs nothing: the instance waits at once and the data carried into the state is unchanged. |
+| `on_exit` | a step, an `@ava.workflow` function, or `None` | `None` | The exit hook: runs on the state's data once a way out is chosen, before the next state's entry hook (also when the state goes back to itself). Never for a reaction or a cancel. It cannot change the destination and declares no events; if it fails, the failure is recorded and the machine moves on. Not on a final state. Delta refuses it for now. |
 | `initial` | `bool` | `False` | The state an instance starts in. Exactly one. |
 | `final` | `bool` | `False` | Entering it runs its entry hook, then closes the instance. The hook's output is the run result (of a returned event, its `output`); with no entry hook the result is null. |
 | `defer` | `list[str] \| tuple[str, ...]` | `()` | Event names to keep in the inbox while in this state, for a later state that accepts them. |
@@ -85,6 +86,8 @@ state's own work). For an internal event, the last step of the work declares `em
    due tick of an `every` reaction (which runs its work and comes back to this step), then the oldest
    inbox event this state accepts.
 4. If nothing matches, the instance waits (status `waiting`).
+5. When a way out is chosen and the state has an exit hook, the exit hook runs on the state's data, then
+   the next state is entered.
 
 Data carried into the next state: the event's payload, or the internal event's `output`. A timer or an
 event without payload keeps the previous value. The first free data parameter of the next state's first

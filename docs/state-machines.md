@@ -213,6 +213,57 @@ The local operator and `machine.test()` run reactions, timed or to an event.
 Delta does not run them yet and refuses the deployment
 (`machine_feature_unavailable`).
 
+## The exit hook
+
+`ava.state(on_entry=start, on_exit=cleanup)` gives a state an exit hook: one step
+or workflow that runs when the state is left. A state's hooks are its entry
+hook, its reactions and its exit hook.
+
+```python
+@ava.machine(input=Ticket, key=("ticket",))
+def shift_desk():
+    waiting = ava.state(initial=True)
+    working = ava.state(on_entry=take_seat, on_exit=release_seat)
+    closed = ava.state(on_entry=close, final=True)
+    expired = ava.state(on_entry=expire, final=True)
+    waiting.on("assigned", payload=Agent) >> working
+    working.on("reassigned", payload=Agent) >> working
+    working.on("done", payload=Done) >> closed
+    working.after(timedelta(hours=8)) >> expired
+```
+
+The [shift desk example](../examples/shift_desk.py) is this machine.
+
+- **When it runs.** Once a way out of the state is chosen (a passed deadline,
+  an event the state's work returned, or an outside event) and before the next
+  state's entry hook. A state going back to itself (`reassigned` above) runs
+  its exit hook, then its entry hook.
+- **When it does not run.** A reaction never runs it, since the state is not
+  left. Cancelling the run does not run it; a cancel while it runs cuts it
+  short. A final state takes none (`final state NAME has an exit hook`).
+- **What it receives.** The state's current data, the value its entry hook
+  received, not the data of the event that caused the leaving.
+- **What it cannot do.** It cannot change the destination: its return is
+  recorded only, and exit work that declares events is refused when the
+  machine is loaded (`exit work for state NAME declares events`).
+- **Failure.** If it fails after its retries, the failure is recorded and the
+  machine still enters the next state. There is no retry command. A cleanup
+  that must succeed belongs in a state of its own, whose entry hook fails the
+  usual way.
+- **Meanwhile.** The state's deadlines and ticks have stopped. Outside events
+  sent while it runs wait in the inbox and are seen by the next state.
+- **Restart.** A local operator stopped while it runs records it as
+  interrupted, does not replay it, and moves on into the next state.
+
+The exit hook run is addressed as "entry N, exit". Read its result, or one of
+its steps, with `ava run result RUN_ID --entry N --exit [--node NAME]`; see
+[reading outputs](#read-run-state-entry-and-step-outputs). The operator UI lists
+it on the state's card and on the timeline, just before the line that leaves
+the state.
+
+The local operator and `machine.test()` run the exit hook. Delta does not run it
+yet and refuses the deployment (`machine_feature_unavailable`).
+
 ## Keys are a run feature
 
 Ordinary workflows can opt into the same permanent run identity:
@@ -330,6 +381,9 @@ A depleted stub fails rather than silently calling the real effect.
   `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`
   (`succeeded` or `failed`), `returned_event`, `result` and, for a failed
   run, `error`.
+- `m.exits`: every exit hook run so far, oldest first, each with `state`,
+  `entry`, `work`, `target` and `event` (where the machine went, and why),
+  `outcome` (`succeeded` or `failed`), `result` and, for a failed run, `error`.
 - `m.handle`: the existing local run controls, receipt/idempotency boundary and
   terminal result/failure.
 
@@ -473,10 +527,13 @@ ava run result RUN_ID --entry 1 --json              # completed entry's return
 ava run result RUN_ID --entry 1 --node inspect_1 --json
 ava run result RUN_ID --entry 1 --reaction 2 --json # a reaction run's return
 ava run result RUN_ID --entry 1 --reaction 2 --node check_ci_1 --json
+ava run result RUN_ID --entry 2 --exit --json       # the exit hook run's return
 ```
 
 The same commands read ordinary flows; omit `--entry` for a flow step.
-`--reaction M` selects the Mth reaction run of the entry and needs `--entry`.
+`--reaction M` selects the Mth reaction run of the entry and needs `--entry`;
+`--exit` selects the entry's exit hook run, needs `--entry` and is refused with
+`--reaction`.
 `ava result` is equivalent to `ava run result`. `--wait` waits for the selected
 result, so reading a completed state entry does not wait for the machine to close.
 Without `--json`, use `--output-dir PATH` to explicitly download artifacts.
@@ -485,7 +542,10 @@ Operator REST serves the same document at
 `GET /api/v1/runs/RUN_ID/result?entry=1&node_id=inspect_1`, with `reaction=2`
 for a reaction run. `GET /api/v1/runs/RUN_ID/machine/entries/1/reactions` lists
 an entry's reaction runs, newest first and in pages, and
-`.../reactions/2` returns one with its record and steps. The machine view
+`.../reactions/2` returns one with its record and steps. With `exit=true` the
+route reads an entry's exit hook run; `.../machine/entries/2/exit` returns that
+run with its record and steps, and the entry's own document names it under
+`exit` when it has one. The machine view
 (`GET /api/v1/runs/RUN_ID/machine`) carries `next_tick`, the time of the
 current state's next tick, next to `due`.
 The document has `run_id`, nullable `entry` and `node_id`, `version: 1`, and

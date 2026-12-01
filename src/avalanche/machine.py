@@ -91,6 +91,9 @@ class State:
     )
     # Events given both run= and >> target, refused when the machine is built.
     targeted_reactions: list[str] = field(default_factory=list)
+    # The exit hook: the work run once a way out is chosen, before the next state's
+    # entry hook. None runs nothing.
+    on_exit: Node | Callable[[], Workflow] | None = None
 
     @overload
     def on(self, name: str, *, payload: type[BaseModel] | None = None) -> _Arrow: ...
@@ -153,6 +156,7 @@ def state(
     work: Node | Callable[[], Workflow] | None = None,
     *,
     on_entry: Node | Callable[[], Workflow] | None = None,
+    on_exit: Node | Callable[[], Workflow] | None = None,
     initial: bool = False,
     final: bool = False,
     defer: list[str] | tuple[str, ...] = (),
@@ -162,6 +166,12 @@ def state(
     Name the entry hook with ``on_entry=``; the first unnamed argument means the
     same. With no entry hook, entering the state runs nothing: the machine waits
     at once and the state's data is unchanged.
+
+    ``on_exit=`` is the exit hook, one step or workflow: it runs on the state's
+    data once a way out is chosen (a deadline, a returned event or an outside
+    event), before the next state's entry hook, and the machine moves on whether
+    it succeeds or fails. It cannot change the destination, so it declares no
+    events. A final state takes none.
     """
     capture = _capture.get()
     if capture is None:
@@ -175,7 +185,9 @@ def state(
     assert frame is not None
     capture.frame = frame.f_back
     del frame
-    result = State(work if on_entry is None else on_entry, initial, final, tuple(defer))
+    result = State(
+        work if on_entry is None else on_entry, initial, final, tuple(defer), on_exit=on_exit
+    )
     capture.states.append(result)
     return result
 
@@ -375,6 +387,9 @@ class Machine:
                     _reaction_spec(trigger, capture_work(run))
                     for trigger, run in definition.reactions
                 ),
+                exit_work=None
+                if definition.on_exit is None
+                else capture_work(definition.on_exit),
             )
             for trigger, _ in definition.reactions:
                 if isinstance(trigger, _OnEvent):

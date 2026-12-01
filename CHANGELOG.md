@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `ava.state(on_exit=work)` gives a state an exit hook: one step or workflow
+  that runs on the state's data once a way out is chosen (a deadline, a returned
+  event or an outside event), before the next state's entry hook. A state going
+  back to itself runs it, then its entry hook; a reaction or a cancel never runs
+  it. It cannot change the destination: exit work that declares events is
+  refused, and so is an exit hook on a final state, both with the state's name.
+  A failing exit hook is recorded and the machine still moves on.
+  `machine.test()` runs it and lists its runs in `m.exits`; the local operator
+  runs it; Delta refuses a deployment that has one (`machine_feature_unavailable`)
+  for now. See the new `examples/shift_desk.py` and "The exit hook" in
+  `docs/state-machines.md`.
+
 - The local operator can read a state entry's exit hook run, which nothing can
   author yet: `GET /v1/runs/{run}/machine/entries/{entry}/exit` and the gRPC
   machine control return its record and steps, an entry's detail names its exit
