@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.46
 
 - Fixed: on the local operator, an outside event declared without data
   (`state.on("x") >> next`) now hands the next state the data it already
