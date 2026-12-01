@@ -301,7 +301,7 @@ class ava.Rerun(BaseModel)      # run_id: str, start: tuple[str, ...],
 ```python
 ava.machine(*, input: type[ava.BaseInput], key: tuple[str, ...], cron: str | None = None,
             webhook: ava.Webhook | bool | None = None)
-ava.state(work, *, initial: bool = False, final: bool = False,
+ava.state(work=None, *, on_entry=None, initial: bool = False, final: bool = False,
           defer: list[str] | tuple[str, ...] = ()) -> State
 state.on(name: str, *, payload: type[BaseModel] | None = None) >> other_state
 state.after(delay: timedelta) >> other_state
@@ -316,7 +316,7 @@ machine.spec
 | Name | Kind | Meaning |
 | --- | --- | --- |
 | `ava.machine` | decorator, options required | Turns a builder function into an `ava.Machine`: a long-lived run that moves between states. `input` (an `ava.BaseInput` subclass) and `key` (input field names; one machine run per key) are required. `cron` and `webhook` as for workflows. |
-| `ava.state` | function, machine builder only | Declares a state. `work` is an `ava.step` or an `ava.workflow` that runs each time the state is entered. Exactly one state has `initial=True`; a `final=True` state ends the run when its work is done. `defer` lists event names to keep for a later state instead of dropping. Each state must be assigned to its own local variable; the variable name is the state name. Outside a builder: `RuntimeError: ava.state must be used inside an @ava.machine builder`. |
+| `ava.state` | function, machine builder only | Declares a state. `on_entry` (or the first unnamed argument, not both) is the entry hook: an `ava.step` or an `ava.workflow` that runs each time the state is entered. With no entry hook, entering runs nothing and the machine waits at once. Exactly one state has `initial=True`; a `final=True` state ends the run when its entry hook is done, with the hook's return as the run result (null with no entry hook). `defer` lists event names to keep for a later state instead of dropping. Each state must be assigned to its own local variable; the variable name is the state name. Outside a builder: `RuntimeError: ava.state must be used inside an @ava.machine builder`. |
 | `state.on(name, payload=Model) >> target` | transition | On event `name`, go to `target`. `payload` is the model the event's data must fit. The event comes from outside (`ava machine send`, `machine.send`) or from the state's own work returning `ava.event(name, output)`. |
 | `state.after(delay) >> target` | timer | Go to `target` when `delay` has passed in this state. |
 | `ava.Machine` | class | What `@ava.machine` returns. |

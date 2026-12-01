@@ -54,7 +54,8 @@ class _Arrow:
 
 @dataclass(eq=False)
 class State:
-    work: Node | Callable[[], Workflow]
+    # The entry hook: the work run each time the state is entered. None runs nothing.
+    on_entry: Node | Callable[[], Workflow] | None
     initial: bool
     final: bool
     defer: tuple[str, ...]
@@ -74,20 +75,32 @@ class State:
 
 
 def state(
-    work: Node | Callable[[], Workflow],
+    work: Node | Callable[[], Workflow] | None = None,
     *,
+    on_entry: Node | Callable[[], Workflow] | None = None,
     initial: bool = False,
     final: bool = False,
     defer: list[str] | tuple[str, ...] = (),
 ) -> State:
+    """Declare a state. Its entry hook is one step or workflow, run on each entry.
+
+    Name the entry hook with ``on_entry=``; the first unnamed argument means the
+    same. With no entry hook, entering the state runs nothing: the machine waits
+    at once and the state's data is unchanged.
+    """
     capture = _capture.get()
     if capture is None:
         raise RuntimeError("ava.state must be used inside an @ava.machine builder")
+    if work is not None and on_entry is not None:
+        raise TypeError(
+            "ava.state takes one entry hook: give it as on_entry= or as the first "
+            "argument, not both"
+        )
     frame = inspect.currentframe()
     assert frame is not None
     capture.frame = frame.f_back
     del frame
-    result = State(work, initial, final, tuple(defer))
+    result = State(work if on_entry is None else on_entry, initial, final, tuple(defer))
     capture.states.append(result)
     return result
 
@@ -219,13 +232,13 @@ class Machine:
         captured_work: dict[Node | Callable[[], Workflow], Workflow] = {}
         payloads: dict[str, dict[str, type[BaseModel] | None]] = {}
         for definition, name in names.items():
-            if definition.work not in captured_work:
-                work = _work_graph(definition.work, self.input_type)
+            hook = definition.on_entry
+            if hook is not None and hook not in captured_work:
+                work = _work_graph(hook, self.input_type)
                 if work.name in works:
                     raise ValueError(f"duplicate machine work name {work.name!r}")
-                captured_work[definition.work] = work
+                captured_work[hook] = work
                 works[work.name] = work
-            work = captured_work[definition.work]
             transitions: list[MachineTransitionSpec] = []
             timers: list[MachineTimerSpec] = []
             payloads[name] = {}
@@ -253,7 +266,7 @@ class Machine:
                         )
                     )
             states[name] = MachineStateSpec(
-                work=work.name,
+                work=None if hook is None else captured_work[hook].name,
                 initial=definition.initial,
                 final=definition.final,
                 defer=definition.defer,
@@ -266,14 +279,18 @@ class Machine:
         specs = {name: work_spec(work) for name, work in works.items()}
         all_emits = {event for spec in specs.values() for event in spec.emits}
         for name, declaration in states.items():
+            emits = () if declaration.work is None else specs[declaration.work].emits
             for transition in declaration.transitions:
-                if (
-                    transition.event in all_emits
-                    and transition.event not in specs[declaration.work].emits
-                ):
+                if transition.event not in all_emits or transition.event in emits:
+                    continue
+                if declaration.work is None:
                     raise ValueError(
-                        f"internal event {transition.event!r} not declared in {name} work emits"
+                        f"internal event {transition.event!r} cannot be returned in {name}: "
+                        "the state has no entry hook"
                     )
+                raise ValueError(
+                    f"internal event {transition.event!r} not declared in {name} work emits"
+                )
         accepted = {
             edge.event for declaration in states.values() for edge in declaration.transitions
         }

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `ava.state()` names its entry hook, `ava.state(on_entry=work)`, and a state
+  may have none: `ava.state()`. The first unnamed argument still means the entry
+  hook, so existing machines are unchanged; giving both is refused. Entering a
+  state with no entry hook runs nothing: the machine waits at once and the
+  state's data is unchanged. A final state with no entry hook finishes the run
+  with a null result. A state that can never do anything (not final, no entry
+  hook, no transition, no deadline) is refused when the machine is loaded, with
+  its name. `machine.test()` and the local operator run these states; Delta
+  refuses a deployment that has one (`machine_feature_unavailable`) for now. See
+  the new `examples/helpdesk.py`.
+
 - Fixed: when a final state's work returns an event, the run result is now the
   data inside the event, in `machine.test()` and on the local operator
   (`ava run result`, the result route and the final entry's `--entry N` result).

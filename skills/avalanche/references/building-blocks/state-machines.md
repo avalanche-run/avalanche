@@ -26,7 +26,7 @@ Use something simpler when you can:
 ```python
 @ava.machine(*, input: type[ava.BaseInput], key: tuple[str, ...], cron=None, webhook=None)
 def my_machine():                                   # takes no parameters, returns nothing
-    a = ava.state(work, *, initial=False, final=False, defer=())
+    a = ava.state(on_entry=None, *, initial=False, final=False, defer=())
     a.on(name, *, payload=None) >> b                # event transition
     a.after(delay) >> b                             # timer transition
 ```
@@ -46,9 +46,9 @@ The decorated name is an `ava.Machine`. It is discovered like a workflow (see [w
 
 | Argument | Type | Default | Meaning |
 |---|---|---|---|
-| `work` | a step, or an `@ava.workflow` function | required | Runs each time the state is entered. |
+| `on_entry` | a step, an `@ava.workflow` function, or `None` | `None` | The entry hook: runs each time the state is entered. Also accepted as the first unnamed argument (`ava.state(work)`); giving both is a `TypeError`. With none, entering the state runs nothing: the instance waits at once and the data carried into the state is unchanged. |
 | `initial` | `bool` | `False` | The state an instance starts in. Exactly one. |
-| `final` | `bool` | `False` | Entering it runs its work, then closes the instance. Its work's output is the run result. |
+| `final` | `bool` | `False` | Entering it runs its entry hook, then closes the instance. The hook's output is the run result (of a returned event, its `output`); with no entry hook the result is null. |
 | `defer` | `list[str] \| tuple[str, ...]` | `()` | Event names to keep in the inbox while in this state, for a later state that accepts them. |
 
 The state's name is the local variable it is assigned to.
@@ -312,6 +312,10 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
   unique builder-local name`. Pick names a reader understands; they are the state names everywhere.
 - Exactly one `initial=True`: `ValueError: machine requires exactly one initial state`.
 - A final state has no outgoing transition: `final state <name> has outgoing transitions`.
+- A state must be able to do something: one that is not final and has no entry hook, no transition
+  and no timer is refused with `state <name> can never do anything`.
+- Delta does not run a state with no entry hook yet: `delta deploy` is refused with
+  `machine_feature_unavailable`. The local operator and `machine.test()` run it.
 - One transition per event name per state: `duplicate event transition in state <name>`.
 - `ava.state` outside a machine function: `RuntimeError: ava.state must be used inside an @ava.machine
   builder`.

@@ -69,9 +69,11 @@ state's exit work, and reactions: work a state runs without leaving it, on an
 interval, a cron expression or an event. Protocol **3.3** extends 3.2. A
 deployment built on 3.2 runs unchanged on a 3.3 worker, with no redeploy. A
 deployment built on 3.3 needs a 3.3 worker. A machine that uses none of the new
-fields exports the same spec bytes as before. Nothing authors the new fields
-yet, and Delta refuses a deployment whose machine carries one
-(`machine_feature_unavailable`) until it runs them.
+fields exports the same spec bytes as before. `ava.state()` can author a state
+with no entry hook, which the local operator and `machine.test()` run; nothing
+authors exit work or reactions yet. Delta refuses a deployment whose machine
+carries one of the new fields (`machine_feature_unavailable`) until it runs
+them.
 
 ## Avalanche 0.18.0
 

@@ -1,11 +1,12 @@
 # State-machine authoring and local tests
 
 `@ava.machine` traces a builder once into a static, Pydantic `MachineSpec`.
-It does not execute state work during discovery. Assign each `ava.state(work)`
-to a local variable; that variable is the state's stable name. Work is an
-ordinary step or workflow. Exactly one state is initial; final states have no
-outgoing transitions. Each state entry has at most 64 nodes, including bounded map
-children.
+It does not execute state work during discovery. Assign each `ava.state(...)`
+to a local variable; that variable is the state's stable name. A state's entry
+hook is the work that runs each time the state is entered: an ordinary step or
+workflow, given as `on_entry=` or as the first argument. Exactly one state is
+initial; final states have no outgoing transitions. Each entry hook has at most
+64 nodes, including bounded map children.
 
 ```python
 from datetime import timedelta
@@ -20,8 +21,8 @@ async def work() -> None:
 
 @ava.machine(input=Request, key=("id",))
 def approval():
-    waiting = ava.state(work, initial=True)
-    closed = ava.state(work, final=True)
+    waiting = ava.state(on_entry=work, initial=True)
+    closed = ava.state(on_entry=work, final=True)
     waiting.on("approved") >> closed
     waiting.after(timedelta(days=1)) >> closed
 
@@ -38,8 +39,49 @@ only those key fields (full input validation belongs to a new run). There is no 
 transitions optionally declare a Pydantic payload schema, timers hold seconds,
 and graph metadata carries retry policies, waits, maps and emissions.
 Discovery rejects unknown targets, invalid initial/final states, undeclared
-internal emissions and oversized state entries. An event accepted by no state produces
+internal emissions, oversized state entries and a state that can never do
+anything. An event accepted by no state produces
 a non-fatal discovery warning.
+
+## Entry hooks and states with no entry hook
+
+`ava.state(on_entry=work)` and `ava.state(work)` mean the same; giving both is
+refused. The entry hook runs on every entry, including the first entry into the
+initial state and each time a state is entered again.
+
+A state may have no entry hook: `ava.state()`. Entering it runs nothing. The
+entry is recorded with no steps, the machine waits at once, and the state's data
+stays what it was, so the next state with an entry hook receives it. Any state
+may have none, the initial state included: an initial state with no entry hook
+is a pure starting point that waits for its first event or deadline.
+
+A final state takes only an entry hook. The run finishes once that hook has
+succeeded, and the run result is the hook's return. If the hook returns an
+event, the event is not routed anywhere and the run result is the data inside
+it. A final state with no entry hook finishes the run at once with a null
+result.
+
+The [helpdesk example](../examples/helpdesk.py) starts idle and has both kinds
+of final state:
+
+```python
+@ava.machine(input=Ticket, key=("ticket",))
+def helpdesk():
+    idle = ava.state(initial=True)
+    handled = ava.state(on_entry=summarize, final=True)
+    withdrawn = ava.state(final=True)
+    idle.on("requested", payload=Request) >> handled
+    idle.on("withdrawn") >> withdrawn
+```
+
+A state that can never do anything is refused when the machine is loaded, with
+its name: a state that is not final and has no entry hook, no transition and no
+deadline (`state NAME can never do anything`). The check looks at that state
+alone; it does not prove that every state can be reached or left.
+
+The local operator and `machine.test()` run these states. Delta does not run a
+state with no entry hook yet and refuses the deployment
+(`machine_feature_unavailable`).
 
 ## Keys are a run feature
 
