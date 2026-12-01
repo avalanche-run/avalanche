@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- A machine with a state that has no entry hook and a zero-second deadline
+  (`after(timedelta(0))`) is now refused when it is loaded, with the state's name, on
+  the local operator, in `machine.test()` and on Delta. Such a state left at
+  once, and two of them could switch back and forth as fast as the host could
+  save them. Any positive delay is allowed, and a state with an entry hook keeps
+  zero-second deadlines.
+
 ## 0.20.43
 
 - Fixed: on the run timeline, a state's deadline that stops because its exit

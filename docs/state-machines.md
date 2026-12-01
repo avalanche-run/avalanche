@@ -79,6 +79,12 @@ its name: a state that is not final and has no entry hook, no transition and no
 deadline (`state NAME can never do anything`). The check looks at that state
 alone; it does not prove that every state can be reached or left.
 
+A state with no entry hook cannot have a zero-second deadline: `after(timedelta(0))`
+would leave it at once, and two such states could switch back and forth as
+fast as the host can save them. The machine is refused when it is loaded, with
+the state's name, wherever the deadline leads; give it a positive delay. A
+state with an entry hook keeps zero-second deadlines.
+
 The local operator and `machine.test()` run these states. Delta does not run a
 state with no entry hook yet and refuses the deployment
 (`machine_feature_unavailable`).

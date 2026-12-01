@@ -211,6 +211,13 @@ class MachineSpec(BaseModel):
                     f"state {name} can never do anything: it has no entry hook, "
                     "transitions, deadlines or reactions"
                 )
+            if state.work is None and any(timer.delay_seconds == 0 for timer in state.timers):
+                # Nothing runs on entry, so a zero deadline would leave at once and,
+                # through another such state, switch states as fast as the host saves.
+                raise ValueError(
+                    f"state {name} has no entry hook and a zero-second deadline; "
+                    "give the deadline a positive delay"
+                )
             events = [transition.event for transition in state.transitions]
             if len(events) != len(set(events)):
                 raise ValueError(f"duplicate event transition in state {name}")

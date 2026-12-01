@@ -335,6 +335,9 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - A final state has no outgoing transition: `final state <name> has outgoing transitions`.
 - A state must be able to do something: one that is not final and has no entry hook, no transition
   and no timer is refused with `state <name> can never do anything`.
+- A state with no entry hook cannot have a zero-second deadline (`state <name> has no entry hook
+  and a zero-second deadline`), wherever it leads; any positive delay is allowed. A state with an
+  entry hook keeps `after(timedelta(0))`.
 - Delta does not run a state with no entry hook yet: `delta deploy` is refused with
   `machine_feature_unavailable`. The local operator and `machine.test()` run it.
 - `every` takes a `timedelta` of at least 1 minute (`a reaction interval in state <name> is under 60
