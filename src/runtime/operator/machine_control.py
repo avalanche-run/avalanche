@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
+from avalanche.machine_core import handled_events
 from avalanche.machine_host import MachineEventReceipt
 
 from .models import RunSnapshot
@@ -111,7 +112,11 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         status=record.run_status.value,
         state=record.state,
         entry=record.entry,
-        accepts=[] if state is None else [edge.event for edge in state.transitions],
+        accepts=[]
+        if state is None
+        else list(
+            handled_events((edge.event for edge in state.transitions), state.reactions)
+        ),
         due=timers[0].due if timers else None,
         next_tick=ticks[0].due if ticks else None,
         finished=record.phase in {"final", "closed"},

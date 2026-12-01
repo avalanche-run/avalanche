@@ -25,6 +25,9 @@ class ReactionStart(JournalModel):
     # "entry N, reaction M": M counts the reaction runs of the state entry from 1.
     number: int = Field(ge=1)
     work: str
+    # In a reaction to an event: the event's data, handed to the work after the
+    # state's data. The state's data is not replaced by it.
+    event_payload: JsonValue = None
 
 
 class InstanceRecord(JournalModel):

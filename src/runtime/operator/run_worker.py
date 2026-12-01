@@ -503,6 +503,9 @@ def _run_worker(
             machine_payload=machine_state_entry.payload
             if machine_state_entry is not None
             else None,
+            machine_event_payload=machine_state_entry.reaction.event_payload
+            if machine_state_entry is not None and machine_state_entry.reaction is not None
+            else None,
             on_nodes_expanded=nodes_expanded,
             on_node_start=lambda node_id: (
                 None

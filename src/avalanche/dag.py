@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import inspect
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from concurrent.futures import CancelledError
 from contextvars import ContextVar, copy_context
 from copy import copy
@@ -1976,6 +1976,35 @@ def _collect_implicit_parent_results(
     return auto_values
 
 
+def machine_work_inputs(
+    fn: Callable[..., Any],
+    state_data: Any,
+    event_data: Any,
+    skip_param_names: Collection[str],
+    position_consuming_param_names: Collection[str],
+    resolved_kwargs: Collection[str],
+) -> list[tuple[inspect.Parameter, Any]]:
+    """Pair what a machine hands a root step of a state's work with its free inputs.
+
+    The state's data goes to the step's first free data parameter. In a reaction to
+    an event, the event's data goes to the second; a step that declares one input
+    gets only the state's data. A null value with nothing after it is not handed over.
+    """
+    values = [state_data, event_data]
+    while values and values[-1] is None:
+        values.pop()
+    if not values:
+        return []
+    free = [
+        parameter
+        for parameter in inspect.signature(fn).parameters.values()
+        if parameter.name not in skip_param_names
+        and parameter.name not in position_consuming_param_names
+        and parameter.name not in resolved_kwargs
+    ]
+    return list(zip(free, values))
+
+
 def _bind_implicit_parent_results(
     fn: Callable[..., Any],
     upstream_values: list[Any],
@@ -2712,22 +2741,20 @@ class Workflow:
                     node_id,
                     executor=executor,
                 )
-                if not upstream_values and hooks and hooks.machine_payload is not None:
+                if not upstream_values and hooks:
                     from pydantic import TypeAdapter
 
-                    unbound = [
-                        parameter
-                        for parameter in inspect.signature(node_ref.node.fn).parameters.values()
-                        if parameter.name not in skip_param_names
-                        and parameter.name not in position_consuming_params
-                        and parameter.name not in resolved_kwargs
+                    upstream_values = [
+                        TypeAdapter(parameter.annotation).validate_python(value)
+                        for parameter, value in machine_work_inputs(
+                            node_ref.node.fn,
+                            hooks.machine_payload,
+                            hooks.machine_event_payload,
+                            skip_param_names,
+                            position_consuming_params,
+                            resolved_kwargs,
+                        )
                     ]
-                    if unbound:
-                        upstream_values = [
-                            TypeAdapter(unbound[0].annotation).validate_python(
-                                hooks.machine_payload
-                            )
-                        ]
                 implicit_args, implicit_kwargs = _bind_implicit_parent_results(
                     node_ref.node.fn,
                     upstream_values,

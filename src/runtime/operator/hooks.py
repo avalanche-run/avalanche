@@ -24,6 +24,9 @@ class RunHooks:
 
     machine_step: Callable[[MachineStepRequest], Future[HostStepOutput]] | None = None
     machine_payload: JsonValue = None
+    """The data of the machine state whose work this run executes."""
+    machine_event_payload: JsonValue = None
+    """In a reaction to an event: the event's data, handed after the state's data."""
     resume_results: dict[str, str] | None = None
     on_nodes_expanded: Callable[[NodesExpanded], None] | None = None
     on_wait_armed: Callable[[str, str], None] | None = None

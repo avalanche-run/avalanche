@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The local operator can run a state's reactions to events, which nothing can
+  author yet. An event that has a reaction is handled by the state: it is
+  accepted on send, kept in the inbox on entry and listed among the events the
+  state accepts. Its reaction runs as "entry N, reaction M", recorded with the
+  event's receipt, and the machine stays in the state. The work receives the
+  state's data first and the event's data second; work that declares one input
+  gets only the state's data, and the state's data is not replaced. A failed
+  reaction has used up its event and the run keeps going. Machines without
+  reactions behave as before.
+
 - `state.every` takes a cron expression in the place of the interval:
   `state.every("0 9 * * 1-5", run=work)` runs work at 09:00 UTC from Monday to
   Friday while the machine stays in the state. The expression has five fields

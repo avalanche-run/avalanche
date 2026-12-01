@@ -29,6 +29,7 @@ from avalanche.machine_core import (
     MachineRecord,
     MachineTick,
     first_ticks,
+    handled_events,
     reduce_machine,
     retain_inbox,
 )
@@ -59,6 +60,7 @@ from .results import encode_workflow_result
 from .source import resolve_live_source
 from .state.machines import (
     HookRunRecord,
+    InboxRecord,
     InstanceRecord,
     MachinesTable,
     ReactionStart,
@@ -522,7 +524,7 @@ class MachineHost:
                     at=now,
                 )
             inbox = MachinesTable.inbox(connection, record.run_id)
-            accepts = [edge.event for edge in spec.states[record.state].transitions]
+            accepts = self._handled(spec, record.state)
             # Use the same shared policy; equal payloads must not collapse queue entries.
             buffered = [BufferedEvent(row.event, row.payload, row.size_bytes) for row in inbox]
             retained, _ = retain_inbox(buffered, accepts, spec.states[record.state].defer)
@@ -685,9 +687,21 @@ class MachineHost:
         self._enter(record, request=command.request)
         return run_id
 
+    @staticmethod
+    def _handled(spec: MachineSpec, state: str) -> tuple[str, ...]:
+        """The outside events a state handles: by a transition or by a reaction."""
+        declaration = spec.states[state]
+        return handled_events(
+            (edge.event for edge in declaration.transitions), declaration.reactions
+        )
+
     def _validate_event(self, record: InstanceRecord, name: str, payload: JsonValue) -> None:
         state = record.spec.states[record.state]
-        edge = next((edge for edge in state.transitions if edge.event == name), None)
+        # The event's transition, or its reaction: one event is never both.
+        edge = next(
+            (edge for edge in (*state.transitions, *state.reactions) if edge.event == name),
+            None,
+        )
         if edge is None and name not in state.defer:
             return
         if edge is not None and edge.payload_schema is None:
@@ -757,7 +771,7 @@ class MachineHost:
                 )
             )
         state = record.spec.states[record.state]
-        accepts = {edge.event for edge in state.transitions}
+        accepts = self._handled(record.spec, record.state)
         for row in inbox:
             if row.receipt_id not in pending - validated:
                 continue
@@ -857,7 +871,7 @@ class MachineHost:
         if spec is not None:
             state = spec.states[record.state]
             accepted = (
-                any(edge.event == command.event for edge in state.transitions)
+                command.event in self._handled(spec, record.state)
                 or command.event in state.defer
             )
             try:
@@ -1061,7 +1075,11 @@ class MachineHost:
             )
         elif reduction.reaction is not None:
             self._start_reaction(
-                record, reduction.reaction, after, last[0].number if last else 0
+                record,
+                reduction.reaction,
+                after,
+                last[0].number if last else 0,
+                None if reduction.consumed_index is None else inbox[reduction.consumed_index],
             )
         else:
             consumed_changed = record.internal_consumed != reduction.record.internal_consumed
@@ -1116,19 +1134,22 @@ class MachineHost:
         run: MachineReactionRun,
         ticks: list[TickRecord],
         previous: int,
+        consumed: InboxRecord | None,
     ) -> None:
         """Run a reaction's work as "entry N, reaction M", without leaving the state.
 
-        The entry is not re-entered: its record, steps, deadlines and data stay.
+        The entry is not re-entered: its record, steps, deadlines and data stay. A
+        reaction to an event takes ``consumed`` from the inbox as it starts, so the
+        event is used up whatever the outcome; its data is handed to the work after
+        the state's data and does not replace it.
         """
-        if run.trigger != "tick":
-            raise NotImplementedError("event reactions are not run yet")
         started = HookRunRecord(
             entry=record.entry,
             hook="reaction",
             number=previous + 1,
             reaction=run.reaction,
             tick_at=run.tick_at,
+            receipt_id=None if consumed is None else consumed.receipt_id,
             started_at=time.time(),
             skipped_ticks=run.skipped_ticks,
         )
@@ -1139,13 +1160,31 @@ class MachineHost:
             MachinesTable.stop_ticks(connection, record.run_id)
             for tick in ticks:
                 MachinesTable.write_tick(connection, tick)
+            if consumed is not None:
+                connection.execute(
+                    "DELETE FROM wait_inbox WHERE run_id=? AND receipt_id=?",
+                    (record.run_id, consumed.receipt_id),
+                )
+                MachinesTable.fact(
+                    connection,
+                    record.run_id,
+                    record.entry,
+                    status="consumed",
+                    receipt_id=consumed.receipt_id,
+                    event=consumed.event,
+                    at=started.started_at,
+                )
             MachinesTable.write_hook_run(connection, record.run_id, started)
 
         self.heap = [entry for entry in self.heap if entry[1] != record.run_id]
         heapq.heapify(self.heap)
         self._commit(record, write, RunStatus.PENDING)
         handed = record.model_copy(
-            update={"reaction": ReactionStart(number=started.number, work=run.work)}
+            update={
+                "reaction": ReactionStart(
+                    number=started.number, work=run.work, event_payload=run.payload
+                )
+            }
         )
         try:
             self.op.start_run(record.machine, run_id=record.run_id, _machine_state_entry=handed)
