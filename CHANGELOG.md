@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.45
 
 - A machine with a state that has no entry hook and a zero-second deadline
   (`after(timedelta(0))`) is now refused when it is loaded, with the state's name, on
