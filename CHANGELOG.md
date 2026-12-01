@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.42
 
 - `ava.state()` names its entry hook, `ava.state(on_entry=work)`, and a state
   may have none: `ava.state()`. The first unnamed argument still means the entry
