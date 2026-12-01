@@ -16,6 +16,7 @@ import type {
   MachineTransition,
 } from "./machine";
 import { machineHeld } from "./machine";
+import { reactionEvents } from "./machineGraph";
 import type { FlowInfoMsg, InputFileAttachment } from "./model";
 import { parseRunInput } from "./RunControls";
 import { runKeyLabel } from "./runKey";
@@ -449,12 +450,15 @@ export interface SendableEvent {
   /** In the current state's `defer=` list: buffered for a later accepting state. */
   deferred: boolean;
   payload_schema: JsonSchema | null;
+  /** The work the current state runs on this event without being left. */
+  reaction?: string;
 }
 
 /**
  * The events a run can be sent now, per the machine contract: those its current
- * state accepts (`instance.accepts`, its transitions), then those it defers (the
- * state's `defer=` list), which the host buffers and acknowledges as accepted.
+ * state accepts (`instance.accepts`, its transitions), those it handles with a
+ * reaction, then those it defers (the state's `defer=` list), which the host
+ * buffers and acknowledges as accepted.
  * Any other name is ignored by the host, so it is never offered. A deferred name
  * takes its payload schema from its declared consumer edge (none: an empty body).
  */
@@ -473,14 +477,34 @@ export function sendableEvents(
     declared.set(transition.event, transition);
   const events: SendableEvent[] = [];
   const seen = new Set<string>();
+  // The current state's reactions to events: their own payload schemas.
+  const reactions = new Map(
+    (current?.reactions ?? []).flatMap((reaction) =>
+      reaction.event === undefined ? [] : [[reaction.event, reaction] as const],
+    ),
+  );
   const offer = (name: string, deferred: boolean) => {
+    const reaction = deferred ? undefined : reactions.get(name);
+    if (reaction && !seen.has(name)) {
+      seen.add(name);
+      events.push({
+        name,
+        deferred: false,
+        payload_schema: reaction.payload_schema ?? null,
+        reaction: reaction.work,
+      });
+      return;
+    }
     const transition = declared.get(name);
     // An accepted name missing from the spec in hand has no known payload schema.
     if (seen.has(name) || (!transition && !deferred)) return;
     seen.add(name);
     events.push({ name, deferred, payload_schema: transition?.payload_schema ?? null });
   };
+  // A host lists a reaction's event among those the state accepts; an older one
+  // may not, so the current state's reactions are offered either way.
   for (const name of instance.accepts) offer(name, false);
+  if (!instance.finished) for (const name of reactions.keys()) offer(name, false);
   if (!instance.finished) for (const name of current?.defer ?? []) offer(name, true);
   return events;
 }
@@ -618,7 +642,9 @@ export function MachineSendPanel({
       scope.current = false;
     };
   }, []);
-  const declaredEvents = Object.values(spec.states).some((state) => state.transitions.length);
+  const declaredEvents = Object.values(spec.states).some(
+    (state) => state.transitions.length || reactionEvents(state).length,
+  );
   // Offer what the run accepts or defers now, revalidated on every read: after a
   // transition, a choice the new state neither accepts nor defers falls back to
   // the first offered event, and a run that can take nothing offers nothing.
@@ -705,6 +731,8 @@ export function MachineSendPanel({
               {accepts.length > 0 && defers.length > 0 && " "}
               {defers.length > 0 &&
                 `Defers: ${defers.join(", ")} (held until a later state accepts it).`}
+              {events.get(chosen)!.reaction !== undefined &&
+                ` ${chosen} runs ${events.get(chosen)!.reaction} without leaving ${instance?.state ?? "the state"}.`}
             </p>
             <SendEventForm
               key={`${chosen}:${JSON.stringify(events.get(chosen)!.payload_schema)}`}

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The operator UI shows a state's reactions to events, which nothing can
+  author yet. Such a reaction is a row on the state's card ("on comment:
+  triage"), never an arrow. Each of its runs has a line on the timeline that
+  names the event and the receipt of the send, and the event's own line names
+  the run it started. The send panel offers the event with its payload fields
+  and says that it runs work without leaving the state; the step view's
+  selector lists these runs with the timed ones.
+
 - The local operator can run a state's reactions to events, which nothing can
   author yet. An event that has a reaction is handled by the state: it is
   accepted on send, kept in the inbox on entry and listed among the events the

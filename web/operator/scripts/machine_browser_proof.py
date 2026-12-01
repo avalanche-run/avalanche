@@ -445,6 +445,7 @@ def reactions(page, url: str, evidence: Path) -> dict:
         "on entry: start_ci",
         "every 2 min: check_ci",
         "cron 0 9 * * 1-5: morning_report",
+        "on comment: triage",
     ]
     # The definition: hooks and reactions are rows on the state's card, never arcs.
     page.goto(url + "?workflow=poller")
@@ -482,6 +483,17 @@ def reactions(page, url: str, evidence: Path) -> dict:
     # A run of the cron reaction names its work and its expression.
     expect(line(124)).to_contain_text("Reaction 124 morning_report ran")
     expect(line(124)).to_contain_text("cron 0 9 * * 1-5")
+    # A run of the event reaction names its event and the receipt of the send, and
+    # the event's own line names the run. The state was not left for it.
+    expect(line(122)).to_contain_text("Reaction 122 triage ran in waiting_for_ci (entry 1)")
+    expect(line(122)).to_contain_text("on comment")
+    expect(line(122)).to_contain_text("receipt c0ffee42")
+    sent = timeline.locator('[data-timeline-kind="event"]', has_text="Event comment accepted")
+    expect(sent).to_contain_text("ran reaction 122")
+    expect(sent).to_contain_text("receipt c0ffee42")
+    expect(sent).not_to_contain_text("→")
+    # What the run waits for lists the reaction's event with the transition's.
+    expect(page.locator('[data-pending-kind="accepts"]')).to_contain_text("ci_passed, comment")
     expect(line(120)).to_have_attribute("data-status", "failed")
     expect(line(120)).to_contain_text("failed")
     expect(line(77)).to_have_count(0)
@@ -529,8 +541,40 @@ def reactions(page, url: str, evidence: Path) -> dict:
     expect(steps).to_have_attribute("data-node-state", "success")
     page.screenshot(path=str(evidence / "43-reaction-run-selected.png"))
 
+    # The selector lists the event's reaction run with the timed ones.
+    expect(choice.locator("option", has_text="Reaction 122")).to_have_count(1)
+    choice.select_option("122")
+    expect(steps).to_contain_text("triage")
+    page.screenshot(path=str(evidence / "44-event-reaction-run-steps.png"))
+
     nav.get_by_role("button", name="State machine", exact=True).click()
     expect(current_state(page).locator("[data-hook-row]")).to_have_text(rows_text)
+
+    # The send panel offers the reaction's event with the transition's. Sending it
+    # runs the reaction: a new line, the same state entry, no transition.
+    page.get_by_role("button", name="Send event", exact=True).click()
+    send_panel = page.get_by_role("complementary", name="Send event")
+    events = send_panel.get_by_label("Event", exact=True)
+    expect(events.locator("option")).to_have_text(["ci_passed", "comment"])
+    events.select_option("comment")
+    expect(send_panel).to_contain_text("comment runs triage without leaving waiting_for_ci")
+    send = send_panel.get_by_role("form", name="Send event")
+    send.get_by_label("text value", exact=True).fill("is it green yet?")
+    page.screenshot(path=str(evidence / "45-event-reaction-send.png"))
+    send.get_by_role("button", name="Send event").click()
+    # The harness loses the first response of a send; the retry keeps its key.
+    expect(send.get_by_role("alert")).to_be_visible()
+    send.get_by_role("button", name="Send event").click()
+    expect(send.get_by_role("alert")).to_have_count(0)
+    expect(line(128)).to_contain_text("Reaction 128 triage ran in waiting_for_ci (entry 1)")
+    expect(line(128)).to_contain_text("on comment")
+    expect(timeline.locator('[data-timeline-kind="state-entry-left"]')).to_have_count(0)
+    expect(current_state(page).locator("[data-hook-row]")).to_have_text(rows_text)
+    sends = page.evaluate("window.machineHarness.calls.filter(c => c.method === 'send')")
+    assert [call["args"][1:3] for call in sends] == [
+        ["comment", {"text": "is it green yet?"}]
+    ] * 2, sends
+    page.screenshot(path=str(evidence / "46-event-reaction-sent.png"))
     return {
         "reaction_runs": 127,
         "list_reads": reads,

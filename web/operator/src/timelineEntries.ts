@@ -8,7 +8,7 @@
  * that kind. Every entry names the state, arc or step it belongs to, so the run
  * graph can highlight it and a graph selection can filter the timeline.
  */
-import { formatDelay, reactionTrigger } from "./machineGraph";
+import { formatDelay, reactionEvents, reactionTrigger } from "./machineGraph";
 import type {
   MachineEventReceipt,
   MachineInstance,
@@ -639,6 +639,9 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
       )?.target;
       const offset = wallOffset(fact.at);
       const moves = verdict.word === "accepted" || verdict.word === "delivered";
+      const handledBy = fact.receipt_id
+        ? detail?.reactions?.find((run) => run.receipt_id === fact.receipt_id)?.number
+        : undefined;
       const deferredFrom =
         fact.status === "consumed" && fact.receipt_id
           ? acceptedIn.get(fact.receipt_id)
@@ -652,6 +655,8 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
         detail: [
           verdict.word === "deferred" ? "held for a later state" : undefined,
           verdict.word === "ignored" ? `${state} does not accept it` : undefined,
+          // The event stayed in the state: the reaction run it started.
+          handledBy !== undefined ? `ran reaction ${handledBy}` : undefined,
           deferredFrom !== undefined
             ? `deferred since entry ${deferredFrom}`
             : fact.status === "consumed"
@@ -689,6 +694,11 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
         detail: [
           done?.word ?? "running",
           reaction && reactionTrigger(reaction),
+          // An event's reaction names the receipt of the event that started it.
+          run.receipt_id &&
+            (receipts.has(run.receipt_id)
+              ? receiptText(receipts.get(run.receipt_id)!)
+              : `receipt ${run.receipt_id.slice(0, 8)}`),
           run.skipped_ticks > 0 &&
             `${run.skipped_ticks} ${run.skipped_ticks === 1 ? "tick" : "ticks"} skipped`,
           run.returned_event && `returned ${run.returned_event}`,
@@ -885,12 +895,14 @@ export function machinePending(
         card,
         entry: instance.entry,
       });
-  if (instance.accepts.length > 0 && settled === false)
+  // What the state takes now: its transitions' events and its reactions' events.
+  const handled = [...new Set([...instance.accepts, ...reactionEvents(declaration)])];
+  if (handled.length > 0 && settled === false)
     items.push({
       id: "accepts",
       kind: "accepts",
       title: "Waiting for event",
-      detail: instance.accepts.join(", "),
+      detail: handled.join(", "),
       state,
     });
   return items;

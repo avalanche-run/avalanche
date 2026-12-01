@@ -203,14 +203,21 @@ export function formatInterval(seconds: number): string {
 
 /**
  * A reaction's trigger in words: "every 2 min" for an interval, "cron 0 9 * * 1-5"
- * for a cron expression (UTC). Only timed reactions have a row and timeline lines
- * so far; any other trigger gives undefined.
+ * for a cron expression (UTC), "on comment" for an event.
  */
 export function reactionTrigger(reaction: MachineReaction): string | undefined {
   if (reaction.interval_seconds !== undefined) {
     return `every ${formatInterval(reaction.interval_seconds)}`;
   }
-  return reaction.cron !== undefined ? `cron ${reaction.cron}` : undefined;
+  if (reaction.cron !== undefined) return `cron ${reaction.cron}`;
+  return reaction.event !== undefined ? `on ${reaction.event}` : undefined;
+}
+
+/** The events a state handles with a reaction, in the order written. */
+export function reactionEvents(state: MachineState | undefined): string[] {
+  return (state?.reactions ?? []).flatMap((reaction) =>
+    reaction.event === undefined ? [] : [reaction.event],
+  );
 }
 
 /** The rows of a state's card: its entry hook, then its reactions, as written. */

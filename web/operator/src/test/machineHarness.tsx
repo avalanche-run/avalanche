@@ -198,6 +198,15 @@ const pollerSpec: MachineSpec = {
       reactions: [
         { work: "check_ci", interval_seconds: 120 },
         { work: "morning_report", cron: "0 9 * * 1-5" },
+        {
+          work: "triage",
+          event: "comment",
+          payload_schema: {
+            type: "object",
+            properties: { text: { type: "string" } },
+            required: ["text"],
+          },
+        },
       ],
     }),
     passed: lifecycleState("announce", [], { final: true }),
@@ -309,7 +318,7 @@ function stateEntrySnapshot(runId: string, entry: number, status: string): RunSn
 }
 /** The host's snapshot of one reaction run: its own steps, qualified `e<entry>.r<M>.`. */
 function reactionSnapshot(runId: string, run: MachineReactionRun): RunSnapshotMsg {
-  const work = run.reaction === 1 ? "morning_report" : "check_ci";
+  const work = ["check_ci", "morning_report", "triage"][run.reaction ?? 0];
   const nodeId = `e${run.entry}.r${run.number}.${work}`;
   const status =
     run.outcome === "failed" ? "failed" : run.outcome === "succeeded" ? "success" : "running";
@@ -715,7 +724,11 @@ class FakeOperatorApi implements OperatorApi {
   }
   async getMachineStateEntryEvents(runId: string, entry: number, request?: MachinePageRequest) {
     record("facts", runId, entry, request?.cursor ?? null);
-    if (instances.get(runId)?.machine === "poller") return { items: [], next_cursor: null };
+    if (instances.get(runId)?.machine === "poller")
+      return {
+        items: structuredClone(facts.get(`${runId}:${entry}`) ?? []),
+        next_cursor: null,
+      };
     // The first archived window is legitimately empty but still advances.
     // (Not once a send recorded facts for the state entry: those read on the first page.)
     if (entry === 1 && request?.cursor === undefined && !facts.has(`${runId}:${entry}`))
@@ -905,9 +918,14 @@ class FakeOperatorApi implements OperatorApi {
       })),
     );
     // Files bind before the receipt: an unknown payload field is refused, not dropped.
-    const declared = spec.states[instance(runId).state!]?.transitions.find(
-      (t) => t.event === event,
-    )?.payload_schema?.properties;
+    const current = instances.get(runId)?.machine_spec?.states[instance(runId).state!];
+    const reaction = current?.reactions?.findIndex((item) => item.event === event) ?? -1;
+    const declared = (
+      reaction >= 0
+        ? current!.reactions![reaction].payload_schema
+        : spec.states[instance(runId).state!]?.transitions.find((t) => t.event === event)
+            ?.payload_schema
+    )?.properties;
     for (const file of inputFiles ?? [])
       if (!declared || !Object.hasOwn(declared, file.fieldName))
         throw new Error(`Event ${event} declares no payload field ${file.fieldName}`);
@@ -932,7 +950,9 @@ class FakeOperatorApi implements OperatorApi {
       accepted_at: Date.now() / 1000,
       // The current state's `defer=` names are buffered and acknowledged as accepted.
       status:
-        item.accepts.includes(event) || spec.states[item.state!]!.defer.includes(event)
+        item.accepts.includes(event) ||
+        reaction >= 0 ||
+        (current ?? spec.states[item.state!]!).defer.includes(event)
           ? "accepted"
           : "ignored",
       duplicate: false,
@@ -953,7 +973,36 @@ class FakeOperatorApi implements OperatorApi {
         source: "external",
       },
     ]);
-    if (result.status === "accepted" && !item.accepts.includes(event))
+    if (reaction >= 0) {
+      // The state handles it with a reaction: a new reaction run, no transition.
+      const started = reactionRuns.get(`${runId}:${atStateEntry}`) ?? [];
+      started.push({
+        entry: atStateEntry,
+        hook: "reaction",
+        number: started.length + 1,
+        reaction,
+        tick_at: null,
+        receipt_id: result.receipt_id,
+        started_at: result.accepted_at + 0.1,
+        ended_at: result.accepted_at + 1.3,
+        outcome: "succeeded",
+        skipped_ticks: 0,
+        returned_event: null,
+      });
+      reactionRuns.set(`${runId}:${atStateEntry}`, started);
+      const summary = runs.get(runId)!;
+      summary.revision = String(Number(summary.revision || "0") + 1);
+      publish({
+        oneofKind: "runStatusChanged",
+        runStatusChanged: {
+          runId,
+          status: summary.status,
+          revision: summary.revision,
+          startedAt: summary.startedAt,
+          endedAt: 0,
+        },
+      });
+    } else if (result.status === "accepted" && !item.accepts.includes(event))
       item.pending_events?.push({ event, receipt_id: result.receipt_id, payload });
     else if (result.status === "accepted")
       enter(
@@ -1010,6 +1059,24 @@ if (withReactions) {
     120: "failed",
     127: null,
   };
+  // The comment event that reaction run 122 handled, with its send receipt.
+  const commentReceipt: MachineEventReceipt = {
+    receipt_id: "c0ffee42-comment",
+    key: "comment-1",
+    accepted_at: entered + 122 * 120,
+    status: "accepted",
+    duplicate: false,
+  };
+  facts.set("machine-1:1", [
+    {
+      tseq: 1,
+      at: commentReceipt.accepted_at,
+      status: "accepted",
+      event: "comment",
+      receipt_id: commentReceipt.receipt_id,
+      source: "external",
+    },
+  ]);
   reactionRuns.set(
     "machine-1:1",
     Array.from({ length: 127 }, (_, index): MachineReactionRun => {
@@ -1020,10 +1087,11 @@ if (withReactions) {
         entry: 1,
         hook: "reaction",
         number,
-        // One run of the cron reaction among the interval's.
-        reaction: number === 124 ? 1 : 0,
-        tick_at: tick,
-        receipt_id: null,
+        // One run of the cron reaction and one of the event reaction among the
+        // interval's.
+        reaction: number === 124 ? 1 : number === 122 ? 2 : 0,
+        tick_at: number === 122 ? null : tick,
+        receipt_id: number === 122 ? commentReceipt.receipt_id : null,
         started_at: tick + 0.2,
         ended_at: outcome === null ? null : tick + 1.6,
         outcome,
@@ -1041,13 +1109,14 @@ if (withReactions) {
     status: "waiting",
     entry: 1,
     version: 1,
-    accepts: ["ci_passed"],
+    // As the local operator lists them: the transition's event, then the reaction's.
+    accepts: ["ci_passed", "comment"],
     due: entered + 43_200,
     next_tick: now + 75,
     finished: false,
     machine_spec: pollerSpec,
     pending_events: [],
-    receipts: [],
+    receipts: [commentReceipt],
   });
   entries.set(
     "machine-1",
