@@ -110,6 +110,8 @@ class _PageQuery(_Query):
 class _ResultQuery(_Query):
     entry: int | None = Field(default=None, ge=1)
     node_id: str | None = Field(default=None, min_length=1)
+    # Reaction run M of the state entry; needs entry.
+    reaction: int | None = Field(default=None, ge=1)
 
 
 class _RunsQuery(_PageQuery):
@@ -442,11 +444,15 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
     @router.get(
         "/v1/runs/{run_id}/result",
         response_model=RunResult,
-        summary="Read a run, state entry or step result",
+        summary="Read a run, state entry, reaction run or step result",
     )
     def get_result(run_id: str, query: Annotated[_ResultQuery, Query()]):
+        if query.reaction is not None and query.entry is None:
+            raise HTTPException(422, "reaction_needs_entry")
         response = stub.GetRunResult(
-            pb.GetRunResultRequestV2(run_id=run_id, entry=query.entry, node_id=query.node_id),
+            pb.GetRunResultRequestV2(
+                run_id=run_id, entry=query.entry, node_id=query.node_id, reaction=query.reaction
+            ),
             timeout=_RPC_TIMEOUT_SECONDS,
         )
         return RunResult.from_payload(
@@ -541,6 +547,18 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
         return machine_control(
             op="events", run_id=run_id, entry=entry, cursor=cursor, limit=limit
         )
+
+    @router.get("/v1/runs/{run_id}/machine/entries/{entry}/reactions")
+    def machine_reaction_runs(
+        run_id: str, entry: int, cursor: str | None = None, limit: int = 20
+    ) -> JsonValue:
+        return machine_control(
+            op="reactions", run_id=run_id, entry=entry, cursor=cursor, limit=limit
+        )
+
+    @router.get("/v1/runs/{run_id}/machine/entries/{entry}/reactions/{reaction}")
+    def machine_reaction_run(run_id: str, entry: int, reaction: int) -> JsonValue:
+        return machine_control(op="reaction", run_id=run_id, entry=entry, reaction=reaction)
 
     @router.post("/v1/runs/{run_id}/machine/entries:retry")
     def retry_machine_state_entry(run_id: str) -> JsonValue:

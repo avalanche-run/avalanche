@@ -364,7 +364,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="maximum seconds to wait with --wait (default: 300)",
     )
     result.add_argument("--entry", type=int, help="Completed machine state entry (1-based)")
-    result.add_argument("--node", help="Step ID, local to --entry when supplied")
+    result.add_argument(
+        "--reaction", type=int, help="Reaction run of --entry (1-based); needs --entry"
+    )
+    result.add_argument(
+        "--node", help="Step ID, local to --entry (and --reaction) when supplied"
+    )
     result.add_argument("--json", action="store_true", help="Reference-only shared result JSON")
     result.set_defaults(handler=_run_result)
 
@@ -711,22 +716,26 @@ def _run_result(args: argparse.Namespace) -> int:
     if not args.json and args.output_dir is None:
         print("Provide --json or --output-dir PATH", file=sys.stderr)
         return 2
+    if args.reaction is not None and args.entry is None:
+        print("--reaction needs --entry", file=sys.stderr)
+        return 2
+    selected: dict[str, int | str | None] = {"entry": args.entry, "node_id": args.node}
+    if args.reaction is not None:
+        selected["reaction"] = args.reaction
     provider = _make_provider(args.connect)
     try:
         if args.wait and not _wait_for_result(
-            provider, args.run_id, entry=args.entry, node_id=args.node, timeout=args.timeout
+            provider, args.run_id, selected, timeout=args.timeout
         ):
             if last_error := provider.last_error:
                 print(last_error, file=sys.stderr)
             return 1
         try:
             if args.json:
-                document = provider.get_run_result_document(
-                    args.run_id, entry=args.entry, node_id=args.node
-                )
+                document = provider.get_run_result_document(args.run_id, **selected)
                 print(document.model_dump_json())
                 return 0
-            value = provider.get_run_result(args.run_id, entry=args.entry, node_id=args.node)
+            value = provider.get_run_result(args.run_id, **selected)
         except (grpc.RpcError, TypeError, ValueError) as exc:
             error = provider.last_error or str(exc)
             print(error, file=sys.stderr)
@@ -749,19 +758,18 @@ def _run_result(args: argparse.Namespace) -> int:
 def _wait_for_result(
     provider: GrpcStateProvider,
     run_id: str,
+    selected: dict[str, int | str | None],
     *,
-    entry: int | None,
-    node_id: str | None,
     timeout: float,
 ) -> bool:
-    if entry is None and node_id is None:
+    if selected["entry"] is None and selected["node_id"] is None:
         return _wait_for_terminal_run(provider, run_id, timeout=timeout)
     import grpc
 
     deadline = time.monotonic() + timeout
     while True:
         try:
-            provider.get_run_result_document(run_id, entry=entry, node_id=node_id)
+            provider.get_run_result_document(run_id, **selected)
             return True
         except grpc.RpcError as exc:
             if exc.code() != grpc.StatusCode.FAILED_PRECONDITION:

@@ -214,7 +214,7 @@ from .state.integration_accounts import IntegrationAccountsTable
 from .state.logs import RunLogsTable
 from .state.machines import InstanceRecord, MachinesTable
 from .state.metadata import OperatorMetadataTable
-from .state.results import RunResultTable, StepResultTable
+from .state.results import RunResultTable, StepResultTable, reaction_result_node
 from .state.run_calls import RunCallsTable, RunLink
 from .state.run_details import load_run_detail_totals
 from .state.runs import RunRequest, RunsTable, StoredRun
@@ -1936,7 +1936,12 @@ class Operator:
         return self._step_outputs.provider()
 
     def get_run_result(
-        self, run_id: str, *, entry: int | None = None, node_id: str | None = None
+        self,
+        run_id: str,
+        *,
+        entry: int | None = None,
+        node_id: str | None = None,
+        reaction: int | None = None,
     ) -> Any:
         """Return a successful run's decoded workflow result.
 
@@ -1945,11 +1950,18 @@ class Operator:
         not expose a partial payload.
         """
         return decode_workflow_result(
-            self._get_run_result_payload(run_id, entry=entry, node_id=node_id)
+            self._get_run_result_payload(
+                run_id, entry=entry, node_id=node_id, reaction=reaction
+            )
         )
 
     def _get_run_result_payload(
-        self, run_id: str, *, entry: int | None = None, node_id: str | None = None
+        self,
+        run_id: str,
+        *,
+        entry: int | None = None,
+        node_id: str | None = None,
+        reaction: int | None = None,
     ) -> EncodedWorkflowResult:
         """Load one validated result payload from the persisted result store.
 
@@ -1957,12 +1969,17 @@ class Operator:
         result is served even when the run itself is not known in memory, such as
         after an operator restart.
         """
+        if reaction is not None and (entry is None or reaction < 1):
+            raise ValueError("a reaction run is a positive number inside a state entry")
         if entry is not None or node_id is not None:
             if entry is not None and entry < 1:
                 raise ValueError("state entry must be positive")
-            qualified = (
-                f"e{entry}.{node_id}" if entry is not None and node_id else node_id or ""
-            )
+            if reaction is not None:
+                qualified = reaction_result_node(entry, reaction, node_id)
+            else:
+                qualified = (
+                    f"e{entry}.{node_id}" if entry is not None and node_id else node_id or ""
+                )
             with self._state_store.transaction() as connection:
                 if (
                     connection.execute(

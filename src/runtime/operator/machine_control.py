@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import sqlite3
 from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from avalanche.machine_host import MachineEventReceipt
 
-from .state.machines import FactRecord, MachinesTable
+from .models import RunSnapshot
+from .state.machines import FactRecord, MachinesTable, StateEntryRecord
 
 if TYPE_CHECKING:
     from .operator import Operator
@@ -17,7 +19,17 @@ if TYPE_CHECKING:
 class MachineControlRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     op: Literal[
-        "get", "resolve", "send", "history", "entry", "events", "retry", "fire_next", "links"
+        "get",
+        "resolve",
+        "send",
+        "history",
+        "entry",
+        "events",
+        "reactions",
+        "reaction",
+        "retry",
+        "fire_next",
+        "links",
     ]
     run_id: str = ""
     machine: str = ""
@@ -26,13 +38,15 @@ class MachineControlRequest(BaseModel):
     payload: JsonValue = None
     idempotency_key: str = ""
     entry: int = Field(default=1, ge=1)
+    # Reaction run M of the entry, for "reaction".
+    reaction: int = Field(default=1, ge=1)
     cursor: str | None = None
     limit: int = Field(default=20, ge=1, le=100)
 
 
 class MachinePageCursor(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    op: Literal["history", "events"]
+    op: Literal["history", "events", "reactions"]
     run_id: str
     entry: int
     after: int = Field(ge=0)
@@ -49,6 +63,8 @@ class MachineHead(BaseModel):
     version: Literal[1] = 1
     accepts: list[str]
     due: float | None
+    # The current state's next tick; left out for a state with no timed reaction.
+    next_tick: float | None = Field(default=None, exclude_if=lambda value: value is None)
     finished: bool
     machine_spec: JsonValue
     pending_events: list[dict[str, JsonValue]]
@@ -77,6 +93,7 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
             "SELECT read_state FROM runs WHERE run_id=?", (run_id,)
         ).fetchone()[0]
         timers = MachinesTable.timers(connection, run_id, record.entry)
+        ticks = MachinesTable.ticks(connection, run_id, record.entry)
         inbox = MachinesTable.inbox(connection, run_id)
         receipts = [
             MachineEventReceipt.model_validate_json(row[0])
@@ -96,6 +113,7 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         entry=record.entry,
         accepts=[] if state is None else [edge.event for edge in state.transitions],
         due=timers[0].due if timers else None,
+        next_tick=ticks[0].due if ticks else None,
         finished=record.phase in {"final", "closed"},
         machine_spec=record.spec.model_dump(mode="json"),
         pending_events=[row.model_dump(mode="json", exclude={"size_bytes"}) for row in inbox],
@@ -103,6 +121,17 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         reason=record.reason,
         read_state=read_state,
     )
+
+
+def stored_snapshot(
+    connection: sqlite3.Connection, request: MachineControlRequest
+) -> RunSnapshot | None:
+    """The kept steps of a state entry or of one of its reaction runs; None while it runs."""
+    if request.op == "reaction":
+        return MachinesTable.hook_run(
+            connection, request.run_id, request.entry, "reaction", request.reaction
+        )[1]
+    return MachinesTable.entry(connection, request.run_id, request.entry).snapshot
 
 
 def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
@@ -115,7 +144,13 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
         read_state = connection.execute(
             "SELECT read_state FROM runs WHERE run_id=?", (request.run_id,)
         ).fetchone()[0]
-    if read_state == "expired" and request.op in {"history", "events", "entry"}:
+    if read_state == "expired" and request.op in {
+        "history",
+        "events",
+        "entry",
+        "reactions",
+        "reaction",
+    }:
         return {"read_state": "expired", "items": [], "next_cursor": None}
     if request.op == "links":
         return {direction: [link.model_dump(mode="json") for link in links]
@@ -142,22 +177,24 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
     # Never acquire the operator lock while holding the store transaction lock.
     current_snapshot = (
         op.get_latest_run_snapshot(request.run_id, operator_instance_id=op.operator_instance_id)
-        if request.op == "entry"
+        if request.op in {"entry", "reaction"}
         else None
     )
     with op._state_store.transaction() as connection:
         if MachinesTable.load(connection, request.run_id) is None:
             raise ValueError("not_machine")
-        if request.op == "entry":
-            entry = MachinesTable.entry(connection, request.run_id, request.entry)
-            snapshot = entry.snapshot or current_snapshot
+        if request.op in {"entry", "reaction"}:
+            if request.op == "entry":
+                entry = MachinesTable.entry(connection, request.run_id, request.entry)
+                result, stored = entry.model_dump(mode="json", by_alias=True), entry.snapshot
+            else:
+                run, stored = MachinesTable.hook_run(
+                    connection, request.run_id, request.entry, "reaction", request.reaction
+                )
+                result = run.model_dump(mode="json")
+            snapshot = stored or current_snapshot
             assert snapshot is not None
             # The full domain snapshot retains qualified topology, I/O and detail tokens.
-            result = entry.model_dump(mode="json", by_alias=True)
-            from pydantic import TypeAdapter
-
-            from .models import RunSnapshot
-
             result["snapshot"] = TypeAdapter(RunSnapshot).dump_python(snapshot, mode="json")
             result["nodes"] = {
                 node.node_id: {
@@ -190,8 +227,6 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
                 "ORDER BY entry LIMIT ?",
                 (request.run_id, offset, request.limit + 1),
             ).fetchall()
-            from .state.machines import StateEntryRecord
-
             entries = [
                 StateEntryRecord.model_validate_json(row[0]) for row in rows[: request.limit]
             ]
@@ -201,6 +236,13 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
                 if entry.transition is not None
             ]
             last = entries[-1].entry if entries else offset
+        elif request.op == "reactions":
+            # One more than the page tells whether another page follows.
+            rows = MachinesTable.reaction_runs(
+                connection, request.run_id, request.entry, after=offset, limit=request.limit + 1
+            )
+            items = [run.model_dump(mode="json") for run in rows[: request.limit]]
+            last = rows[: request.limit][-1].number if rows else offset
         else:
             rows = connection.execute(
                 "SELECT record_json FROM machine_facts WHERE run_id=? AND entry=? AND tseq>? "

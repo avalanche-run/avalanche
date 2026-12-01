@@ -2142,6 +2142,12 @@ export interface GetRunResultRequestV2 {
      * @generated from protobuf field: optional string node_id = 3
      */
     nodeId?: string;
+    /**
+     * Reaction run M of the state entry ("entry N, reaction M"); needs entry.
+     *
+     * @generated from protobuf field: optional uint32 reaction = 4
+     */
+    reaction?: number;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunResultV2
@@ -8686,7 +8692,8 @@ class GetRunResultRequestV2$Type extends MessageType<GetRunResultRequestV2> {
         super("avalanche.operator.GetRunResultRequestV2", [
             { no: 1, name: "run_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "entry", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "node_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 3, name: "node_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "reaction", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
         ]);
     }
     create(value?: PartialMessage<GetRunResultRequestV2>): GetRunResultRequestV2 {
@@ -8710,6 +8717,9 @@ class GetRunResultRequestV2$Type extends MessageType<GetRunResultRequestV2> {
                 case /* optional string node_id */ 3:
                     message.nodeId = reader.string();
                     break;
+                case /* optional uint32 reaction */ 4:
+                    message.reaction = reader.uint32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8731,6 +8741,9 @@ class GetRunResultRequestV2$Type extends MessageType<GetRunResultRequestV2> {
         /* optional string node_id = 3; */
         if (message.nodeId !== undefined)
             writer.tag(3, WireType.LengthDelimited).string(message.nodeId);
+        /* optional uint32 reaction = 4; */
+        if (message.reaction !== undefined)
+            writer.tag(4, WireType.Varint).uint32(message.reaction);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

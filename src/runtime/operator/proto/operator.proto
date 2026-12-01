@@ -850,6 +850,8 @@ message GetRunResultRequestV2 {
   string run_id = 1;
   optional uint32 entry = 2;
   optional string node_id = 3;
+  // Reaction run M of the state entry ("entry N, reaction M"); needs entry.
+  optional uint32 reaction = 4;
 }
 
 message RunResultV2 {

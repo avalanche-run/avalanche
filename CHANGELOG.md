@@ -12,6 +12,12 @@
   and machines are unchanged. As after every migration, an older Avalanche
   version refuses to open a database this version has opened.
 
+- The local operator can list and show the runs of a state's reactions, which
+  nothing produces yet: `GET /v1/runs/{run}/machine/entries/{entry}/reactions`
+  (paged) and `.../reactions/{reaction}`, and `ava run result RUN_ID --entry N
+  --reaction M [--node NAME]` (`reaction=` on the result route). The machine
+  view gains `next_tick`, the current state's next tick time, when it has one.
+
 ## 0.20.41
 
 - The run page of a state machine run now says when the run is held and offers

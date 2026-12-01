@@ -38,6 +38,15 @@ class RunResultRow(StoredWorkflowResult):
     run_id: str = Field(min_length=1)
 
 
+def reaction_result_node(entry: int, reaction: int, node_id: str | None = None) -> str:
+    """The step_results node of reaction run ``reaction`` of a state entry.
+
+    Its steps are qualified ``e{entry}.r{reaction}.``; the bare prefix names the
+    run's own return value, as the empty node names the entry hook's.
+    """
+    return f"e{entry}.r{reaction}.{node_id or ''}"
+
+
 class StepResultTable:
     """Reference-only typed outputs; state entry zero means an ordinary flow.
 

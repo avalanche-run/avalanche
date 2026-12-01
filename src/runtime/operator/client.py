@@ -709,12 +709,19 @@ class GrpcStateProvider:
         raise last_race
 
     def get_run_result_document(
-        self, run_id: str, *, entry: int | None = None, node_id: str | None = None
+        self,
+        run_id: str,
+        *,
+        entry: int | None = None,
+        node_id: str | None = None,
+        reaction: int | None = None,
     ) -> RunResult:
         """Read the shared result model without materializing artifact references."""
         response = self._call(
             self._stub.GetRunResult,
-            pb.GetRunResultRequestV2(run_id=run_id, entry=entry, node_id=node_id),
+            pb.GetRunResultRequestV2(
+                run_id=run_id, entry=entry, node_id=node_id, reaction=reaction
+            ),
         )
         raw = response.value.value_json.encode("utf-8")
         if response.run_id != run_id or len(raw) != response.value.size_bytes:
@@ -729,7 +736,12 @@ class GrpcStateProvider:
         )
 
     def get_run_result(
-        self, run_id: str, *, entry: int | None = None, node_id: str | None = None
+        self,
+        run_id: str,
+        *,
+        entry: int | None = None,
+        node_id: str | None = None,
+        reaction: int | None = None,
     ) -> Any:
         """Retrieve and decode a terminally successful workflow result.
 
@@ -742,7 +754,9 @@ class GrpcStateProvider:
             kwargs["metadata"] = self._metadata
         try:
             response = self._stub.GetRunResult(
-                pb.GetRunResultRequestV2(run_id=run_id, entry=entry, node_id=node_id),
+                pb.GetRunResultRequestV2(
+                    run_id=run_id, entry=entry, node_id=node_id, reaction=reaction
+                ),
                 **kwargs,
             )
             value_bytes = response.value.value_json.encode("utf-8")
