@@ -99,6 +99,7 @@ export {
   machineStateEntries,
   useMachineHistory,
   useMachineInstance,
+  useMachineReactionRun,
   useMachineStateEntry,
   useMachineStateEntryDetails,
   useRunWaits,

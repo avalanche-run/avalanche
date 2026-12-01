@@ -1,4 +1,4 @@
-import type { MachineSpec } from "./machine";
+import type { MachineReaction, MachineSpec, MachineState } from "./machine";
 import { DEFAULT_NODE_SIZE } from "./graphLayout";
 import type { GraphOrientation } from "./useGraphOrientation";
 
@@ -11,6 +11,8 @@ export interface MachineGraphView {
   status?: string;
   /** Absolute Unix seconds when the current state's timer fires. */
   due?: number | null;
+  /** Absolute Unix seconds of the current state's next tick, when it has one. */
+  nextTick?: number | null;
   /** Opens a state's latest state entry; omitted for a definition. */
   onOpenState?: (state: string) => void;
   /**
@@ -189,6 +191,35 @@ export function formatDelay(seconds: number): string {
   if (seconds % 3_600 === 0) return `${seconds / 3_600}h`;
   if (seconds % 60 === 0 && seconds >= 60) return `${seconds / 60}m`;
   return `${seconds}s`;
+}
+
+/** A reaction's interval in its largest whole unit ("2 min", "1 h", "90 s"). */
+export function formatInterval(seconds: number): string {
+  if (seconds % 86_400 === 0) return `${seconds / 86_400} d`;
+  if (seconds % 3_600 === 0) return `${seconds / 3_600} h`;
+  if (seconds % 60 === 0) return `${seconds / 60} min`;
+  return `${seconds} s`;
+}
+
+/**
+ * A reaction's trigger in words ("every 2 min"). Only timed reactions have a row
+ * and timeline lines so far; any other trigger gives undefined.
+ */
+export function reactionTrigger(reaction: MachineReaction): string | undefined {
+  return reaction.interval_seconds !== undefined
+    ? `every ${formatInterval(reaction.interval_seconds)}`
+    : undefined;
+}
+
+/** The rows of a state's card: its entry hook, then its reactions, as written. */
+export function machineHookRows(state: MachineState): string[] {
+  return [
+    ...(state.work ? [`on entry: ${state.work}`] : []),
+    ...(state.reactions ?? []).flatMap((reaction) => {
+      const trigger = reactionTrigger(reaction);
+      return trigger ? [`${trigger}: ${reaction.work}`] : [];
+    }),
+  ];
 }
 
 /**

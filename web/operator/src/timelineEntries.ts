@@ -8,10 +8,11 @@
  * that kind. Every entry names the state, arc or step it belongs to, so the run
  * graph can highlight it and a graph selection can filter the timeline.
  */
-import { formatDelay } from "./machineGraph";
+import { formatDelay, reactionTrigger } from "./machineGraph";
 import type {
   MachineEventReceipt,
   MachineInstance,
+  MachineReactionRun,
   MachineSpec,
   MachineTransition,
   MachineStateEntry,
@@ -35,6 +36,7 @@ export type TimelineKind =
   | "step-started"
   | "step-retried"
   | "step-finished"
+  | "reaction-run"
   | "cancelled"
   | "outcome";
 
@@ -75,6 +77,8 @@ export interface TimelineEntry {
   arc?: TimelineArc;
   /** Step node (flow run node ID, or a state-entry-qualified step `e<entry>.<step>`). */
   nodeId?: string;
+  /** A reaction run's number inside `entry` ("entry N, reaction M"). */
+  reaction?: number;
   /** Sort key: state entry, phase within the state entry, offset, sequence. */
   sort: readonly [number, number, number, number];
 }
@@ -100,6 +104,10 @@ export interface MachineStateEntryDetail {
   events?: MachineStateEntryEvent[];
   /** Continuation of the state entry's event facts; null or absent when complete. */
   eventsCursor?: string | null;
+  /** The entry's reaction runs read so far, newest first. */
+  reactions?: MachineReactionRun[];
+  /** Continuation to older reaction runs; null or absent when all are read. */
+  reactionsCursor?: string | null;
   error?: string;
 }
 
@@ -132,6 +140,15 @@ const STEP_DONE: Record<string, { verb: string; word?: string; tone: TimelineTon
   failed: { verb: "ran", word: "failed", tone: "danger" },
   skipped: { verb: "was skipped", tone: "muted" },
   cancelled: { verb: "was cancelled", tone: "warn" },
+};
+
+const REACTION_DONE: Record<
+  NonNullable<MachineReactionRun["outcome"]>,
+  { verb: string; word: string; tone: TimelineTone }
+> = {
+  succeeded: { verb: "ran", word: "ok", tone: "ok" },
+  failed: { verb: "ran", word: "failed", tone: "danger" },
+  interrupted: { verb: "was interrupted", word: "interrupted", tone: "warn" },
 };
 
 /** Where a machine entry happened: " in amend (entry 2)"; nothing for a flow run. */
@@ -654,6 +671,37 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
             ? { from: state, to: target, event: fact.event }
             : undefined,
         sort: [entry, PHASE_BODY, offset ?? Infinity, fact.tseq],
+      });
+    }
+    // One line per reaction run, at the time it started. The state is not left or
+    // re-entered for it, so it has no arc.
+    for (const run of detail?.reactions ?? []) {
+      const reaction =
+        run.reaction === null ? undefined : declaration?.reactions?.[run.reaction];
+      const done = run.outcome ? REACTION_DONE[run.outcome] : undefined;
+      const offset = wallOffset(run.started_at);
+      entries.push({
+        id: `e${entry}:reaction:${run.number}`,
+        kind: "reaction-run",
+        offset,
+        at: run.started_at,
+        title: `Reaction ${run.number}${reaction ? ` ${reaction.work}` : ""} ${done?.verb ?? "started"} in ${state} (entry ${entry})`,
+        detail: [
+          done?.word ?? "running",
+          reaction && reactionTrigger(reaction),
+          run.skipped_ticks > 0 &&
+            `${run.skipped_ticks} ${run.skipped_ticks === 1 ? "tick" : "ticks"} skipped`,
+          run.returned_event && `returned ${run.returned_event}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        took: span(run.started_at, run.ended_at),
+        status: run.outcome ?? "running",
+        tone: done?.tone ?? "neutral",
+        entry,
+        state,
+        reaction: run.number,
+        sort: [entry, PHASE_BODY, offset ?? Infinity, run.number],
       });
     }
     if (!transition) continue;

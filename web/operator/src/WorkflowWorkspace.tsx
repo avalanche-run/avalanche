@@ -19,6 +19,7 @@ import {
   machineStateEntries,
   useMachineHistory,
   useMachineInstance,
+  useMachineReactionRun,
   useMachineStateEntry,
   useMachineStateEntryDetails,
   useRunWaits,
@@ -601,14 +602,18 @@ export function WorkflowWorkspaceSurface({
       ? machineRead.value
       : undefined;
   const machineHistory = useMachineHistory(api, machineRunId, machineRefresh);
+  // `reaction` picks one reaction run of the entry; without it, the entry hook.
   const [stateEntrySelection, setStateEntrySelection] = useState<{
     runId: string;
     entry: number;
+    reaction?: number;
   }>();
   const selectedStateEntry =
     stateEntrySelection && stateEntrySelection.runId === machineRunId
       ? stateEntrySelection.entry
       : undefined;
+  const selectedReaction =
+    selectedStateEntry === undefined ? undefined : stateEntrySelection?.reaction;
   const currentStateEntry =
     selectedStateEntry !== undefined &&
     selectedStateEntry === machineInstance?.entry &&
@@ -624,8 +629,24 @@ export function WorkflowWorkspaceSurface({
     selectedStateEntry !== undefined && stateEntryRead.value?.entry === selectedStateEntry
       ? stateEntryRead.value
       : undefined;
-  // A selected state entry's steps are shown exactly like a flow run's.
-  const stateEntryRun = stateEntry?.snapshot;
+  const reactionRunRead = useMachineReactionRun(
+    api,
+    machineRunId,
+    selectedStateEntry,
+    selectedReaction,
+    currentStateEntry,
+    `${machineInstance?.entry}:${machineInstance?.status}:${runRevision}`,
+  );
+  const reactionRun =
+    selectedReaction !== undefined &&
+    reactionRunRead.value?.entry === selectedStateEntry &&
+    reactionRunRead.value?.number === selectedReaction
+      ? reactionRunRead.value
+      : undefined;
+  // A selected state entry's steps (its entry hook's, or one reaction run's) are
+  // shown exactly like a flow run's.
+  const stateEntryRun =
+    selectedReaction === undefined ? stateEntry?.snapshot : reactionRun?.snapshot;
   // Retention removed this state entry's steps; say so instead of drawing another graph.
   const stateEntryExpired = stateEntry?.disposition === "expired";
   // The key-to-run link outlives history: the run stays, its history reads `expired`.
@@ -639,12 +660,12 @@ export function WorkflowWorkspaceSurface({
     setSendFor(machineRunId);
   }, [machineRunId]);
   const selectStateEntry = useCallback(
-    (next: number | undefined) => {
+    (next: number | undefined, reaction?: number) => {
       setInspectedNode(undefined);
       setStateEntrySelection(
         next === undefined || machineRunId === undefined
           ? undefined
-          : { runId: machineRunId, entry: next },
+          : { runId: machineRunId, entry: next, reaction },
       );
     },
     [machineRunId],
@@ -657,6 +678,10 @@ export function WorkflowWorkspaceSurface({
       instanceSpecJson ? (JSON.parse(instanceSpecJson) as typeof machineSpec) : machineSpec,
     [instanceSpecJson, machineSpec],
   );
+  // Reaction runs are read only for a machine that declares reactions, on a host that lists them.
+  const machineReactions =
+    Boolean(api.listMachineReactionRuns) &&
+    Object.values(shownMachineSpec?.states ?? {}).some((state) => state.reactions?.length);
   const historyPage = machineHistory.value;
   // Selecting a state on the graph narrows the run timeline to that state.
   const [stateSelection, setStateSelection] = useState<{ runId: string; state: string }>();
@@ -679,6 +704,7 @@ export function WorkflowWorkspaceSurface({
   const machineState = machineInstance?.state;
   const machineStatus = machineInstance?.status;
   const machineDue = machineInstance?.due;
+  const machineNextTick = machineInstance?.next_tick;
   const machineView = useMemo<MachineGraphView | undefined>(
     () =>
       shownMachineSpec
@@ -687,12 +713,14 @@ export function WorkflowWorkspaceSurface({
             state: machineState,
             status: machineStatus,
             due: machineDue,
+            nextTick: machineNextTick,
             onOpenState: machineRunId ? openMachineState : undefined,
             selected: stateFilter,
           }
         : undefined,
     [
       machineDue,
+      machineNextTick,
       machineRunId,
       machineState,
       machineStatus,
@@ -793,6 +821,7 @@ export function WorkflowWorkspaceSurface({
     liveStateEntry,
     `${machineInstance?.entry}:${machineInstance?.status}:${runRevision}`,
     !runExpired,
+    machineReactions && !runExpired,
   );
   const terminalStatuses = TERMINAL_STATUSES;
   const fromStart =
@@ -913,8 +942,13 @@ export function WorkflowWorkspaceSurface({
     [selectedRunId],
   );
   const onTimelineSelect = useCallback(
-    (entry: TimelineEntry | undefined) => setSelectedEntry({ runId: selectedRunId, entry }),
-    [selectedRunId],
+    (entry: TimelineEntry | undefined) => {
+      setSelectedEntry({ runId: selectedRunId, entry });
+      // With the entry's steps open, a reaction run's line shows that run's steps.
+      if (entry?.reaction !== undefined && entry.entry === selectedStateEntry)
+        selectStateEntry(entry.entry, entry.reaction);
+    },
+    [selectStateEntry, selectedRunId, selectedStateEntry],
   );
   // A state entry's step opens once that state entry's steps are on the graph.
   const [pendingStateEntryNode, setPendingStateEntryNode] = useState<{
@@ -932,8 +966,8 @@ export function WorkflowWorkspaceSurface({
     setPendingStateEntryNode(undefined);
   }, [pendingStateEntryNode, topologyNodeIds, stateEntry]);
   const openStateEntryStep = useCallback(
-    (stateEntryNumber: number, nodeId?: string) => {
-      selectStateEntry(stateEntryNumber);
+    (stateEntryNumber: number, nodeId?: string, reaction?: number) => {
+      selectStateEntry(stateEntryNumber, reaction);
       setPendingStateEntryNode(nodeId ? { entry: stateEntryNumber, nodeId } : undefined);
     },
     [selectStateEntry],
@@ -942,7 +976,8 @@ export function WorkflowWorkspaceSurface({
     (entry: TimelineEntry) => {
       setRunPaneTab("logs");
       if (machineRunId) {
-        if (entry.entry !== undefined) openStateEntryStep(entry.entry, entry.nodeId);
+        if (entry.entry !== undefined)
+          openStateEntryStep(entry.entry, entry.nodeId, entry.reaction);
       } else if (entry.nodeId) {
         setInspectedNode(entry.nodeId);
       }
@@ -1002,6 +1037,19 @@ export function WorkflowWorkspaceSurface({
         </button>
       </p>
     ) : undefined;
+  // The selected entry's reaction runs read so far (newest first), for the selector;
+  // a selected run that no page holds yet is still listed.
+  const selectedEntryDetail =
+    selectedStateEntry === undefined
+      ? undefined
+      : stateEntryDetails.details.get(selectedStateEntry);
+  const reactionChoices: { number: number; outcome?: string | null }[] = [
+    ...(selectedReaction !== undefined &&
+    !selectedEntryDetail?.reactions?.some((item) => item.number === selectedReaction)
+      ? [{ number: selectedReaction, outcome: reactionRun?.outcome }]
+      : []),
+    ...(selectedEntryDetail?.reactions ?? []),
+  ];
   // On both tabs of the run pane: a step entry's Logs action opens the state entry there too.
   const stateEntryNav =
     machineRunId && selectedStateEntry !== undefined ? (
@@ -1023,8 +1071,43 @@ export function WorkflowWorkspaceSurface({
           {stateEntryExpired ? " · expired" : ""}
           {stateEntry?.catalog_revision ? ` · revision ${stateEntry.catalog_revision}` : ""}
         </span>
+        {(reactionChoices.length > 0 || selectedReaction !== undefined) && (
+          // Which of the entry's runs the graph shows: its entry hook, or one reaction run.
+          <select
+            aria-label="Hook run"
+            className="rounded border border-line bg-canvas px-1 py-0.5 font-mono text-[10px] text-ink"
+            value={selectedReaction ?? ""}
+            onChange={(event) =>
+              selectStateEntry(
+                selectedStateEntry,
+                event.target.value === "" ? undefined : Number(event.target.value),
+              )
+            }
+          >
+            <option value="">Entry hook</option>
+            {reactionChoices.map((choice) => (
+              <option key={choice.number} value={choice.number}>
+                Reaction {choice.number}
+                {choice.outcome ? ` · ${choice.outcome}` : ""}
+              </option>
+            ))}
+          </select>
+        )}
+        {selectedEntryDetail?.reactionsCursor != null && (
+          <button
+            type="button"
+            className={paneAction}
+            onClick={() => void stateEntryDetails.loadMoreReactions(selectedStateEntry)}
+          >
+            Earlier reaction runs
+          </button>
+        )}
         <span>steps on the graph</span>
-        {!stateEntry && <span role="status">Loading entry…</span>}
+        {!(selectedReaction === undefined ? stateEntry : reactionRun) && (
+          <span role="status">
+            Loading {selectedReaction === undefined ? "entry" : "reaction run"}…
+          </span>
+        )}
       </nav>
     ) : undefined;
   const timelineHeader =
@@ -1052,9 +1135,14 @@ export function WorkflowWorkspaceSurface({
   const moreEvents = shownStateEntries.filter(
     (item) => stateEntryDetails.details.get(item)?.eventsCursor != null,
   );
+  // State entries with reaction runs older than those read so far.
+  const moreReactions = shownStateEntries.filter(
+    (item) => stateEntryDetails.details.get(item)?.reactionsCursor != null,
+  );
   const timelineFooter =
     machineRunId &&
     (moreEvents.length > 0 ||
+      moreReactions.length > 0 ||
       machineHistory.cursor !== undefined ||
       historyPage?.next_cursor != null) ? (
       <div className="flex flex-wrap gap-3 px-[9px] py-1.5">
@@ -1066,6 +1154,17 @@ export function WorkflowWorkspaceSurface({
             onClick={() => void stateEntryDetails.loadMoreEvents(item)}
           >
             More events of entry {item}
+          </button>
+        ))}
+        {moreReactions.map((item) => (
+          <button
+            key={`reactions-${item}`}
+            type="button"
+            className={paneAction}
+            data-more-reactions={item}
+            onClick={() => void stateEntryDetails.loadMoreReactions(item)}
+          >
+            Earlier reaction runs of entry {item}
           </button>
         ))}
         {machineHistory.cursor !== undefined && (
@@ -1099,7 +1198,8 @@ export function WorkflowWorkspaceSurface({
       onSelect={onTimelineSelect}
       onOpenStateEntry={
         machineRunId && api.getMachineStateEntry
-          ? (stateEntryNumber: number) => openStateEntryStep(stateEntryNumber)
+          ? (stateEntryNumber: number, reaction?: number) =>
+              openStateEntryStep(stateEntryNumber, undefined, reaction)
           : undefined
       }
       onOpenLogs={openEntryLogs}

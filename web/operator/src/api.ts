@@ -202,6 +202,8 @@ import type {
   MachineInstance,
   MachinePage,
   MachinePageRequest,
+  MachineReactionRun,
+  MachineReactionRunDetail,
   MachineTransition,
   MachineStateEntry,
   MachineStateEntryEvent,
@@ -266,6 +268,20 @@ export interface OperatorApi {
     page?: MachinePageRequest,
     signal?: AbortSignal,
   ): Promise<MachinePage<MachineStateEntryEvent>>;
+  /** A state entry's reaction runs, newest first; the cursor pages back to older runs. */
+  listMachineReactionRuns?(
+    runId: string,
+    entry: number,
+    page?: MachinePageRequest,
+    signal?: AbortSignal,
+  ): Promise<MachinePage<MachineReactionRun>>;
+  /** One reaction run ("entry N, reaction M") with its steps. */
+  getMachineReactionRun?(
+    runId: string,
+    entry: number,
+    reaction: number,
+    signal?: AbortSignal,
+  ): Promise<MachineReactionRunDetail>;
   /**
    * `inputFiles` fill File fields of `payload` exactly as they fill a run input
    * (staged with `stageInputFile({ ..., event })`); the host binds them before it
@@ -1119,6 +1135,51 @@ export class GrpcWebOperatorApi implements OperatorApi {
         signal,
       ),
     );
+  }
+
+  async listMachineReactionRuns(
+    runId: string,
+    entry: number,
+    page: MachinePageRequest = {},
+    signal?: AbortSignal,
+  ): Promise<MachinePage<MachineReactionRun>> {
+    return machinePage<MachineReactionRun>(
+      await this.controlMachine(
+        {
+          op: "reactions",
+          run_id: runId,
+          entry,
+          cursor: page.cursor ?? null,
+          limit: page.limit ?? 20,
+        },
+        signal,
+      ),
+    );
+  }
+
+  async getMachineReactionRun(
+    runId: string,
+    entry: number,
+    reaction: number,
+    signal?: AbortSignal,
+  ): Promise<MachineReactionRunDetail> {
+    const result = await this.controlMachine(
+      { op: "reaction", run_id: runId, entry, reaction },
+      signal,
+    );
+    if (!isUnknownRecord(result) || result.entry !== entry || result.number !== reaction)
+      throw new Error("Invalid machine reaction run");
+    const { snapshot, ...rest } = result;
+    return {
+      ...(rest as unknown as MachineReactionRunDetail),
+      // The host's snapshot of this reaction run's steps, in the RunSnapshotV2 wire form.
+      snapshot:
+        snapshot == null
+          ? undefined
+          : this.mapRunSnapshot(
+              RunSnapshotV2Message.fromJson(snapshot as never, { ignoreUnknownFields: true }),
+            ),
+    };
   }
 
   async sendMachineEvent(

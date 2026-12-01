@@ -182,6 +182,27 @@ export function useMachineStateEntry(
   });
 }
 
+/** One reaction run ("entry N, reaction M") with its steps; follows the run while `live`. */
+export function useMachineReactionRun(
+  api: OperatorApi,
+  runId: string | undefined,
+  entry: number | undefined,
+  reaction: number | undefined,
+  live: boolean,
+  refreshKey: string,
+) {
+  const load = useCallback(
+    (signal: AbortSignal) => api.getMachineReactionRun!(runId!, entry!, reaction!, signal),
+    [api, runId, entry, reaction],
+  );
+  return useRead(
+    api.getMachineReactionRun && runId && entry !== undefined && reaction !== undefined
+      ? load
+      : undefined,
+    { live, refreshKey },
+  );
+}
+
 /**
  * The run's waits (decision, event and sleep cards), read on each run change like
  * the machine reads (no fixed poll); absent when the host does not list waits.
@@ -198,6 +219,8 @@ export function useRunWaits(
 const EMPTY_STATE_ENTRY_DETAILS: ReadonlyMap<number, MachineStateEntryDetail> = new Map();
 /** Event facts read per state entry for the timeline; later pages load on request. */
 export const STATE_ENTRY_EVENTS_PAGE = 50;
+/** Reaction runs read per state entry, newest first; older pages load on request. */
+export const REACTION_RUNS_PAGE = 50;
 
 /**
  * The state entry records and first event-fact pages of the state entries the timeline shows.
@@ -215,6 +238,8 @@ export function useMachineStateEntryDetails(
   refreshKey: string | undefined,
   /** Read the state entries' event facts too (not once the run's history expired). */
   facts = true,
+  /** Read the state entries' reaction runs too (machines that declare reactions). */
+  reactions = false,
 ) {
   const [store, setStore] = useState<{
     runId?: string;
@@ -264,7 +289,7 @@ export function useMachineStateEntryDetails(
       read.set(entry, key);
       const detail: MachineStateEntryDetail = {};
       try {
-        const [record, events] = await Promise.all([
+        const [record, events, runs] = await Promise.all([
           api.getMachineStateEntry?.(runId!, entry, controller.signal),
           facts
             ? api.getMachineStateEntryEvents?.(
@@ -274,11 +299,23 @@ export function useMachineStateEntryDetails(
                 controller.signal,
               )
             : undefined,
+          reactions
+            ? api.listMachineReactionRuns?.(
+                runId!,
+                entry,
+                { limit: REACTION_RUNS_PAGE },
+                controller.signal,
+              )
+            : undefined,
         ]);
         if (record) detail.record = record;
         if (events) {
           detail.events = events.items;
           detail.eventsCursor = events.next_cursor;
+        }
+        if (runs) {
+          detail.reactions = runs.items;
+          detail.reactionsCursor = runs.next_cursor;
         }
       } catch (cause) {
         detail.error = cause instanceof Error ? cause.message : "Read failed";
@@ -314,7 +351,7 @@ export function useMachineStateEntryDetails(
       clearTimeout(timeout);
       loader.current = undefined;
     };
-  }, [api, runId, readable, facts]);
+  }, [api, runId, readable, facts, reactions]);
   const loadMoreEvents = useCallback(
     async (entry: number) => {
       const cursor = details.get(entry)?.eventsCursor;
@@ -349,9 +386,40 @@ export function useMachineStateEntryDetails(
     },
     [api, details, runId],
   );
+  const loadMoreReactions = useCallback(
+    async (entry: number) => {
+      const cursor = details.get(entry)?.reactionsCursor;
+      if (!runId || !cursor || !api.listMachineReactionRuns) return;
+      const update = (change: (previous: MachineStateEntryDetail) => MachineStateEntryDetail) =>
+        setStore((current) => {
+          if (current.runId !== runId) return current;
+          const map = new Map(current.details);
+          map.set(entry, change(current.details.get(entry) ?? {}));
+          return { runId, details: map };
+        });
+      try {
+        const page = await api.listMachineReactionRuns(runId, entry, {
+          cursor,
+          limit: REACTION_RUNS_PAGE,
+        });
+        update((previous) => ({
+          ...previous,
+          reactions: [...(previous.reactions ?? []), ...page.items],
+          reactionsCursor: page.next_cursor,
+        }));
+      } catch (cause) {
+        update((previous) => ({
+          ...previous,
+          error: cause instanceof Error ? cause.message : "Read failed",
+        }));
+      }
+    },
+    [api, details, runId],
+  );
   return {
     details,
     loadMoreEvents,
+    loadMoreReactions,
     retry: useCallback(() => loader.current?.retry(), []),
   };
 }

@@ -439,6 +439,99 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
     return checks
 
 
+def reactions(page, url: str, evidence: Path) -> dict:
+    """A state with a timed reaction: card rows, reaction run lines, their steps, paging."""
+    rows_text = ["on entry: start_ci", "every 2 min: check_ci"]
+    # The definition: hooks and reactions are rows on the state's card, never arcs.
+    page.goto(url + "?workflow=poller")
+    card = page.locator(".node-card--machine", has_text="waiting_for_ci")
+    expect(card.locator("[data-hook-row]")).to_have_text(rows_text)
+    expect(card.locator("[data-next-tick]")).to_have_count(0)
+    expect(page.locator(".machine-arc-label")).to_have_text(["ci_passed", "after 12h"])
+    # The taller card keeps every arc and label clear of it.
+    geometry = arc_geometry(page, "poller definition", 3)
+    page.screenshot(path=str(evidence / "40-reactions-definition.png"))
+
+    # A run in that state: the card counts down to the next tick, and the timeline
+    # has one line per reaction run, newest page first.
+    page.goto(url + "?reactions")
+    current = current_state(page)
+    expect(current.locator("[data-hook-row]")).to_have_text(rows_text)
+    expect(current.locator("[data-next-tick]")).to_contain_text("next tick")
+    remaining = int(
+        current.locator("[data-next-tick] [data-arc-remaining]").get_attribute(
+            "data-arc-remaining"
+        )
+    )
+    assert 0 < remaining <= 75, remaining
+    timeline = run_timeline(page)
+    lines = timeline.locator('[data-timeline-kind="reaction-run"]')
+    expect(lines).to_have_count(50)
+
+    def line(number: int):
+        return timeline.locator(f'[data-entry-id="e1:reaction:{number}"]')
+
+    expect(line(127)).to_have_attribute("data-status", "running")
+    expect(line(126)).to_contain_text("Reaction 126 check_ci ran in waiting_for_ci (entry 1)")
+    expect(line(126)).to_contain_text("took 1.4s")
+    expect(line(125)).to_contain_text("2 ticks skipped")
+    expect(line(120)).to_have_attribute("data-status", "failed")
+    expect(line(120)).to_contain_text("failed")
+    expect(line(77)).to_have_count(0)
+    # The state was never left: no transition, and the history read stays one page.
+    expect(timeline.locator('[data-timeline-kind="state-entry-left"]')).to_have_count(0)
+    page.screenshot(path=str(evidence / "41-reactions-run.png"))
+
+    # Older runs load a page at a time, to the first one.
+    more = timeline.get_by_role("button", name="Earlier reaction runs of entry 1")
+    more.click()
+    expect(lines).to_have_count(100)
+    expect(line(96)).to_have_attribute("data-status", "interrupted")
+    more.click()
+    expect(lines).to_have_count(127)
+    expect(more).to_have_count(0)
+    expect(line(1)).to_contain_text("Reaction 1 check_ci ran")
+    reads = page.evaluate(
+        "() => window.machineHarness.calls"
+        ".filter(c => c.method === 'reactions').map(c => c.args[2])"
+    )
+    assert reads == [None, "50", "100"], reads
+
+    # A line opens to its run's steps; the selector says which run the graph shows.
+    line(120).scroll_into_view_if_needed()
+    line(120).locator("button[aria-pressed]").click()
+    line(120).get_by_role("button", name="Steps", exact=True).click()
+    nav = page.get_by_role("navigation", name="Machine state entry")
+    choice = nav.get_by_label("Hook run")
+    expect(nav).to_contain_text("Entry 1")
+    expect(choice).to_have_value("120")
+    steps = page.locator(".run-graph-shell .node-card")
+    expect(steps).to_have_count(1)
+    expect(steps).to_contain_text("check_ci")
+    expect(steps).to_have_attribute("data-node-state", "failed")
+    page.screenshot(path=str(evidence / "42-reaction-run-steps.png"))
+
+    # The entry hook is the selector's default choice.
+    choice.select_option("")
+    expect(page.locator(".run-graph-shell .node-card", has_text="notify")).to_be_visible()
+    # With the entry's steps open, clicking another line selects that run.
+    line(126).scroll_into_view_if_needed()
+    line(126).locator("button[aria-pressed]").click()
+    expect(choice).to_have_value("126")
+    expect(steps).to_have_count(1)
+    expect(steps).to_have_attribute("data-node-state", "success")
+    page.screenshot(path=str(evidence / "43-reaction-run-selected.png"))
+
+    nav.get_by_role("button", name="State machine", exact=True).click()
+    expect(current_state(page).locator("[data-hook-row]")).to_have_text(rows_text)
+    return {
+        "reaction_runs": 127,
+        "list_reads": reads,
+        "next_tick_seconds": remaining,
+        "arc_geometry": geometry,
+    }
+
+
 def compose(page, evidence: Path, pair: tuple[str, str], out: str, captions: tuple) -> None:
     images = [base64.b64encode((evidence / name).read_bytes()).decode() for name in pair]
     page.set_viewport_size({"width": 2900, "height": 1140})
@@ -820,6 +913,7 @@ def scenario(page, url: str, evidence: Path) -> dict:
     arcs += arc_spacing(page, url, evidence)
     host = host_neutral(page, url, evidence)
     return {
+        "reactions": reactions(page, url, evidence),
         "host_neutral": host,
         "machine_canvas": machine_look,
         "flow_canvas": flow_look,

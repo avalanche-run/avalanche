@@ -72,7 +72,7 @@ export interface RunTimelineProps {
   onHover: (focus: TimelineFocus | undefined) => void;
   onSelect: (entry: TimelineEntry | undefined) => void;
   /** Opens a machine state entry's steps on the graph (absent: no Steps action). */
-  onOpenStateEntry?: (entry: number) => void;
+  onOpenStateEntry?: (entry: number, reaction?: number) => void;
   /** Shows the entry's step or state entry logs in the Logs tab (absent: no Logs action). */
   onOpenLogs?: (entry: TimelineEntry) => void;
   /** An inline action for a pending row (a decision form). */
@@ -278,7 +278,7 @@ export function RunTimeline({
                         <button
                           type="button"
                           className="cursor-pointer rounded border border-line bg-panel px-1.5 py-0.5 text-[9px] text-acid"
-                          onClick={() => onOpenStateEntry(entry.entry!)}
+                          onClick={() => onOpenStateEntry(entry.entry!, entry.reaction)}
                         >
                           Steps
                         </button>

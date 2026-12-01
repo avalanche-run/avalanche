@@ -51,6 +51,7 @@ import {
 
 import {
   formatRemaining,
+  machineHookRows,
   layoutMachine,
   machineArcHandles,
   machineArcPath,
@@ -170,6 +171,10 @@ interface CardData extends Record<string, unknown> {
   current?: boolean;
   /** Keeps state identity visible even when task details are collapsed. */
   machineState?: boolean;
+  /** A state's hooks and reactions, one row each (machines that declare reactions). */
+  hookRows?: string[];
+  /** Absolute Unix seconds of the current state's next tick. */
+  nextTick?: number;
   /** The run this start/call node started; opens that run's page. */
   childRun?: GraphChildRun;
   /** The integrations the step declares; absent when it declares none. */
@@ -595,6 +600,26 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           </span>
         )}
       </header>
+      {data.hookRows && (
+        // Part of what the state is, like its name: shown at every zoom, at a
+        // readable size, and never as arrows.
+        <ul
+          className="node-hook-rows m-0 grid list-none gap-0.5 self-stretch p-0 font-mono leading-[1.35] text-secondary [overflow-wrap:anywhere]"
+          style={{ fontSize: `${Math.max(10, MIN_STATE_TEXT_PX / zoom)}px` }}
+        >
+          {data.hookRows.map((row) => (
+            <li key={row} data-hook-row>
+              {row}
+            </li>
+          ))}
+          {data.nextTick !== undefined && (
+            <li data-next-tick>
+              next tick
+              <TimerRemaining due={data.nextTick} />
+            </li>
+          )}
+        </ul>
+      )}
       {data.childRun && (
         <div className="node-child-run relative z-[3] flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 self-stretch font-mono text-[9px] text-secondary">
           <span className="tracking-[.12em] uppercase">Child run</span>
@@ -1720,6 +1745,8 @@ function GraphCanvasView({
       }),
     );
     const routes = routeMachineArcs(links, boxes, ranks, orientation, labelScale);
+    // A machine with no reaction keeps the one-line card it always had.
+    const rows = Object.values(spec.states).some((state) => state.reactions?.length);
     const states: Node<CardData>[] = Object.entries(spec.states).map(([name, declaration]) => {
       const current = name === machine.state;
       return {
@@ -1743,11 +1770,13 @@ function GraphCanvasView({
           current,
           status: current ? machine.status : undefined,
           instructionLine: [
-            `work ${declaration.work}`,
+            !rows && declaration.work ? `work ${declaration.work}` : "",
             declaration.defer.length > 0 ? `defers ${declaration.defer.join(", ")}` : "",
           ]
             .filter(Boolean)
             .join(" · "),
+          hookRows: rows ? machineHookRows(declaration) : undefined,
+          nextTick: current && machine.nextTick != null ? machine.nextTick : undefined,
           descriptionsExpanded,
           onOpen: () => {
             setMachineSelected(name);

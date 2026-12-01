@@ -9,6 +9,7 @@ import type {
   MachineEventReceipt,
   MachineInstance,
   MachinePageRequest,
+  MachineReactionRun,
   MachineSpec,
   MachineTransition,
   MachineStateEntry,
@@ -178,6 +179,40 @@ const lifecycle = FlowInfoMsg.create({
     consumer_node_ids: [],
   }),
 });
+// A poller: its first state checks CI every 2 minutes without being left, and gives
+// up after 12 hours. `?reactions` opens a run of it with reaction runs.
+const pollerSpec: MachineSpec = {
+  schema_version: "avalanche.machine/v1",
+  name: "poller",
+  key_fields: ["build"],
+  input_schema: {
+    type: "object",
+    properties: { build: { type: "string" } },
+    required: ["build"],
+  },
+  initial: "waiting_for_ci",
+  states: {
+    waiting_for_ci: lifecycleState("start_ci", [["ci_passed", "passed"]], {
+      initial: true,
+      timers: [{ target: "gave_up", delay_seconds: 43_200 }],
+      reactions: [{ work: "check_ci", interval_seconds: 120 }],
+    }),
+    passed: lifecycleState("announce", [], { final: true }),
+    gave_up: lifecycleState("report_timeout", [], { final: true }),
+  },
+  work_graphs: {},
+};
+const poller = FlowInfoMsg.create({
+  name: "poller",
+  displayName: "CI poller",
+  workflowId: "poller",
+  machineSpec: pollerSpec,
+  inputDeclarationJson: JSON.stringify({
+    type_name: "Build",
+    json_schema: pollerSpec.input_schema,
+    consumer_node_ids: [],
+  }),
+});
 const ordinary = FlowInfoMsg.create({
   name: "ordinary",
   displayName: "Ordinary flow",
@@ -269,16 +304,58 @@ function stateEntrySnapshot(runId: string, entry: number, status: string): RunSn
         ],
   });
 }
+/** The host's snapshot of one reaction run: its own steps, qualified `e<entry>.r<M>.`. */
+function reactionSnapshot(runId: string, run: MachineReactionRun): RunSnapshotMsg {
+  const nodeId = `e${run.entry}.r${run.number}.check_ci`;
+  const status =
+    run.outcome === "failed" ? "failed" : run.outcome === "succeeded" ? "success" : "running";
+  return RunSnapshotMsg.create({
+    operatorInstanceId: catalog.operatorInstanceId,
+    asOfEventUlid: String(sequence).padStart(26, "0"),
+    summary: RunSummaryMsg.create({ runId, workflowId: "poller", status }),
+    logPageToken: `logs:${runId}:${run.entry}:r${run.number}`,
+    topology: WorkflowTopologyMsg.create({
+      nodeIds: [nodeId],
+      nodeTypes: { [nodeId]: "step" },
+      displayNames: { [nodeId]: "check_ci" },
+    }),
+    nodes: [
+      NodeSnapshotMsg.create({
+        nodeId,
+        name: "check_ci",
+        nodeType: "step",
+        status,
+        startedAt: run.started_at,
+        endedAt: run.ended_at ?? 0,
+        error: run.outcome === "failed" ? "CI API answered 503" : undefined,
+        stepIo:
+          run.outcome === "succeeded"
+            ? {
+                inputs: [],
+                output: {
+                  kind: "json" as const,
+                  typeName: "dict",
+                  value: { reaction: run.number, ci: "running" },
+                  truncated: false,
+                },
+              }
+            : undefined,
+      }),
+    ],
+  });
+}
 const catalog = CatalogSnapshotMsg.create({
   operatorInstanceId: "machine-browser",
   revision: "1",
   asOfEventUlid: "00000000000000000000000001",
-  workflows: [flow, ordinary, lifecycle],
+  workflows: [flow, ordinary, lifecycle, poller],
 });
 const calls: { method: string; args: JsonValue[] }[] = [];
 const instances = new Map<string, MachineInstance>();
 const entries = new Map<string, Map<number, MachineStateEntry>>();
 const facts = new Map<string, MachineStateEntryEvent[]>();
+/** Reaction runs per `${runId}:${entry}`, oldest first. */
+const reactionRuns = new Map<string, MachineReactionRun[]>();
 const receipts = new Map<string, MachineEventReceipt>();
 const runs = new Map<string, RunSummaryMsg>();
 const updates: OperatorUpdate[] = [];
@@ -609,8 +686,32 @@ class FakeOperatorApi implements OperatorApi {
     if (!result) throw new Error("State entry unavailable");
     return structuredClone(result);
   }
+  async listMachineReactionRuns(runId: string, entry: number, request?: MachinePageRequest) {
+    record("reactions", runId, entry, request?.cursor ?? null);
+    // Newest first; the cursor pages back to older runs.
+    return structuredClone(
+      page([...(reactionRuns.get(`${runId}:${entry}`) ?? [])].reverse(), request),
+    );
+  }
+  async getMachineReactionRun(runId: string, entry: number, reaction: number) {
+    record("reaction", runId, entry, reaction);
+    const run = reactionRuns.get(`${runId}:${entry}`)?.find((item) => item.number === reaction);
+    if (!run) throw new Error("Reaction run unavailable");
+    const snapshot = reactionSnapshot(runId, run);
+    return structuredClone({
+      ...run,
+      snapshot,
+      nodes: Object.fromEntries(
+        snapshot.nodes.map((node) => [
+          node.nodeId,
+          { state: node.status, kind: "step", deps: [], g: 0, attempts: 1 },
+        ]),
+      ),
+    });
+  }
   async getMachineStateEntryEvents(runId: string, entry: number, request?: MachinePageRequest) {
     record("facts", runId, entry, request?.cursor ?? null);
+    if (instances.get(runId)?.machine === "poller") return { items: [], next_cursor: null };
     // The first archived window is legitimately empty but still advances.
     // (Not once a send recorded facts for the state entry: those read on the first page.)
     if (entry === 1 && request?.cursor === undefined && !facts.has(`${runId}:${entry}`))
@@ -893,6 +994,90 @@ if (expired) {
   runs.get("flow-2")!.expired = true;
   calls.length = 0;
 }
+const withReactions = params.has("reactions");
+if (withReactions) {
+  // A poller in its first state for a little over four hours: 127 reaction runs,
+  // one every 2 minutes, with a failed one, an interrupted one, one that followed
+  // two skipped ticks, and the latest still running.
+  const now = Date.now() / 1000;
+  const entered = now - 127 * 120 - 45;
+  const outcomes: Record<number, MachineReactionRun["outcome"]> = {
+    96: "interrupted",
+    120: "failed",
+    127: null,
+  };
+  reactionRuns.set(
+    "machine-1:1",
+    Array.from({ length: 127 }, (_, index): MachineReactionRun => {
+      const number = index + 1;
+      const tick = entered + number * 120;
+      const outcome = number in outcomes ? outcomes[number] : "succeeded";
+      return {
+        entry: 1,
+        hook: "reaction",
+        number,
+        reaction: 0,
+        tick_at: tick,
+        receipt_id: null,
+        started_at: tick + 0.2,
+        ended_at: outcome === null ? null : tick + 1.6,
+        outcome,
+        skipped_ticks: number === 125 ? 2 : 0,
+        returned_event: null,
+      };
+    }),
+  );
+  instances.set("machine-1", {
+    machine: "poller",
+    key: ["build-42"],
+    run_id: "machine-1",
+    deployment_id: "",
+    state: "waiting_for_ci",
+    status: "waiting",
+    entry: 1,
+    version: 1,
+    accepts: ["ci_passed"],
+    due: entered + 43_200,
+    next_tick: now + 75,
+    finished: false,
+    machine_spec: pollerSpec,
+    pending_events: [],
+    receipts: [],
+  });
+  entries.set(
+    "machine-1",
+    new Map([
+      [
+        1,
+        {
+          entry: 1,
+          state: "waiting_for_ci",
+          snapshot: stateEntrySnapshot("machine-1", 1, "success"),
+          entered_at: entered,
+          left_at: null,
+          disposition: "current",
+          transition: null,
+          catalog_revision: "11",
+          nodes: {},
+        },
+      ],
+    ]),
+  );
+  runs.set(
+    "machine-1",
+    RunSummaryMsg.create({
+      runId: "machine-1",
+      workflowId: "poller",
+      flowName: "poller",
+      label: runKeyLabel(["build-42"]),
+      status: "waiting",
+      createdSequence: "1",
+      revision: "1",
+      triggeredAt: entered,
+      startedAt: entered,
+    }),
+  );
+}
 if (readOnly) {
   await api.startRun("review", { repo: "acme/api", pr: 1, priority: 1 });
   calls.length = 0;
@@ -948,9 +1133,11 @@ window.machineHarness = {
 };
 function App() {
   const [selectedRunId, select] = useState<string | undefined>(
-    readOnly || expired ? "machine-1" : (params.get("run") ?? undefined),
+    readOnly || expired || withReactions ? "machine-1" : (params.get("run") ?? undefined),
   );
-  const [workflowId, setWorkflow] = useState(params.get("workflow") ?? "review");
+  const [workflowId, setWorkflow] = useState(
+    params.get("workflow") ?? (withReactions ? "poller" : "review"),
+  );
   return (
     <div className="avalanche-operator-ui h-screen bg-canvas text-ink">
       <nav className="flex h-10 gap-4 border-b border-line px-4 text-xs">

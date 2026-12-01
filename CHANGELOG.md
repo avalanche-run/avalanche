@@ -23,6 +23,15 @@
   document also has an `exit` field for the exit hook run, which nothing sets
   yet. Both are left out when unset, so every existing document is unchanged.
 
+- The operator UI can show a state's reactions, which nothing produces yet. On
+  the machine graph, a machine that declares a reaction lists each state's entry
+  hook and timed reactions as rows on its card ("on entry: start_ci", "every 2
+  min: check_ci"), and the current state counts down to its next tick. The run
+  timeline has one line per reaction run, with its outcome, duration and skipped
+  ticks, newest first, with older runs on request. A state entry's step view has
+  a selector between the entry hook and a reaction run. A machine with no
+  reaction looks as before.
+
 ## 0.20.41
 
 - The run page of a state machine run now says when the run is held and offers

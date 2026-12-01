@@ -13,12 +13,25 @@ export interface MachineSpec {
   work_graphs: Record<string, MachineWorkGraph>;
 }
 export interface MachineState {
-  work: string;
+  /** The entry hook's work graph; absent for a state with no entry hook. */
+  work?: string;
   initial: boolean;
   final: boolean;
   defer: string[];
   transitions: { event: string; target: string; payload_schema: JsonSchema | null }[];
   timers: { delay_seconds: number; target: string }[];
+  /** The exit hook's work graph; absent for a state with none. */
+  exit_work?: string;
+  /** Work the state runs without being left; absent for a state with none. */
+  reactions?: MachineReaction[];
+}
+/** One reaction: its work graph and exactly one trigger. */
+export interface MachineReaction {
+  work: string;
+  interval_seconds?: number;
+  cron?: string;
+  event?: string;
+  payload_schema?: JsonSchema | null;
 }
 export interface MachineWorkGraph {
   node_ids: string[];
@@ -54,6 +67,8 @@ export interface MachineInstance {
   accepts: string[];
   /** Absolute Unix seconds, never a relative delay. */
   due: number | null;
+  /** Absolute Unix seconds of the current state's next tick; absent when it has none. */
+  next_tick?: number | null;
   finished: boolean;
   /**
    * Why the host holds this unfinished run, when it does (local operator):
@@ -110,6 +125,31 @@ export interface MachineStateEntry {
   nodes: Record<string, MachineStateEntryNode>;
   /** Local operator extension: catalog revision that actually executed this state entry. */
   catalog_revision?: string;
+}
+/**
+ * One run of a reaction inside a state entry ("entry N, reaction M"): its timeline
+ * line. `reaction` is the position of the reaction in the state's `reactions`.
+ */
+export interface MachineReactionRun {
+  entry: number;
+  hook: "reaction" | "exit";
+  number: number;
+  reaction: number | null;
+  /** What triggered it: the time of its tick, or the receipt of its event. */
+  tick_at: number | null;
+  receipt_id: string | null;
+  started_at: number;
+  /** Null, with `outcome`, while the run is in progress. */
+  ended_at: number | null;
+  outcome: "succeeded" | "failed" | "interrupted" | null;
+  /** Ticks skipped since the previous run of this reaction. */
+  skipped_ticks: number;
+  returned_event: string | null;
+}
+/** A reaction run with its steps, in the same form as a state entry's. */
+export interface MachineReactionRunDetail extends MachineReactionRun {
+  snapshot?: RunSnapshotMsg;
+  nodes: Record<string, MachineStateEntryNode>;
 }
 export interface MachineStateEntryEvent {
   tseq: number;
