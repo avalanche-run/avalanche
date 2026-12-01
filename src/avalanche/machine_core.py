@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, JsonValue
@@ -125,10 +126,14 @@ def handled_events(
     )
 
 
-def _interval(reaction: MachineReactionSpec) -> float:
-    if reaction.interval_seconds is None:
-        raise NotImplementedError("ticks of a cron reaction are not computed yet")
-    return reaction.interval_seconds
+def _cron_after(expression: str, time: float) -> float:
+    """The first time strictly after ``time`` that a five-field UTC cron expression matches."""
+    # Imported here so that importing the SDK does not load croniter for the
+    # machines, nearly all of them, that have no cron reaction.
+    from croniter import croniter
+
+    start = datetime.fromtimestamp(time, UTC)
+    return croniter(expression, start).get_next(datetime).timestamp()
 
 
 def _grid_steps(due: float, interval: float, time: float, *, after: bool) -> int:
@@ -154,15 +159,30 @@ def _grid_steps(due: float, interval: float, time: float, *, after: bool) -> int
 def first_ticks(
     reactions: Sequence[MachineReactionSpec], entered_at: float
 ) -> tuple[MachineTick, ...]:
-    """The ticks of a state just entered: each timed reaction, one interval after entry.
+    """The ticks of a state just entered, one for each timed reaction.
 
-    The grid is fixed from entry and starts afresh on each entry, the same state or not.
+    An interval ticks first one interval after entry, on a grid fixed from entry
+    that starts afresh on each entry, the same state or not. A cron expression
+    ticks first at its next matching time after entry.
     """
     return tuple(
-        MachineTick(index, entered_at + _interval(reaction))
+        MachineTick(
+            index,
+            _cron_after(reaction.cron, entered_at)
+            if reaction.cron is not None
+            else entered_at + reaction.interval_seconds,
+        )
         for index, reaction in enumerate(reactions)
         if reaction.event is None
     )
+
+
+def _next_tick(reaction: MachineReactionSpec, due: float, now: float) -> float:
+    """The first tick time strictly after ``now`` of a reaction whose tick is ``due``."""
+    if reaction.cron is not None:
+        return _cron_after(reaction.cron, now)
+    interval = reaction.interval_seconds
+    return due + _grid_steps(due, interval, now, after=True) * interval
 
 
 def _skip_busy_ticks(
@@ -177,7 +197,19 @@ def _skip_busy_ticks(
     """
     result = []
     for tick in ticks:
-        interval = _interval(reactions[tick.reaction])
+        reaction = reactions[tick.reaction]
+        if reaction.cron is not None:
+            # One step per matching time of the busy period; a cron matches at most
+            # once a minute.
+            pending = tick.due > busy_since
+            at = tick.due if pending else _cron_after(reaction.cron, busy_since)
+            skipped = tick.skipped
+            while at < now:
+                skipped += 1
+                at = _cron_after(reaction.cron, at)
+            result.append(MachineTick(tick.reaction, at if pending else tick.due, skipped))
+            continue
+        interval = reaction.interval_seconds
         first = _grid_steps(tick.due, interval, busy_since, after=True)
         end = _grid_steps(tick.due, interval, now, after=False)
         due = tick.due + end * interval if first == 0 else tick.due
@@ -295,8 +327,7 @@ def reduce_state(
         due = [tick for tick in ticks if tick.due <= now]
         if transition is None and due:
             tick = min(due, key=lambda item: (item.due, item.reaction))
-            interval = _interval(reactions[tick.reaction])
-            following = tick.due + _grid_steps(tick.due, interval, now, after=True) * interval
+            following = _next_tick(reactions[tick.reaction], tick.due, now)
             ticks = tuple(
                 MachineTick(tick.reaction, following) if item is tick else item
                 for item in ticks

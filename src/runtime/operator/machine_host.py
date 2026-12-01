@@ -975,8 +975,7 @@ class MachineHost:
         ticks = [
             tick
             for tick in stored
-            if tick.reaction < len(reactions)
-            and reactions[tick.reaction].interval_seconds is not None
+            if tick.reaction < len(reactions) and reactions[tick.reaction].event is None
         ]
         if last and last[0].reaction >= len(reactions):
             last = []

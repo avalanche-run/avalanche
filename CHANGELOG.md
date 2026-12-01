@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- The shared machine rules compute the tick times of a reaction on a cron
+  expression (five fields, UTC), which nothing can author yet: the first tick
+  is the next matching time after the state is entered, then the next matching
+  time after now. The other tick rules are the same as for an interval: a tick
+  that falls while the state is busy is skipped and counted, and a tick whose
+  time passed runs once. `machine.test()` and the local operator run such a
+  reaction, and `ava dev`'s "fire the next timer now" fires its tick. Interval
+  reactions behave as before.
+
 - `state.every(timedelta, run=work)` runs work on a fixed interval while the
   machine stays in a state, without leaving it: the entry hook is not rerun and
   `after()` deadlines keep their time, so "check every 2 minutes, give up after
