@@ -53,6 +53,29 @@ class _Arrow:
         return target
 
 
+@dataclass(frozen=True)
+class _OnEvent:
+    """The trigger of a reaction to an event: its name and the model of its data."""
+
+    name: str
+    payload: type[BaseModel] | None
+
+
+@dataclass
+class _Reaction:
+    """What ``state.on(event, run=...)`` returns: a reaction, which takes no target.
+
+    A target given anyway is refused when the machine is built, with the state's name.
+    """
+
+    state: State
+    event: str
+
+    def __rshift__(self, target: State) -> State:
+        self.state.targeted_reactions.append(self.event)
+        return target
+
+
 @dataclass(eq=False)
 class State:
     # The entry hook: the work run each time the state is entered. None runs nothing.
@@ -61,17 +84,46 @@ class State:
     final: bool
     defer: tuple[str, ...]
     edges: list[tuple[_Arrow, State]] = field(default_factory=list)
-    # Timed reactions, in the order written: the interval or cron expression, and
+    # Reactions, in the order written: the interval, cron expression or event, and
     # the work it runs.
-    reactions: list[tuple[timedelta | str, Node | Callable[[], Workflow]]] = field(
-        default_factory=list
+    reactions: list[tuple[timedelta | str | _OnEvent, Node | Callable[[], Workflow]]] = (
+        field(default_factory=list)
     )
+    # Events given both run= and >> target, refused when the machine is built.
+    targeted_reactions: list[str] = field(default_factory=list)
 
-    def on(self, name: str, *, payload: type[BaseModel] | None = None) -> _Arrow:
+    @overload
+    def on(self, name: str, *, payload: type[BaseModel] | None = None) -> _Arrow: ...
+
+    @overload
+    def on(
+        self,
+        name: str,
+        *,
+        payload: type[BaseModel] | None = None,
+        run: Node | Callable[[], Workflow],
+    ) -> _Reaction: ...
+
+    def on(
+        self,
+        name: str,
+        *,
+        payload: type[BaseModel] | None = None,
+        run: Node | Callable[[], Workflow] | None = None,
+    ) -> _Arrow | _Reaction:
+        """An event this state takes: ``>> target`` moves the machine on it.
+
+        With ``run=``, the state handles it without being left: ``run`` (one step or
+        workflow) receives the state's data, then the event's data, and the machine
+        stays. Such an event takes no ``>> target``.
+        """
         if not name:
             raise ValueError("event names must be nonempty")
         if payload is not None and not issubclass(payload, BaseModel):
             raise TypeError("event payload must be a Pydantic model")
+        if run is not None:
+            self.reactions.append((_OnEvent(name, payload), run))
+            return _Reaction(self, name)
         return _Arrow(self, event=name, payload=payload)
 
     def after(self, delay: timedelta) -> _Arrow:
@@ -126,6 +178,20 @@ def state(
     result = State(work if on_entry is None else on_entry, initial, final, tuple(defer))
     capture.states.append(result)
     return result
+
+
+def _reaction_spec(trigger: timedelta | str | _OnEvent, work: str) -> MachineReactionSpec:
+    if isinstance(trigger, _OnEvent):
+        return MachineReactionSpec(
+            work=work,
+            event=trigger.name,
+            payload_schema=None
+            if trigger.payload is None
+            else trigger.payload.model_json_schema(),
+        )
+    if isinstance(trigger, str):
+        return MachineReactionSpec(work=work, cron=trigger)
+    return MachineReactionSpec(work=work, interval_seconds=trigger.total_seconds())
 
 
 def _work_graph(work: Node | Callable[[], Workflow], input_type: type[BaseInput]) -> Workflow:
@@ -265,6 +331,12 @@ class Machine:
             return captured_work[hook].name
 
         for definition, name in names.items():
+            for event in definition.targeted_reactions:
+                raise ValueError(
+                    f"event {event!r} in state {name} runs work in the state (run=), so "
+                    "it takes no >> target; to run work and then move, return an event "
+                    "that has a transition"
+                )
             hook = definition.on_entry
             transitions: list[MachineTransitionSpec] = []
             timers: list[MachineTimerSpec] = []
@@ -300,14 +372,13 @@ class Machine:
                 transitions=tuple(transitions),
                 timers=tuple(timers),
                 reactions=tuple(
-                    MachineReactionSpec(work=capture_work(run), cron=interval)
-                    if isinstance(interval, str)
-                    else MachineReactionSpec(
-                        work=capture_work(run), interval_seconds=interval.total_seconds()
-                    )
-                    for interval, run in definition.reactions
+                    _reaction_spec(trigger, capture_work(run))
+                    for trigger, run in definition.reactions
                 ),
             )
+            for trigger, _ in definition.reactions:
+                if isinstance(trigger, _OnEvent):
+                    payloads[name][trigger.name] = trigger.payload
         initials = [name for name, declaration in states.items() if declaration.initial]
         if len(initials) != 1:
             raise ValueError("machine requires exactly one initial state")

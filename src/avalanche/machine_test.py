@@ -33,6 +33,7 @@ from .dag import (
     _resolve_input_refs,
     _resolve_to_ref,
     _reverse_graph,
+    machine_work_inputs,
 )
 from .local_waits import LocalPrincipal, Reconcile, WaitReceipt, WaitRefusalError
 from .machine_core import (
@@ -92,7 +93,7 @@ class MachineReaction:
     entry: int
     number: int
     work: str
-    # The fake-clock time of the tick that ran it, and the ticks skipped before it.
+    # What started it: the fake-clock time of its tick, or the event it handled.
     tick_at: float | None
     skipped_ticks: int
     outcome: Literal["succeeded", "failed"]
@@ -101,6 +102,7 @@ class MachineReaction:
     result: LocalValue
     # Why it failed, as "ErrorType: message"; None when it succeeded.
     error: str | None = None
+    event: str | None = None
 
 
 @dataclass
@@ -109,6 +111,8 @@ class _RunningReaction:
     number: int
     # The entry hook's step values and waits, put back when the reaction ends.
     entry_work: tuple[dict, dict, set, dict, dict]
+    # The data of the event a reaction to an event handles; its work gets it second.
+    event_payload: LocalValue = None
 
 
 class MachineTest:
@@ -203,7 +207,7 @@ class MachineTest:
             }
         )
 
-    def _start_reaction(self, run: MachineReactionRun) -> None:
+    def _start_reaction(self, run: MachineReactionRun, event_payload: LocalValue) -> None:
         """Run a reaction's work on the state's data, without entering the state again."""
         self._reaction = _RunningReaction(
             run,
@@ -215,6 +219,7 @@ class MachineTest:
                 self._attempts,
                 self.handle.node_aliases,
             ),
+            event_payload,
         )
         self._values, self._map_values, self._holds, self._attempts = {}, {}, set(), {}
         self._busy_since = self.waits.now()
@@ -244,6 +249,7 @@ class MachineTest:
                 work=reaction.run.work,
                 tick_at=reaction.run.tick_at,
                 skipped_ticks=reaction.run.skipped_ticks,
+                event=reaction.run.event,
                 outcome="succeeded" if error is None else "failed",
                 returned_event=result.name if named else None,
                 result=result.output if named else result,
@@ -385,7 +391,13 @@ class MachineTest:
                 self._internal_consumed = reduction.record.internal_consumed
                 self._ticks = reduction.ticks
                 if reduction.reaction is not None:
-                    self._start_reaction(reduction.reaction)
+                    event_payload: LocalValue = None
+                    if reduction.consumed_index is not None:
+                        # The event is used up as its reaction starts, whatever the outcome.
+                        consumed = self.waits.consume()
+                        assert consumed is not None
+                        event_payload = consumed.payload
+                    self._start_reaction(reduction.reaction, event_payload)
                     continue
                 transition = reduction.transition
                 if transition is None:
@@ -644,16 +656,19 @@ class MachineTest:
             upstream = _collect_implicit_parent_results(
                 ref, work.nodes, self._values, dependencies, ref.future_id
             )
-            if not upstream and self._payload is not None:
-                unbound = [
-                    p
-                    for p in inspect.signature(node.fn).parameters.values()
-                    if p.name not in skipped
-                    and p.name not in consuming
-                    and p.name not in kwargs
+            if not upstream:
+                # The state's data, then (in a reaction to an event) the event's data.
+                upstream = [
+                    value
+                    for _, value in machine_work_inputs(
+                        node.fn,
+                        self._payload,
+                        None if self._reaction is None else self._reaction.event_payload,
+                        skipped,
+                        consuming,
+                        kwargs,
+                    )
                 ]
-                if unbound:
-                    upstream = [self._payload]
             args, implicit = _bind_implicit_parent_results(
                 node.fn, upstream, skipped, consuming, kwargs
             )

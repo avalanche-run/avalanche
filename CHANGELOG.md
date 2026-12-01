@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `state.on(event, payload=Model, run=work)` handles an event without leaving
+  the state: `work` runs when the event arrives and the machine stays. The work
+  receives the state's data, then the event's data (work that declares one
+  input gets only the state's data); to move afterwards it returns an event the
+  state has a transition for. A reaction that fails has used up its event and
+  the run keeps going. `run=` with `>> target`, one event as both a transition
+  and a reaction, and a reaction on a final state are refused when the machine
+  is loaded, with the state's name. `machine.test()` runs these reactions and
+  lists them in `m.reactions` with their `event`. The local operator runs them;
+  Delta refuses a deployment that has one (`machine_feature_unavailable`) for
+  now. See `examples/support_desk.py`.
+
 - The operator UI shows a state's reactions to events, which nothing can
   author yet. Such a reaction is a row on the state's card ("on comment:
   triage"), never an arrow. Each of its runs has a line on the timeline that

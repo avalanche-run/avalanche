@@ -160,13 +160,58 @@ waiting_for_ci.every("0 9 * * 1-5", run=morning_report)  # 09:00 UTC, Monday to 
 - A state may have several reactions, intervals and cron expressions together.
   Ticks due at the same moment run one after the other, in the order written.
 
+## Handle an event without leaving the state
+
+`state.on(event, payload=Model, run=work)` adds a reaction to an event: when the
+event arrives, `work` runs and the machine stays in the state. It takes no
+`>> target`; without `run=`, `on(...)` is a transition and needs `>> target`, as
+before.
+
+```python
+@ava.machine(input=Ticket, key=("ticket",))
+def support_desk():
+    new = ava.state(initial=True)
+    open_ = ava.state(on_entry=acknowledge)
+    escalated = ava.state(on_entry=page_oncall, final=True)
+    closed = ava.state(on_entry=close_ticket, final=True)
+    new.on("open", payload=Opened) >> open_
+    open_.on("comment", payload=Comment, run=triage)  # handled in open_
+    open_.on("escalate") >> escalated                 # triage may return it
+    open_.on("close") >> closed
+    open_.after(timedelta(days=7)) >> closed
+```
+
+The [support desk example](../examples/support_desk.py) is this machine.
+
+- **What the work receives.** The state's data first, then the event's data:
+  `def triage(opened: Opened, comment: Comment)`. Work that declares one input
+  receives only the state's data. The state's data is not replaced by the
+  event's: the next event, tick or state sees the same data.
+- **Moving on.** To run work and then move, the work returns an event the state
+  has a transition for (`emits=` on the step), as an entry hook does. A
+  returned event never starts another reaction.
+- **Failure.** A reaction that fails after its retries is recorded as failed;
+  its event is used up, the machine stays in the state and the next event is
+  handled normally. There is no retry command for a reaction.
+- **Order.** Events wait in the inbox while the state's work runs and are taken
+  in arrival order, whether they lead to a transition or to a reaction. A due
+  tick runs before a waiting outside event, and a passed deadline goes first.
+- **Limits.** One event is either a transition or a reaction of a state, not
+  both (`event 'NAME' in state STATE is both a transition and a reaction`);
+  `run=` with `>> target` is refused (`event 'NAME' in state STATE runs work in
+  the state (run=), so it takes no >> target`); a final state takes no reaction.
+- **Sending.** Send it like any event: `ava machine send MACHINE EVENT --key
+  ... --data '{...}'`. The receipt says `accepted`, and the reaction run
+  records it.
+
 A reaction run is addressed as "entry N, reaction M": the Mth reaction run of
 the Nth state entry. Read its result, or one of its steps, with
 `ava run result RUN_ID --entry N --reaction M [--node NAME]`; see
 [reading outputs](#read-run-state-entry-and-step-outputs).
 
-The local operator and `machine.test()` run reactions. Delta does not run them
-yet and refuses the deployment (`machine_feature_unavailable`).
+The local operator and `machine.test()` run reactions, timed or to an event.
+Delta does not run them yet and refuses the deployment
+(`machine_feature_unavailable`).
 
 ## Keys are a run feature
 

@@ -67,8 +67,10 @@ The state's name is the local variable it is assigned to.
 | `s.every(timedelta, run=work)` | While the machine stays in `s`, run `work` (a step or an `@ava.workflow` function) once per interval. The first run is one interval after `s` is entered. `s` is not left or entered again: its entry hook is not rerun and its `after` timers keep their time. |
 | `s.every("0 9 * * 1-5", run=work)` | The same on a cron expression: five fields, read in UTC, no timezone option. The first run is at the expression's next matching time after `s` is entered. |
 
+| `s.on(event, payload=Model, run=work)` | When `event` arrives, run `work` and stay in `s`. Takes no `>> target`. `work` receives the state's data, then the event's data (one declared input: only the state's data). |
+
 The work receives the state's data. If it returns an event `s` has a transition for, the machine takes
-it. A tick that falls while the state's work is running is skipped and counted on the next run; a run
+it. A reaction to an event that fails has used up its event. A tick that falls while the state's work is running is skipped and counted on the next run; a run
 that fails is recorded and the instance keeps going. Each run is "entry N, reaction M".
 
 An event is **external** (sent by the CLI, the API or another workflow) or **internal** (returned by the
