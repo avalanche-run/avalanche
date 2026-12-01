@@ -18,11 +18,22 @@ class JournalModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ReactionStart(JournalModel):
+    """The reaction run a coordinator executes in place of the entry hook."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    # "entry N, reaction M": M counts the reaction runs of the state entry from 1.
+    number: int = Field(ge=1)
+    work: str
+
+
 class InstanceRecord(JournalModel):
     run_id: str = Field(exclude=True)
     machine: str = Field(exclude=True)
     key: list[JsonValue] = Field(exclude=True)
     run_status: RunStatus = Field(default=RunStatus.PENDING, exclude=True)
+    # Set only on the copy handed to a coordinator that runs a reaction; never stored.
+    reaction: ReactionStart | None = Field(default=None, exclude=True)
     state: str
     entry: int = Field(ge=1)
     spec: MachineSpec

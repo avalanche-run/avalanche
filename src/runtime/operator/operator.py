@@ -376,6 +376,20 @@ class _MachineRunHandle(_RunHandle):
     machine_state_entry: InstanceRecord
     state_entry_finished: StateEntryFinished | None = None
 
+    def finished(
+        self, status: str, output: JsonValue = None, event: str | None = None
+    ) -> StateEntryFinished:
+        """The end of this coordinator's work: the entry hook, or the reaction run."""
+        record = self.machine_state_entry
+        return StateEntryFinished(
+            record.run_id,
+            record.entry,
+            status,
+            output,
+            event,
+            None if record.reaction is None else record.reaction.number,
+        )
+
 
 @dataclass(frozen=True)
 class _RunStart:
@@ -2863,11 +2877,7 @@ class Operator:
         if notifications is not None:
             self._wait_for_notifications(notifications)
         if isinstance(handle, _MachineRunHandle):
-            self._machine_host.queue.put(
-                StateEntryFinished(
-                    run_id, handle.machine_state_entry.entry, "failed", None, None
-                )
-            )
+            self._machine_host.queue.put(handle.finished("failed"))
 
     def wait_control(self, run_id: str, request: WaitControlRequest) -> WaitControlResponse:
         with self._lock:
@@ -3645,20 +3655,23 @@ class Operator:
             self._result_store.discard(handle.result_bundle)
         if terminal and isinstance(handle, _MachineRunHandle):
             outcome = json.loads(event.get("machine_outcome_json", "null"))
-            handle.state_entry_finished = StateEntryFinished(
-                run_id,
-                handle.machine_state_entry.entry,
+            handle.state_entry_finished = handle.finished(
                 event["status"],
                 outcome["output"] if outcome is not None else None,
                 outcome["event"] if outcome is not None else None,
             )
             if stored_result is not None and result_value_json is not None:
+                entry = handle.machine_state_entry.entry
+                reaction = handle.machine_state_entry.reaction
                 with self._state_store.transaction() as connection:
                     StepResultTable.put(
                         connection,
                         run_id,
-                        handle.machine_state_entry.entry,
-                        "",
+                        entry,
+                        # The return of the entry hook, or of "entry N, reaction M".
+                        ""
+                        if reaction is None
+                        else reaction_result_node(entry, reaction.number),
                         result_value_json,
                     )
                 if handle.machine_state_entry.spec.states[
@@ -4441,9 +4454,7 @@ class Operator:
     def _finish_exited_run(self, run_id: str, handle: _RunHandle) -> None:
         if isinstance(handle, _MachineRunHandle):
             self._result_store.discard(handle.result_bundle)
-            handle.state_entry_finished = StateEntryFinished(
-                run_id, handle.machine_state_entry.entry, "failed", None, None
-            )
+            handle.state_entry_finished = handle.finished("failed")
             return
         cancelled = handle.cancel_event.is_set()
         entry = LogEntry(

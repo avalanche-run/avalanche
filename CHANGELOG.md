@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The local operator can run a state's timed reactions, which nothing can
+  author yet. Each timed reaction ticks on a fixed grid from the state's entry;
+  a due tick runs the reaction's work as "entry N, reaction M" without leaving
+  the state, so the entry hook is not rerun and the state's deadlines keep
+  their time. A reaction that fails is recorded as failed and the run keeps
+  going. After a restart, a reaction that was running is recorded as
+  interrupted and is not replayed, and a tick whose time passed runs once. In
+  `ava dev`, "fire the next timer now" fires whichever is next, a deadline or a
+  tick. Machines without reactions behave as before.
+
 ## 0.20.42
 
 - `ava.state()` names its entry hook, `ava.state(on_entry=work)`, and a state

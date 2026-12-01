@@ -17,13 +17,21 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
 from subprocess import TimeoutExpired
-from typing import TYPE_CHECKING, Callable
+from typing import TYPE_CHECKING, Callable, Literal
 from uuid import uuid4
 
 from pydantic import JsonValue, TypeAdapter
 
 from avalanche.local_waits import WaitRefusalError
-from avalanche.machine_core import BufferedEvent, MachineRecord, reduce_machine, retain_inbox
+from avalanche.machine_core import (
+    BufferedEvent,
+    MachineReactionRun,
+    MachineRecord,
+    MachineTick,
+    first_ticks,
+    reduce_machine,
+    retain_inbox,
+)
 from avalanche.machine_host import MachineEventReceipt
 from avalanche.machine_spec import MachineSpec
 from avalanche.policies import WaitSpec, event
@@ -50,9 +58,12 @@ from .registry import UnknownWorkflow
 from .results import encode_workflow_result
 from .source import resolve_live_source
 from .state.machines import (
+    HookRunRecord,
     InstanceRecord,
     MachinesTable,
+    ReactionStart,
     StateEntryRecord,
+    TickRecord,
     TimerRecord,
     TransitionRecord,
     journal_json,
@@ -100,6 +111,8 @@ class StateEntryFinished:
     status: str
     output: JsonValue
     internal_event: str | None
+    # The reaction run that ended ("entry N, reaction M"); None for the entry hook.
+    reaction: int | None = None
 
 
 @dataclass(frozen=True)
@@ -366,6 +379,7 @@ class MachineHost:
     def _arm_timers(self, record: InstanceRecord, *, unavailable: bool = False) -> None:
         with self.op._state_store.transaction() as connection:
             timers = MachinesTable.timers(connection, record.run_id, record.entry)
+            ticks = MachinesTable.ticks(connection, record.run_id, record.entry)
         self.heap = [entry for entry in self.heap if entry[1] != record.run_id]
         heapq.heapify(self.heap)
         inbox_retry = self._inbox_retries.get(record.run_id)
@@ -388,17 +402,20 @@ class MachineHost:
             if unavailable
             else None
         )
-        for timer in timers:
+        # A tick wakes the owner like a deadline; its heap index is the wake-only -1.
+        wakes = [(timer.due, timer.timer_index) for timer in timers]
+        wakes += [(tick.due, -1) for tick in ticks[:1]]
+        for due, index in wakes:
             # Watching owns recovery when enabled; no periodic discovery polling.
             if unavailable and self.op._watcher_thread is not None:
                 continue
             # Only the heap wake changes; never move the persisted UTC deadline.
             wake = (
-                timer.due
+                due
                 if retry is None
-                else max(timer.due, time.time() + max(0.0, retry.next_at - time.monotonic()))
+                else max(due, time.time() + max(0.0, retry.next_at - time.monotonic()))
             )
-            heapq.heappush(self.heap, (wake, record.run_id, record.entry, timer.timer_index))
+            heapq.heappush(self.heap, (wake, record.run_id, record.entry, index))
 
     def _commit(
         self,
@@ -526,6 +543,17 @@ class MachineHost:
                         at=now,
                     )
             MachinesTable.write_state_entry(connection, record.run_id, state_entry)
+            MachinesTable.stop_ticks(connection, record.run_id)
+            for tick in first_ticks(spec.states[record.state].reactions, now):
+                MachinesTable.write_tick(
+                    connection,
+                    TickRecord(
+                        run_id=record.run_id,
+                        entry=record.entry,
+                        reaction=tick.reaction,
+                        due=tick.due,
+                    ),
+                )
             for index, timer in enumerate(spec.states[record.state].timers):
                 MachinesTable.write_timer(
                     connection,
@@ -933,13 +961,33 @@ class MachineHost:
             return
         with self.op._state_store.transaction() as connection:
             timers = MachinesTable.timers(connection, record.run_id, record.entry)
+            stored = MachinesTable.ticks(connection, record.run_id, record.entry)
             inbox = MachinesTable.inbox(connection, record.run_id)
             entry = MachinesTable.entry(connection, record.run_id, record.entry)
+            # The work that last finished in this entry: its latest reaction run, else
+            # the entry hook.
+            last = MachinesTable.reaction_runs(
+                connection, record.run_id, record.entry, before=None, limit=1
+            )
+        # A reloaded definition may have lost a reaction. Its tick is dropped, and
+        # an event its last run returned is not routed.
+        reactions = spec.states[record.state].reactions
+        ticks = [
+            tick
+            for tick in stored
+            if tick.reaction < len(reactions)
+            and reactions[tick.reaction].interval_seconds is not None
+        ]
+        if last and last[0].reaction >= len(reactions):
+            last = []
+            record.outcome = record.internal_event = None
         now = time.time()
         if manual:
-            if not timers:
+            # Fire whichever is next, a deadline or a tick.
+            pending = [timer.due for timer in timers[:1]] + [tick.due for tick in ticks[:1]]
+            if not pending:
                 raise ValueError("No pending machine timer")
-            now = max(now, timers[0].due)
+            now = max(now, min(pending))
         reduction = reduce_machine(
             spec,
             MachineRecord(record.state, record.payload, record.internal_consumed),
@@ -950,7 +998,20 @@ class MachineHost:
             else record.outcome,
             now,
             work_done=True,
+            ticks=[MachineTick(tick.reaction, tick.due, tick.skipped) for tick in ticks],
+            busy_since=last[0].started_at if last else entry.entered_at,
+            reaction=last[0].reaction if last else None,
         )
+        after = [
+            TickRecord(
+                run_id=record.run_id,
+                entry=record.entry,
+                reaction=tick.reaction,
+                due=tick.due,
+                skipped=tick.skipped,
+            )
+            for tick in reduction.ticks
+        ]
         if reduction.finished:
             entry.left_at = time.time()
             entry.disposition = "retained"
@@ -999,9 +1060,22 @@ class MachineHost:
                     }
                 ),
             )
+        elif reduction.reaction is not None:
+            self._start_reaction(
+                record, reduction.reaction, after, last[0].number if last else 0
+            )
         else:
             consumed_changed = record.internal_consumed != reduction.record.internal_consumed
             record.internal_consumed = reduction.record.internal_consumed
+            if sorted(after, key=lambda tick: tick.reaction) != sorted(
+                stored, key=lambda tick: tick.reaction
+            ):
+                # Ticks that fell while the state ran other work were skipped and
+                # counted; the tick of a reaction the definition lost is removed.
+                with self.op._state_store.transaction() as connection:
+                    MachinesTable.stop_ticks(connection, record.run_id)
+                    for tick in after:
+                        MachinesTable.write_tick(connection, tick)
             # Restarting an idle machine with no new fact must preserve the row,
             # including its per-run revision. Rebuild only the timer heap.
             with self.op._lock:
@@ -1025,9 +1099,123 @@ class MachineHost:
                 self._commit(record, lambda connection: None, RunStatus.WAITING)
             self._arm_timers(record)
 
+    @staticmethod
+    def _stop_ticks(connection: sqlite3.Connection, record: InstanceRecord) -> None:
+        """The state's ticks stop; a reaction still running is recorded as interrupted."""
+        MachinesTable.stop_ticks(connection, record.run_id)
+        for run in MachinesTable.reaction_runs(
+            connection, record.run_id, record.entry, before=None, limit=1
+        ):
+            if run.ended_at is None:
+                run.ended_at = time.time()
+                run.outcome = "interrupted"
+                MachinesTable.write_hook_run(connection, record.run_id, run)
+
+    def _start_reaction(
+        self,
+        record: InstanceRecord,
+        run: MachineReactionRun,
+        ticks: list[TickRecord],
+        previous: int,
+    ) -> None:
+        """Run a reaction's work as "entry N, reaction M", without leaving the state.
+
+        The entry is not re-entered: its record, steps, deadlines and data stay.
+        """
+        if run.trigger != "tick":
+            raise NotImplementedError("event reactions are not run yet")
+        started = HookRunRecord(
+            entry=record.entry,
+            hook="reaction",
+            number=previous + 1,
+            reaction=run.reaction,
+            tick_at=run.tick_at,
+            started_at=time.time(),
+            skipped_ticks=run.skipped_ticks,
+        )
+        record.outcome = record.internal_event = None
+        record.internal_consumed = False
+
+        def write(connection: sqlite3.Connection) -> None:
+            MachinesTable.stop_ticks(connection, record.run_id)
+            for tick in ticks:
+                MachinesTable.write_tick(connection, tick)
+            MachinesTable.write_hook_run(connection, record.run_id, started)
+
+        self.heap = [entry for entry in self.heap if entry[1] != record.run_id]
+        heapq.heapify(self.heap)
+        self._commit(record, write, RunStatus.PENDING)
+        handed = record.model_copy(
+            update={"reaction": ReactionStart(number=started.number, work=run.work)}
+        )
+        try:
+            self.op.start_run(record.machine, run_id=record.run_id, _machine_state_entry=handed)
+        except Exception:
+            logger.exception(
+                "Machine reaction could not start: %s state entry %s reaction %s",
+                record.run_id,
+                record.entry,
+                started.number,
+            )
+            self.queue.put(
+                StateEntryFinished(
+                    record.run_id, record.entry, "failed", None, None, started.number
+                )
+            )
+
+    def _end_reaction(
+        self,
+        record: InstanceRecord,
+        number: int,
+        outcome: Literal["succeeded", "failed", "interrupted"],
+        returned_event: str | None = None,
+    ) -> None:
+        """Record how a reaction run ended, with its steps; the machine waits again.
+
+        A failed or interrupted reaction leaves the run going: nothing is parked and
+        nothing is replayed.
+        """
+        with self.op._state_store.transaction() as connection:
+            run, _ = MachinesTable.hook_run(
+                connection, record.run_id, record.entry, "reaction", number
+            )
+        run.ended_at = time.time()
+        run.outcome = outcome
+        run.returned_event = returned_event
+        snapshot = self.op.get_latest_run_snapshot(
+            record.run_id, operator_instance_id=self.op.operator_instance_id
+        )
+        with self.op._lock:
+            live = self.op._runs[record.run_id]
+            live.error_code = live.error_step = live.error_message = None
+            if outcome == "interrupted":
+                # Its steps are kept with the record; none is left looking as if it ran.
+                live.nodes = {}
+                live.topology = WorkflowTopology()
+                live.expansions = {}
+
+        def write(connection: sqlite3.Connection) -> None:
+            MachinesTable.write_hook_run(connection, record.run_id, run, snapshot)
+            if outcome == "interrupted":
+                connection.execute("DELETE FROM run_nodes WHERE run_id=?", (record.run_id,))
+
+        self._commit(record, write, RunStatus.WAITING)
+
     def _finished(self, command: StateEntryFinished) -> None:
         record = self._load(command.run_id)
         if record.entry != command.entry or record.phase != "active":
+            return
+        if command.reaction is not None:
+            succeeded = command.status == "success"
+            if succeeded:
+                record.outcome, record.internal_event = command.output, command.internal_event
+            self._end_reaction(
+                record,
+                command.reaction,
+                "succeeded" if succeeded else "failed",
+                command.internal_event if succeeded else None,
+            )
+            self._drive(record)
             return
         with self.op._state_store.transaction() as connection:
             entry = MachinesTable.entry(connection, record.run_id, record.entry)
@@ -1055,12 +1243,13 @@ class MachineHost:
                 for node_id, wait in work.node_waits.items()
                 if wait.kind == "run"
             )
+
+            def park(connection: sqlite3.Connection) -> None:
+                MachinesTable.write_state_entry(connection, record.run_id, entry)
+                self._stop_ticks(connection, record)
+
             self._commit(
-                record,
-                lambda connection: MachinesTable.write_state_entry(
-                    connection, record.run_id, entry
-                ),
-                RunStatus.FAILED if known_call_failure else RunStatus.WAITING,
+                record, park, RunStatus.FAILED if known_call_failure else RunStatus.WAITING
             )
 
     def _restart(self) -> None:
@@ -1075,6 +1264,18 @@ class MachineHost:
         for record in sorted(records, key=next_due):
             with self.op._state_store.transaction() as connection:
                 parked = record.run_id in RunCallsTable.parents(connection)
+                running = [
+                    run
+                    for run in MachinesTable.reaction_runs(
+                        connection, record.run_id, record.entry, before=None, limit=1
+                    )
+                    if run.ended_at is None and record.phase == "active"
+                ]
+            if running:
+                # A reaction cut short by the stop is not replayed; the run carries on.
+                self._end_reaction(record, running[0].number, "interrupted")
+                self._drive(record, catchup=True)
+                continue
             if parked:
                 continue
             if record.phase == "active":
@@ -1093,13 +1294,12 @@ class MachineHost:
                 entry.snapshot = self.op.get_latest_run_snapshot(
                     record.run_id, operator_instance_id=self.op.operator_instance_id
                 )
-                self._commit(
-                    record,
-                    lambda connection: MachinesTable.write_state_entry(
-                        connection, record.run_id, entry
-                    ),
-                    RunStatus.FAILED if called else RunStatus.WAITING,
-                )
+
+                def park(connection: sqlite3.Connection) -> None:
+                    MachinesTable.write_state_entry(connection, record.run_id, entry)
+                    self._stop_ticks(connection, record)
+
+                self._commit(record, park, RunStatus.FAILED if called else RunStatus.WAITING)
             elif record.phase == "waiting":
                 self._drive(record, catchup=True, restoring=True)
 
@@ -1205,11 +1405,12 @@ class MachineHost:
         with self.op._state_store.transaction() as connection:
             machine = MachinesTable.load(connection, run_id)
         if machine is not None and machine.phase not in {"closed", "final"}:
-            self._commit(
-                machine,
-                lambda connection: MachinesTable.cancel_timers(connection, run_id),
-                RunStatus.CANCELLED,
-            )
+
+            def cancel(connection: sqlite3.Connection) -> None:
+                MachinesTable.cancel_timers(connection, run_id)
+                self._stop_ticks(connection, machine)
+
+            self._commit(machine, cancel, RunStatus.CANCELLED)
 
     def _arm_run_wait(self, request: MachineStepRequest, reply: Future[HostStepOutput]) -> None:
         if not request.enabled:
@@ -1402,6 +1603,7 @@ class MachineHost:
 
                             def cancel(connection: sqlite3.Connection) -> None:
                                 MachinesTable.cancel_timers(connection, run_id)
+                                self._stop_ticks(connection, record)
 
                             self._commit(record, cancel, RunStatus.CANCELLED)
                         reply.set_result(None)

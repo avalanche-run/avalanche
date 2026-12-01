@@ -210,9 +210,15 @@ def _run_worker(
                 raise TypeError("Machine builder was replaced by an ordinary workflow")
             if machine_state_entry.state not in builder.spec.states:
                 raise ValueError("state_missing")
+            reaction = machine_state_entry.reaction
             workflow = qualify_state_entry(
-                builder.works[builder.spec.states[machine_state_entry.state].work],
+                builder.works[
+                    builder.spec.states[machine_state_entry.state].work
+                    if reaction is None
+                    else reaction.work
+                ],
                 machine_state_entry.entry,
+                None if reaction is None else reaction.number,
             )
         if not isinstance(workflow, Workflow):
             raise TypeError("Marked builder did not return a Workflow")
