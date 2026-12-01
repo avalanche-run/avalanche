@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.43
 
 - Fixed: on the run timeline, a state's deadline that stops because its exit
   hook starts is shown at the time the exit hook started, just before the exit
