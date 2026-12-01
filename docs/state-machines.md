@@ -86,7 +86,8 @@ state with no entry hook yet and refuses the deployment
 ## Work on a timer while the machine stays in a state
 
 `state.every(interval, run=work)` adds a reaction: work that runs on a fixed
-interval while the machine stays in the state. `run=` takes one step or
+interval, or [on a cron schedule](#on-a-cron-schedule), while the machine stays
+in the state. `run=` takes one step or
 workflow, like the entry hook. A reaction does not leave or re-enter the state:
 the entry hook is not rerun and `after()` deadlines keep their time, so "check
 every 2 minutes, give up after 10" gives up after 10 minutes.
@@ -132,8 +133,32 @@ The [poller example](../examples/poller.py) is this machine.
   one after the other, in the order written); then the oldest outside event.
 - **Limits.** The shortest interval is 1 minute (`a reaction interval in state
   NAME is under 60 seconds`). A final state takes no reaction (`final state
-  NAME has reactions`). A cron string is refused for now: `every()` takes a
-  `timedelta`.
+  NAME has reactions`).
+
+### On a cron schedule
+
+`every` also takes a cron expression in the place of the interval:
+
+```python
+waiting_for_ci.every("0 9 * * 1-5", run=morning_report)  # 09:00 UTC, Monday to Friday
+```
+
+- The expression has five fields (minute, hour, day of month, month, day of
+  week) and is read in **UTC**. There is no timezone option yet.
+- The first tick is the expression's next matching time after the state is
+  entered; each later tick is its next matching time. Entering the state at
+  08:59:30 ticks at 09:00; entering it at 09:00:30 ticks the next day.
+- Every other rule above is the same: a tick that falls while the state is busy
+  is skipped and counted, a tick whose time passed while the operator was
+  stopped runs once, and ticks stop when the state is left. A tick that falls
+  while the entry hook is still running is skipped like any other, so a state
+  entered a second before a matching time may miss that one.
+- An expression that is not five valid fields, that never matches
+  (`0 0 31 2 *`) or that uses a random member (`R`) is refused when the machine
+  is loaded: `reaction cron '...' in state NAME is not a valid five-field
+  expression`.
+- A state may have several reactions, intervals and cron expressions together.
+  Ticks due at the same moment run one after the other, in the order written.
 
 A reaction run is addressed as "entry N, reaction M": the Mth reaction run of
 the Nth state entry. Read its result, or one of its steps, with
@@ -569,8 +594,8 @@ fired or cancelled, waits, a cancel and the outcome. What the run waits for now
 stays in the run controls.
 
 A state that has reactions lists them as rows on its card ("on entry:
-start_ci", "every 2 min: check_ci"), and the current state counts down to its
-next tick. The Timeline has one line per reaction run under its state entry,
+start_ci", "every 2 min: check_ci", "cron 0 9 * * 1-5: morning_report"), and
+the current state counts down to its next tick. The Timeline has one line per reaction run under its state entry,
 with its outcome, duration, skipped ticks and returned event. A state entry's
 step view has a selector: the entry hook, or one of its reaction runs; clicking
 a reaction's line selects it.

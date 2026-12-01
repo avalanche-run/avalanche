@@ -195,7 +195,10 @@ const pollerSpec: MachineSpec = {
     waiting_for_ci: lifecycleState("start_ci", [["ci_passed", "passed"]], {
       initial: true,
       timers: [{ target: "gave_up", delay_seconds: 43_200 }],
-      reactions: [{ work: "check_ci", interval_seconds: 120 }],
+      reactions: [
+        { work: "check_ci", interval_seconds: 120 },
+        { work: "morning_report", cron: "0 9 * * 1-5" },
+      ],
     }),
     passed: lifecycleState("announce", [], { final: true }),
     gave_up: lifecycleState("report_timeout", [], { final: true }),
@@ -306,7 +309,8 @@ function stateEntrySnapshot(runId: string, entry: number, status: string): RunSn
 }
 /** The host's snapshot of one reaction run: its own steps, qualified `e<entry>.r<M>.`. */
 function reactionSnapshot(runId: string, run: MachineReactionRun): RunSnapshotMsg {
-  const nodeId = `e${run.entry}.r${run.number}.check_ci`;
+  const work = run.reaction === 1 ? "morning_report" : "check_ci";
+  const nodeId = `e${run.entry}.r${run.number}.${work}`;
   const status =
     run.outcome === "failed" ? "failed" : run.outcome === "succeeded" ? "success" : "running";
   return RunSnapshotMsg.create({
@@ -317,12 +321,12 @@ function reactionSnapshot(runId: string, run: MachineReactionRun): RunSnapshotMs
     topology: WorkflowTopologyMsg.create({
       nodeIds: [nodeId],
       nodeTypes: { [nodeId]: "step" },
-      displayNames: { [nodeId]: "check_ci" },
+      displayNames: { [nodeId]: work },
     }),
     nodes: [
       NodeSnapshotMsg.create({
         nodeId,
-        name: "check_ci",
+        name: work,
         nodeType: "step",
         status,
         startedAt: run.started_at,
@@ -1016,7 +1020,8 @@ if (withReactions) {
         entry: 1,
         hook: "reaction",
         number,
-        reaction: 0,
+        // One run of the cron reaction among the interval's.
+        reaction: number === 124 ? 1 : 0,
         tick_at: tick,
         receipt_id: null,
         started_at: tick + 0.2,

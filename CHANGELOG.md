@@ -2,8 +2,19 @@
 
 ## Unreleased
 
+- `state.every` takes a cron expression in the place of the interval:
+  `state.every("0 9 * * 1-5", run=work)` runs work at 09:00 UTC from Monday to
+  Friday while the machine stays in the state. The expression has five fields
+  and is read in UTC; there is no timezone option yet. The first tick is its
+  next matching time after the state is entered. An expression that is not five
+  valid fields or never matches is refused when the machine is loaded, with the
+  state's name. The operator UI lists such a reaction on the state's card as
+  "cron 0 9 * * 1-5: work". The local operator and `machine.test()` run it;
+  Delta refuses a deployment that has one (`machine_feature_unavailable`) for
+  now.
+
 - The shared machine rules compute the tick times of a reaction on a cron
-  expression (five fields, UTC), which nothing can author yet: the first tick
+  expression (five fields, UTC; authored with `state.every`, above): the first tick
   is the next matching time after the state is entered, then the next matching
   time after now. The other tick rules are the same as for an interval: a tick
   that falls while the state is busy is skipped and counted, and a tick whose
@@ -18,7 +29,7 @@
   receives the state's data; a returned event the state has a transition for
   moves the machine. A tick that falls while the state is busy is skipped and
   counted on the reaction's next run. The shortest interval is 1 minute; a
-  final state takes no reaction; a cron string is refused for now.
+  final state takes no reaction.
   `machine.test()` runs reactions when its clock is advanced and lists them in
   `m.reactions`. The local operator runs them; Delta refuses a deployment that
   has one (`machine_feature_unavailable`) for now. See the new

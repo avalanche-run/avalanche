@@ -441,7 +441,11 @@ def host_neutral(page, url: str, evidence: Path) -> list[dict]:
 
 def reactions(page, url: str, evidence: Path) -> dict:
     """A state with a timed reaction: card rows, reaction run lines, their steps, paging."""
-    rows_text = ["on entry: start_ci", "every 2 min: check_ci"]
+    rows_text = [
+        "on entry: start_ci",
+        "every 2 min: check_ci",
+        "cron 0 9 * * 1-5: morning_report",
+    ]
     # The definition: hooks and reactions are rows on the state's card, never arcs.
     page.goto(url + "?workflow=poller")
     card = page.locator(".node-card--machine", has_text="waiting_for_ci")
@@ -475,6 +479,9 @@ def reactions(page, url: str, evidence: Path) -> dict:
     expect(line(126)).to_contain_text("Reaction 126 check_ci ran in waiting_for_ci (entry 1)")
     expect(line(126)).to_contain_text("took 1.4s")
     expect(line(125)).to_contain_text("2 ticks skipped")
+    # A run of the cron reaction names its work and its expression.
+    expect(line(124)).to_contain_text("Reaction 124 morning_report ran")
+    expect(line(124)).to_contain_text("cron 0 9 * * 1-5")
     expect(line(120)).to_have_attribute("data-status", "failed")
     expect(line(120)).to_contain_text("failed")
     expect(line(77)).to_have_count(0)

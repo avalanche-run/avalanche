@@ -305,7 +305,7 @@ ava.state(work=None, *, on_entry=None, initial: bool = False, final: bool = Fals
           defer: list[str] | tuple[str, ...] = ()) -> State
 state.on(name: str, *, payload: type[BaseModel] | None = None) >> other_state
 state.after(delay: timedelta) >> other_state
-state.every(interval: timedelta, *, run) -> None
+state.every(interval: timedelta | str, *, run) -> None
 
 machine.test(input, *, stub: Mapping[Node, list] | None = None) -> MachineTest
 await machine.test_async(input, *, stub=None)
@@ -320,7 +320,7 @@ machine.spec
 | `ava.state` | function, machine builder only | Declares a state. `on_entry` (or the first unnamed argument, not both) is the entry hook: an `ava.step` or an `ava.workflow` that runs each time the state is entered. With no entry hook, entering runs nothing and the machine waits at once. Exactly one state has `initial=True`; a `final=True` state ends the run when its entry hook is done, with the hook's return as the run result (null with no entry hook). `defer` lists event names to keep for a later state instead of dropping. Each state must be assigned to its own local variable; the variable name is the state name. Outside a builder: `RuntimeError: ava.state must be used inside an @ava.machine builder`. |
 | `state.on(name, payload=Model) >> target` | transition | On event `name`, go to `target`. `payload` is the model the event's data must fit. The event comes from outside (`ava machine send`, `machine.send`) or from the state's own work returning `ava.event(name, output)`. |
 | `state.after(delay) >> target` | timer | Go to `target` when `delay` has passed in this state. |
-| `state.every(interval, run=work)` | reaction | While the machine stays in the state, run `work` (an `ava.step` or an `ava.workflow`) once per `interval` (at least 1 minute), first one interval after entry. The state is not re-entered: the entry hook is not rerun and timers keep their time. A returned event with a transition moves the machine. Local operator and `machine.test()` only for now. |
+| `state.every(interval, run=work)` | reaction | While the machine stays in the state, run `work` (an `ava.step` or an `ava.workflow`) once per `interval` (a `timedelta` of at least 1 minute, first one interval after entry; or a five-field cron expression in UTC such as `"0 9 * * 1-5"`, first at its next matching time). The state is not re-entered: the entry hook is not rerun and timers keep their time. A returned event with a transition moves the machine. Local operator and `machine.test()` only for now. |
 | `ava.Machine` | class | What `@ava.machine` returns. |
 | `Machine.test` / `test_async` | method | Run the machine in memory. Returns a `MachineTest`. |
 | `Machine.send` | method | Inside a workflow body: declares a step that sends `event` to the machine run with `key`; `when=False` skips it. Outside a workflow it needs `host=` and an `idempotency_key` (1 to 256 printable characters), and returns a coroutine. |

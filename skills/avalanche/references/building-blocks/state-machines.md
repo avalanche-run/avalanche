@@ -65,6 +65,7 @@ The state's name is the local variable it is assigned to.
 | Call | Meaning |
 |---|---|
 | `s.every(timedelta, run=work)` | While the machine stays in `s`, run `work` (a step or an `@ava.workflow` function) once per interval. The first run is one interval after `s` is entered. `s` is not left or entered again: its entry hook is not rerun and its `after` timers keep their time. |
+| `s.every("0 9 * * 1-5", run=work)` | The same on a cron expression: five fields, read in UTC, no timezone option. The first run is at the expression's next matching time after `s` is entered. |
 
 The work receives the state's data. If it returns an event `s` has a transition for, the machine takes
 it. A tick that falls while the state's work is running is skipped and counted on the next run; a run
@@ -331,9 +332,9 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
   and no timer is refused with `state <name> can never do anything`.
 - Delta does not run a state with no entry hook yet: `delta deploy` is refused with
   `machine_feature_unavailable`. The local operator and `machine.test()` run it.
-- `every` takes a `timedelta` of at least 1 minute: `a reaction interval in state <name> is under 60
-  seconds`. A final state takes none: `final state <name> has reactions`. A cron string is refused for
-  now.
+- `every` takes a `timedelta` of at least 1 minute (`a reaction interval in state <name> is under 60
+  seconds`) or a five-field cron expression in UTC (`reaction cron '...' in state <name> is not a valid
+  five-field expression`). A final state takes none: `final state <name> has reactions`.
 - Delta does not run `every` yet: `delta deploy` is refused with `machine_feature_unavailable`. The
   local operator and `machine.test()` run it.
 - One transition per event name per state: `duplicate event transition in state <name>`.

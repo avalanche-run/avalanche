@@ -61,8 +61,9 @@ class State:
     final: bool
     defer: tuple[str, ...]
     edges: list[tuple[_Arrow, State]] = field(default_factory=list)
-    # Timed reactions, in the order written: the interval and the work it runs.
-    reactions: list[tuple[timedelta, Node | Callable[[], Workflow]]] = field(
+    # Timed reactions, in the order written: the interval or cron expression, and
+    # the work it runs.
+    reactions: list[tuple[timedelta | str, Node | Callable[[], Workflow]]] = field(
         default_factory=list
     )
 
@@ -78,20 +79,21 @@ class State:
             raise ValueError("timer delay must be nonnegative")
         return _Arrow(self, delay=delay)
 
-    def every(self, interval: timedelta, *, run: Node | Callable[[], Workflow]) -> None:
-        """Run work on a fixed interval while the machine stays in this state.
+    def every(
+        self, interval: timedelta | str, *, run: Node | Callable[[], Workflow]
+    ) -> None:
+        """Run work on a timer while the machine stays in this state.
+
+        ``interval`` is a timedelta of at least 1 minute, first run one interval
+        after the state is entered, or a five-field cron expression in UTC
+        (``"0 9 * * 1-5"``), first run at its next matching time after entry.
 
         ``run`` is one step or workflow, like the entry hook. It receives the state's
         data. The state is not left or entered again: the entry hook is not rerun
-        and ``after()`` deadlines keep their time. The first run is one interval
-        after the state is entered; the shortest interval is 1 minute.
+        and ``after()`` deadlines keep their time.
         """
-        if isinstance(interval, str):
-            raise ValueError(
-                "every() takes a timedelta: a cron schedule is not available yet"
-            )
-        if not isinstance(interval, timedelta):
-            raise TypeError("every() takes a timedelta interval")
+        if not isinstance(interval, (timedelta, str)):
+            raise TypeError("every() takes a timedelta interval or a cron expression")
         self.reactions.append((interval, run))
 
 
@@ -298,7 +300,9 @@ class Machine:
                 transitions=tuple(transitions),
                 timers=tuple(timers),
                 reactions=tuple(
-                    MachineReactionSpec(
+                    MachineReactionSpec(work=capture_work(run), cron=interval)
+                    if isinstance(interval, str)
+                    else MachineReactionSpec(
                         work=capture_work(run), interval_seconds=interval.total_seconds()
                     )
                     for interval, run in definition.reactions
