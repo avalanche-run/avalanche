@@ -136,10 +136,15 @@ class MachineTest:
         self._attempts: dict[str, int] = {}
         self._work_done = False
         self._internal_consumed = False
-        work = self.machine.works[declaration.work]
-        self.handle.node_aliases = {slug: name for name, slug in work.node_slugs.items()}
+        # With no entry hook nothing runs: no steps, no waits, the state's data unchanged.
+        work = None if declaration.work is None else self.machine.works[declaration.work]
+        self.handle.node_aliases = (
+            {} if work is None else {slug: name for name, slug in work.node_slugs.items()}
+        )
         self.waits.add_state_entry_waits(
-            {
+            {}
+            if work is None
+            else {
                 name: (ref.node.spec, ref.node.model)
                 for name, ref in work.nodes.items()
                 if isinstance(ref.node, WaitNode)
@@ -234,15 +239,16 @@ class MachineTest:
                     self.handle._future.cancel()
                     return
                 declaration = self.spec.states[self.state]
-                work = self.machine.works[declaration.work]
-                if not self._work_done:
-                    if not await self._run_work():
-                        return
-                    self._work_done = True
-                    if self.handle.cancel_requested():
-                        continue
-                result = self._output(work.returns)
-                result = work.validate_output(result)
+                result: LocalValue = None
+                if declaration.work is not None:
+                    work = self.machine.works[declaration.work]
+                    if not self._work_done:
+                        if not await self._run_work():
+                            return
+                        self._work_done = True
+                        if self.handle.cancel_requested():
+                            continue
+                    result = work.validate_output(self._output(work.returns))
                 reduction = reduce_machine(
                     self.spec,
                     MachineRecord(self.state, self._payload, self._internal_consumed),
@@ -257,7 +263,10 @@ class MachineTest:
                         MachineHistory(state=self.state, event=None, source=None)
                     )
                     self.handle._set_execution_receipts(())
-                    self.handle._future.set_result(result)
+                    # The run result is the final entry hook's return; of a returned
+                    # event, the data inside it. None for a state with no entry hook.
+                    named = isinstance(result, Event) and result.name is not None
+                    self.handle._future.set_result(result.output if named else result)
                     return
                 self._internal_consumed = reduction.record.internal_consumed
                 transition = reduction.transition

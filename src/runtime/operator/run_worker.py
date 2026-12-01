@@ -531,7 +531,15 @@ def _run_worker(
         status = "cancelled" if cancel_event.is_set() else "success"
         terminal_event = {"type": "terminal", "status": status}
         if status == "success":
-            encoded_result = encode_workflow_result(result)
+            # A final state's entry hook gives the run its result: of a returned
+            # event, the data inside it. The event's name stays in the machine outcome.
+            final_event = (
+                machine_state_entry is not None
+                and machine_state_entry.spec.states[machine_state_entry.state].final
+                and isinstance(result, Event)
+                and result.name is not None
+            )
+            encoded_result = encode_workflow_result(result.output if final_event else result)
             manifest_sha256 = publish_workflow_result(
                 encoded_result,
                 result_bundle_descriptor,

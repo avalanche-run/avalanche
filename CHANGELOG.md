@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Fixed: when a final state's work returns an event, the run result is now the
+  data inside the event, in `machine.test()` and on the local operator
+  (`ava run result`, the result route and the final entry's `--entry N` result).
+  Both returned the whole event, `{"name": ..., "output": ...}`, before. A flow
+  that calls such a machine with `ava.call` now receives the data too.
+  `machine.test()` and the local operator can also enter a state that has no
+  entry work, which nothing can author yet: nothing runs, the entry is recorded
+  with no steps, the machine waits at once with its data unchanged, and such a
+  final state finishes the run with a null result.
+
 - `ava.PROTOCOL_VERSION` is 3.3. The machine spec can describe a state with no
   entry work, exit work and reactions; nothing authors them yet. A deployment
   built on 3.2 runs unchanged on a 3.3 worker.

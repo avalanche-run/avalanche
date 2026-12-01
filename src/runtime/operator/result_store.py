@@ -285,6 +285,15 @@ class ResultStore:
             self._discard_pending(pending)
             return self._write_accepted_bundle(payload, cancel_signal), payload.value_json
 
+    def store(self, payload: EncodedWorkflowResult) -> StoredWorkflowResult:
+        """Store a result the operator made itself, with no worker, as an accepted bundle.
+
+        Like a worker's accepted bundle, it is not indexed yet.
+        """
+        with self._lock:
+            self._ensure_open()
+            return self._write_accepted_bundle(payload, None)
+
     def load(
         self,
         stored: StoredWorkflowResult,

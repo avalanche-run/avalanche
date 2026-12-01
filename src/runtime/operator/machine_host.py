@@ -47,6 +47,7 @@ from .models import (
     WorkflowTopology,
 )
 from .registry import UnknownWorkflow
+from .results import encode_workflow_result
 from .source import resolve_live_source
 from .state.machines import (
     InstanceRecord,
@@ -56,6 +57,7 @@ from .state.machines import (
     TransitionRecord,
     journal_json,
 )
+from .state.results import RunResultTable
 from .state.run_calls import RunCallsTable
 from .state.runs import RunRequest
 
@@ -544,6 +546,13 @@ class MachineHost:
             run.topology = WorkflowTopology()
             run.expansions = {}
         self._commit(record, write, RunStatus.PENDING, request=request)
+        if spec.states[record.state].work is None:
+            # No entry hook: nothing starts. The entry ends at once with no outcome
+            # and no steps; the machine then waits and the shared rules pick its move.
+            self.queue.put(
+                StateEntryFinished(record.run_id, record.entry, "success", None, None)
+            )
+            return
         try:
             self.op.start_run(record.machine, run_id=record.run_id, _machine_state_entry=record)
         except Exception:
@@ -945,10 +954,19 @@ class MachineHost:
         if reduction.finished:
             entry.left_at = time.time()
             entry.disposition = "retained"
+            # A final state's entry hook stored its return as the run result when it
+            # ended. With no entry hook the run finishes with a null result.
+            null_result = (
+                self.op._result_store.store(encode_workflow_result(None))
+                if spec.states[record.state].work is None
+                else None
+            )
 
             def finish(connection: sqlite3.Connection) -> None:
                 MachinesTable.write_state_entry(connection, record.run_id, entry)
                 MachinesTable.cancel_timers(connection, record.run_id)
+                if null_result is not None:
+                    RunResultTable.insert(connection, record.run_id, null_result)
 
             self._commit(record, finish, RunStatus.SUCCESS)
         elif reduction.transition is not None:

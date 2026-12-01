@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 
 from .dag import Node, NodeFuture, NodeType, Workflow, _workflow_context
-from .policies import NonRetryableError, StepPolicy, WaitSpec
+from .policies import Event, NonRetryableError, StepPolicy, WaitSpec
 from .results import RunResult
 from .runtime import BaseInput
 from .waits import WaitNode, _seconds
@@ -128,18 +128,41 @@ class RunWaitNode(WaitNode):
             self.definition()
             import inspect
 
-            models = []
+            # A final hook that returns an event gives the run the data inside it. A host
+            # that has not moved yet still gives the whole event: it is known by one of
+            # the hook's declared event names and decoded as declared, as before.
+            declared, data, events = [], [], set()
             for state in self.definition.spec.states.values():
                 if not state.final:
                     continue
+                if state.work is None:
+                    # A final state with no entry hook finishes with a null result.
+                    declared.append(type(None))
+                    data.append(type(None))
+                    continue
                 work = self.definition.works[state.work]
+                events.update(work.emits)
                 model = work.output_type
                 if model is None and work.output_node is not None:
                     model = inspect.signature(
                         work.output_node.node.fn, eval_str=True
                     ).return_annotation
-                if model is not None and model is not inspect.Signature.empty:
-                    models.append(model)
+                if model is None or model is inspect.Signature.empty:
+                    continue
+                declared.append(model)
+                if not (isinstance(model, type) and issubclass(model, Event)):
+                    data.append(model)
+                elif model.__pydantic_generic_metadata__["origin"] is Event:
+                    data.append(model.__pydantic_generic_metadata__["args"][0])
+                elif model is not Event:
+                    data.append(model)
+            whole_event = (
+                isinstance(value, dict)
+                and value.keys() <= {"name", "output"}
+                and isinstance(value.get("name"), str)
+                and value["name"] in events
+            )
+            models = declared if whole_event else data
             return TypeAdapter(reduce(or_, models)).validate_python(value) if models else value
         flow = self.definition if isinstance(self.definition, Workflow) else self.definition()
         if flow.output_type is not None:
