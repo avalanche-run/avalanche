@@ -368,15 +368,25 @@ class MachinesTable:
 
     @staticmethod
     def reaction_runs(
-        connection: sqlite3.Connection, run_id: str, entry: int, *, after: int, limit: int
+        connection: sqlite3.Connection,
+        run_id: str,
+        entry: int,
+        *,
+        before: int | None,
+        limit: int,
     ) -> tuple[HookRunRecord, ...]:
-        """A page of an entry's reaction runs in number order, without their steps."""
+        """A page of an entry's reaction runs, newest first, without their steps.
+
+        ``before`` is the number the previous page ended on; None starts at the newest.
+        A run that starts between two pages has a higher number, so paging back
+        neither skips nor repeats a run.
+        """
         return tuple(
             HookRunRecord.model_validate_json(row[0])
             for row in connection.execute(
                 "SELECT record_json FROM machine_hook_runs WHERE run_id=? AND entry=? "
-                "AND hook='reaction' AND number>? ORDER BY number LIMIT ?",
-                (run_id, entry, after, limit),
+                "AND hook='reaction' AND (? IS NULL OR number<?) ORDER BY number DESC LIMIT ?",
+                (run_id, entry, before, before, limit),
             )
         )
 

@@ -14,7 +14,7 @@
 
 - The local operator can list and show the runs of a state's reactions, which
   nothing produces yet: `GET /v1/runs/{run}/machine/entries/{entry}/reactions`
-  (paged) and `.../reactions/{reaction}`, and `ava run result RUN_ID --entry N
+  (paged, newest first) and `.../reactions/{reaction}`, and `ava run result RUN_ID --entry N
   --reaction M [--node NAME]` (`reaction=` on the result route). The machine
   view gains `next_tick`, the current state's next tick time, when it has one.
 

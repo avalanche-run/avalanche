@@ -237,9 +237,14 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
             ]
             last = entries[-1].entry if entries else offset
         elif request.op == "reactions":
-            # One more than the page tells whether another page follows.
+            # Newest first: the cursor holds the oldest number served and pages back
+            # from it. One more than the page tells whether an older page follows.
             rows = MachinesTable.reaction_runs(
-                connection, request.run_id, request.entry, after=offset, limit=request.limit + 1
+                connection,
+                request.run_id,
+                request.entry,
+                before=None if request.cursor is None else offset,
+                limit=request.limit + 1,
             )
             items = [run.model_dump(mode="json") for run in rows[: request.limit]]
             last = rows[: request.limit][-1].number if rows else offset
