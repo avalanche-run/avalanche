@@ -465,6 +465,15 @@ def exit_hook(page, url: str, evidence: Path) -> dict:
     for entry in (1, 2):
         exit_at, leave_at = ids.index(f"e{entry}:exit"), ids.index(f"e{entry}:leave")
         assert exit_at + 1 == leave_at, (entry, ids)
+        # The deadline stops when the exit hook starts: its line comes right before
+        # the exit hook's, at the same time.
+        cancelled = ids.index(f"e{entry}:timer:cancelled")
+        assert cancelled + 1 == exit_at, (entry, ids)
+        times = [
+            line(f"e{entry}:{name}").locator("time").get_attribute("datetime")
+            for name in ("timer:cancelled", "exit")
+        ]
+        assert times[0] == times[1], (entry, times)
     expect(line("e3:exit")).to_have_count(0)
     line("e2:leave").scroll_into_view_if_needed()
     page.screenshot(path=str(evidence / "47-exit-hook-run.png"))

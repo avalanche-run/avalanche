@@ -234,7 +234,11 @@ const deployerSpec: MachineSpec = {
         ["retry", "deploying"],
         ["deployed", "live"],
       ],
-      { initial: true, exit_work: "release_lock" },
+      {
+        initial: true,
+        exit_work: "release_lock",
+        timers: [{ target: "live", delay_seconds: 3600 }],
+      },
     ),
     live: lifecycleState("announce", [], { final: true }),
   },

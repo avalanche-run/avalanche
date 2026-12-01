@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: on the run timeline, a state's deadline that stops because its exit
+  hook starts is shown at the time the exit hook started, just before the exit
+  hook's line. It was shown at the time the state was left, after the exit hook
+  had run, so the timeline seemed to go back in time.
+
 - `ava.state(on_exit=work)` gives a state an exit hook: one step or workflow
   that runs on the state's data once a way out is chosen (a deadline, a returned
   event or an outside event), before the next state's entry hook. A state going

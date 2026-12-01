@@ -717,7 +717,11 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
       });
     }
     // The exit hook runs once the way out is chosen, just before the state is left.
+    // The way out is chosen, and the deadlines stop, when it starts; without one,
+    // when the state is left.
     const exit = record?.exit;
+    const chosen = exit ? wallOffset(exit.started_at) : left;
+    const chosenAt = exit ? exit.started_at : (record?.left_at ?? undefined);
     if (exit) {
       const done = exit.outcome ? REACTION_DONE[exit.outcome] : undefined;
       entries.push({
@@ -733,7 +737,7 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
         entry,
         state,
         reaction: "exit",
-        sort: [entry, PHASE_EXIT, left ?? Infinity, 1],
+        sort: [entry, PHASE_EXIT, chosen ?? Infinity, 1],
       });
     }
     if (!transition) continue;
@@ -742,8 +746,8 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
       entries.push({
         id: `e${entry}:timer:fired`,
         kind: "timer-fired",
-        offset: left,
-        at: record?.left_at ?? undefined,
+        offset: chosen,
+        at: chosenAt,
         title: `Timer fired in ${state} → ${transition.to ?? "closed"}`,
         detail: declaration?.timers[0]
           ? `after ${formatDelay(declaration.timers[0].delay_seconds)}`
@@ -752,20 +756,20 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
         entry,
         state,
         arc: { from: state, to: transition.to, event: null, timer: true },
-        sort: [entry, PHASE_EXIT, left ?? Infinity, 0],
+        sort: [entry, PHASE_EXIT, chosen ?? Infinity, 0],
       });
     } else if (hasTimers) {
       entries.push({
         id: `e${entry}:timer:cancelled`,
         kind: "timer-cancelled",
-        offset: left,
-        at: record?.left_at ?? undefined,
+        offset: chosen,
+        at: chosenAt,
         title: `Timer cancelled in ${state}`,
         detail: "the state entry left before it fired",
         tone: "muted",
         entry,
         state,
-        sort: [entry, PHASE_EXIT, left ?? Infinity, 0],
+        sort: [entry, PHASE_EXIT, chosen ?? Infinity, 0],
       });
     }
     if (transition.source === "cancel") {
