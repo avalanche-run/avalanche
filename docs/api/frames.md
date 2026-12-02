@@ -104,6 +104,20 @@ A frame written in a machine belongs to the state entry that wrote it: its
 entry hook, its reactions and its exit hook alike. Only the reference travels
 as the state's data.
 
+## Previewing a frame
+
+In the web UI, a finished step that returned a frame (alone or inside its
+result) shows the frame's rows, chunks and stored size, and a table of its
+columns with their types and its first 50 rows. A machine state entry's steps
+show it the same way.
+
+The local operator serves the preview with the `PreviewFrame` call of its API,
+which takes the frame reference from the step's result. It reads only the
+manifest and the first row group (about 16 MiB of data) of the first chunk, so a
+preview costs the same for a frame of any size. It returns at most 50 rows, 100
+columns, 256 characters per cell and 256 KiB of rows; anything cut is marked
+"Truncated preview". A frame whose run was deleted is not found.
+
 ## Storage
 
 A returned frame is split into chunks of about 128 MiB of in-memory Arrow

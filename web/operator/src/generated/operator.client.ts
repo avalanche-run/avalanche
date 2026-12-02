@@ -9,6 +9,8 @@ import type { WatchRunStatusRequestV2 } from "./operator";
 import type { ReadRunOutputArtifactRequestV2 } from "./operator";
 import type { RunOutputArtifactPageV2 } from "./operator";
 import type { ListRunOutputArtifactsRequestV2 } from "./operator";
+import type { FramePreviewV2 } from "./operator";
+import type { PreviewFrameRequestV2 } from "./operator";
 import type { RunResultV2 } from "./operator";
 import type { GetRunResultRequestV2 } from "./operator";
 import type { ActivityDetailChunkV2 } from "./operator";
@@ -213,6 +215,13 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: GetRunResult
      */
     getRunResult(input: GetRunResultRequestV2, options?: RpcOptions): UnaryCall<GetRunResultRequestV2, RunResultV2>;
+    /**
+     * The schema and first rows of a data frame a result refers to, read from its
+     * first chunk only. Bounded by the server in rows, columns, cell text and bytes.
+     *
+     * @generated from protobuf rpc: PreviewFrame
+     */
+    previewFrame(input: PreviewFrameRequestV2, options?: RpcOptions): UnaryCall<PreviewFrameRequestV2, FramePreviewV2>;
     /**
      * @generated from protobuf rpc: ListRunOutputArtifacts
      */
@@ -459,24 +468,34 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
         return stackIntercept<GetRunResultRequestV2, RunResultV2>("unary", this._transport, method, opt, input);
     }
     /**
+     * The schema and first rows of a data frame a result refers to, read from its
+     * first chunk only. Bounded by the server in rows, columns, cell text and bytes.
+     *
+     * @generated from protobuf rpc: PreviewFrame
+     */
+    previewFrame(input: PreviewFrameRequestV2, options?: RpcOptions): UnaryCall<PreviewFrameRequestV2, FramePreviewV2> {
+        const method = this.methods[25], opt = this._transport.mergeOptions(options);
+        return stackIntercept<PreviewFrameRequestV2, FramePreviewV2>("unary", this._transport, method, opt, input);
+    }
+    /**
      * @generated from protobuf rpc: ListRunOutputArtifacts
      */
     listRunOutputArtifacts(input: ListRunOutputArtifactsRequestV2, options?: RpcOptions): UnaryCall<ListRunOutputArtifactsRequestV2, RunOutputArtifactPageV2> {
-        const method = this.methods[25], opt = this._transport.mergeOptions(options);
+        const method = this.methods[26], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRunOutputArtifactsRequestV2, RunOutputArtifactPageV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: ReadRunOutputArtifact
      */
     readRunOutputArtifact(input: ReadRunOutputArtifactRequestV2, options?: RpcOptions): ServerStreamingCall<ReadRunOutputArtifactRequestV2, RunOutputArtifactChunkV2> {
-        const method = this.methods[26], opt = this._transport.mergeOptions(options);
+        const method = this.methods[27], opt = this._transport.mergeOptions(options);
         return stackIntercept<ReadRunOutputArtifactRequestV2, RunOutputArtifactChunkV2>("serverStreaming", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: WatchRunStatus
      */
     watchRunStatus(input: WatchRunStatusRequestV2, options?: RpcOptions): ServerStreamingCall<WatchRunStatusRequestV2, RunStatusEnvelopeV2> {
-        const method = this.methods[27], opt = this._transport.mergeOptions(options);
+        const method = this.methods[28], opt = this._transport.mergeOptions(options);
         return stackIntercept<WatchRunStatusRequestV2, RunStatusEnvelopeV2>("serverStreaming", this._transport, method, opt, input);
     }
 }

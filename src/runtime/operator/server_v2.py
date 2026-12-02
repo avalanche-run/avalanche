@@ -22,6 +22,7 @@ import grpc
 from pydantic_core import to_jsonable_python
 from ulid import ULID
 
+from avalanche._frames import MAX_PREVIEW_ROWS, FrameRef
 from avalanche.integrations.providers import (
     ProviderNotInstalledError,
     ProviderNotSignedInError,
@@ -1718,6 +1719,40 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
                 self._result_file_descriptor(request.run_id, item, run_sequence)
                 for item in payload.files
             ],
+        )
+
+    def PreviewFrame(self, request, context):  # noqa: N802
+        from pydantic import ValidationError
+
+        try:
+            ref = FrameRef.model_validate_json(request.frame_ref_json)
+        except ValidationError as exc:
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                f"Not a frame reference ({exc.error_count()} invalid fields)",
+            )
+        max_rows = min(request.max_rows or MAX_PREVIEW_ROWS, MAX_PREVIEW_ROWS)
+        try:
+            preview = self._op.preview_frame(ref, max_rows=max_rows)
+        except FileNotFoundError:
+            context.abort(
+                grpc.StatusCode.NOT_FOUND,
+                f"Frame {ref.sha256[:12]} of run {ref.owner.run} is not stored here "
+                "(its run may have been deleted)",
+            )
+        except (OSError, ValueError) as exc:
+            context.abort(grpc.StatusCode.DATA_LOSS, f"Frame {ref.sha256[:12]}: {exc}")
+        return pb.FramePreviewV2(
+            frame_type=preview.type,
+            columns=[
+                pb.FrameColumnV2(name=column.name, type=column.type)
+                for column in preview.columns
+            ],
+            rows_json=preview.rows_json(),
+            total_rows=preview.total_rows,
+            total_columns=preview.total_columns,
+            chunks=preview.chunks,
+            truncated=preview.truncated,
         )
 
     def _result_file_descriptor(

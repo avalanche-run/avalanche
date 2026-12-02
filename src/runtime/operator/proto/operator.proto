@@ -67,6 +67,9 @@ service OperatorServiceV2 {
   rpc ReadActivityDetail(ReadActivityDetailRequestV2)
       returns (stream ActivityDetailChunkV2);
   rpc GetRunResult(GetRunResultRequestV2) returns (RunResultV2);
+  // The schema and first rows of a data frame a result refers to, read from its
+  // first chunk only. Bounded by the server in rows, columns, cell text and bytes.
+  rpc PreviewFrame(PreviewFrameRequestV2) returns (FramePreviewV2);
   rpc ListRunOutputArtifacts(ListRunOutputArtifactsRequestV2)
       returns (RunOutputArtifactPageV2);
   rpc ReadRunOutputArtifact(ReadRunOutputArtifactRequestV2)
@@ -865,6 +868,35 @@ message RunResultV2 {
   // The folder on the operator's machine that keeps its workspaces. A client on
   // that machine binds the result's local workspace references inside it.
   string workspace_root = 6;
+}
+
+message PreviewFrameRequestV2 {
+  // The frame reference exactly as a result carries it (its "kind": "frame" value).
+  string frame_ref_json = 1;
+  // How many rows to show, 1 to 50; 0 or more than 50 means 50.
+  uint32 max_rows = 2;
+}
+
+message FrameColumnV2 {
+  string name = 1;
+  // The column type as the frame's library names it, such as "Int64" or "String".
+  string type = 2;
+}
+
+// A bounded, display-only preview of a stored frame, never the frame itself.
+message FramePreviewV2 {
+  // "polars.DataFrame", "pyarrow.Table", "pyarrow.RecordBatch" or "dataframely.DataFrame".
+  string frame_type = 1;
+  // The first columns, at most 100.
+  repeated FrameColumnV2 columns = 2;
+  // A JSON array of at most 50 rows, each an array of cells in column order:
+  // text, numbers, booleans or null. At most 256 KiB.
+  string rows_json = 3;
+  uint64 total_rows = 4;
+  uint32 total_columns = 5;
+  uint32 chunks = 6;
+  // Columns, rows or a cell's text were cut to fit the bounds.
+  bool truncated = 7;
 }
 
 message RunOutputArtifactDescriptorV2 {

@@ -1372,7 +1372,7 @@ function AgentAndStepInspector({
                     )}
                   />
                 ) : (
-                  <StepRunValues node={node} result={stepResult} />
+                  <StepRunValues api={api} node={node} result={stepResult} />
                 )
               ) : definitionUnavailable ? (
                 <p className="px-5 text-[11px] text-muted">{definitionUnavailable}</p>
@@ -1414,5 +1414,5 @@ function MapItemStepValues({
   entry?: number;
 }) {
   const result = useStepResult(api, runId, item, entry);
-  return <StepRunValues node={item} result={result} />;
+  return <StepRunValues api={api} node={item} result={result} />;
 }

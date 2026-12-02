@@ -16,6 +16,8 @@ export type {
   StructuralBaseline,
 } from "./api";
 export type { RunResultTarget } from "./stepIo";
+// Data frames a result refers to, and the bounded preview `OperatorApi.previewFrame` returns.
+export type { FramePreview, FramePreviewCell, FrameRef } from "./framePreview";
 // The shared result codec, for hosts whose result route returns it (Delta's `/result`).
 export { decodeRunResultValue } from "./stepIo";
 export type { EvaluationRecord, EvaluationResult } from "./evaluations";

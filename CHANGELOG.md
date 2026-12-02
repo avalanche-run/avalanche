@@ -22,6 +22,14 @@
   frees the table's files. They read the table catalog beside the state database,
   with or without a running operator, and print JSON with `--json`. See
   [the CLI reference](docs/api/cli.md).
+- The web UI previews data frames. A finished step that returned a frame (alone
+  or inside its result) shows the frame's rows, chunks and stored size, its
+  column names and types, and its first 50 rows, in a flow run and in a machine
+  state entry's steps. The local operator reads only the start of the frame's
+  first chunk, so a preview of a frame of any size stays fast and small: at most
+  50 rows, 100 columns and 256 characters per cell, marked "Truncated preview"
+  when something was cut. The operator API call is `PreviewFrame`.
+
 - A step can return a data frame of any size (`pl.DataFrame`, `pa.Table`,
   `pa.RecordBatch` or a dataframely frame), alone or inside a model, dataclass or
   container. The local operator stores it as Parquet chunks of about 128 MiB plus

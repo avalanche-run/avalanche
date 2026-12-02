@@ -1249,6 +1249,40 @@ class RunResultV2(_message.Message):
     workspace_root: str
     def __init__(self, cursor: _Optional[_Union[LifecycleCursorV2, _Mapping]] = ..., run_id: _Optional[str] = ..., value: _Optional[_Union[ResultValueV2, _Mapping]] = ..., files: _Optional[_Iterable[_Union[ResultFileDescriptorV2, _Mapping]]] = ..., scope_ref: _Optional[_Union[ScopeReferenceV2, _Mapping]] = ..., workspace_root: _Optional[str] = ...) -> None: ...
 
+class PreviewFrameRequestV2(_message.Message):
+    __slots__ = ("frame_ref_json", "max_rows")
+    FRAME_REF_JSON_FIELD_NUMBER: _ClassVar[int]
+    MAX_ROWS_FIELD_NUMBER: _ClassVar[int]
+    frame_ref_json: str
+    max_rows: int
+    def __init__(self, frame_ref_json: _Optional[str] = ..., max_rows: _Optional[int] = ...) -> None: ...
+
+class FrameColumnV2(_message.Message):
+    __slots__ = ("name", "type")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    type: str
+    def __init__(self, name: _Optional[str] = ..., type: _Optional[str] = ...) -> None: ...
+
+class FramePreviewV2(_message.Message):
+    __slots__ = ("frame_type", "columns", "rows_json", "total_rows", "total_columns", "chunks", "truncated")
+    FRAME_TYPE_FIELD_NUMBER: _ClassVar[int]
+    COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    ROWS_JSON_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_ROWS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_COLUMNS_FIELD_NUMBER: _ClassVar[int]
+    CHUNKS_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    frame_type: str
+    columns: _containers.RepeatedCompositeFieldContainer[FrameColumnV2]
+    rows_json: str
+    total_rows: int
+    total_columns: int
+    chunks: int
+    truncated: bool
+    def __init__(self, frame_type: _Optional[str] = ..., columns: _Optional[_Iterable[_Union[FrameColumnV2, _Mapping]]] = ..., rows_json: _Optional[str] = ..., total_rows: _Optional[int] = ..., total_columns: _Optional[int] = ..., chunks: _Optional[int] = ..., truncated: bool = ...) -> None: ...
+
 class RunOutputArtifactDescriptorV2(_message.Message):
     __slots__ = ("artifact_ref", "name", "media_type")
     ARTIFACT_REF_FIELD_NUMBER: _ClassVar[int]

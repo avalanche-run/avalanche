@@ -171,6 +171,11 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.GetRunResultRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.RunResultV2.FromString,
                 _registered_method=True)
+        self.PreviewFrame = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/PreviewFrame',
+                request_serializer=operator__pb2.PreviewFrameRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.FramePreviewV2.FromString,
+                _registered_method=True)
         self.ListRunOutputArtifacts = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/ListRunOutputArtifacts',
                 request_serializer=operator__pb2.ListRunOutputArtifactsRequestV2.SerializeToString,
@@ -377,6 +382,14 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def PreviewFrame(self, request, context):
+        """The schema and first rows of a data frame a result refers to, read from its
+        first chunk only. Bounded by the server in rows, columns, cell text and bytes.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ListRunOutputArtifacts(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -522,6 +535,11 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.GetRunResult,
                     request_deserializer=operator__pb2.GetRunResultRequestV2.FromString,
                     response_serializer=operator__pb2.RunResultV2.SerializeToString,
+            ),
+            'PreviewFrame': grpc.unary_unary_rpc_method_handler(
+                    servicer.PreviewFrame,
+                    request_deserializer=operator__pb2.PreviewFrameRequestV2.FromString,
+                    response_serializer=operator__pb2.FramePreviewV2.SerializeToString,
             ),
             'ListRunOutputArtifacts': grpc.unary_unary_rpc_method_handler(
                     servicer.ListRunOutputArtifacts,
@@ -1226,6 +1244,33 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/GetRunResult',
             operator__pb2.GetRunResultRequestV2.SerializeToString,
             operator__pb2.RunResultV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def PreviewFrame(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/PreviewFrame',
+            operator__pb2.PreviewFrameRequestV2.SerializeToString,
+            operator__pb2.FramePreviewV2.FromString,
             options,
             channel_credentials,
             insecure,

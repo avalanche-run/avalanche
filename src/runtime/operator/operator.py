@@ -36,7 +36,13 @@ from uuid import uuid4
 from pydantic import JsonValue
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
-from avalanche._frames import LAKE_FOLDER_NAME
+from avalanche._frames import (
+    LAKE_FOLDER_NAME,
+    FramePreview,
+    FrameRef,
+    LocalFrameStore,
+    preview_frame,
+)
 from avalanche.classifier.models import (
     ChoiceAnswer,
     ClassifierDeclaration,
@@ -1959,6 +1965,14 @@ class Operator:
         """Loads saved outputs and binds what they refer to their read-only copies."""
         return self._step_outputs.provider(self._frame_lake.root)
 
+    def preview_frame(self, ref: FrameRef, *, max_rows: int) -> FramePreview:
+        """The schema and first rows of a frame in this operator's lake, from one chunk.
+
+        Raises ``FileNotFoundError`` when the frame is not there (its run was
+        deleted, or the reference names no stored frame).
+        """
+        return preview_frame(ref, LocalFrameStore(self._frame_lake.root), max_rows=max_rows)
+
     def get_run_result(
         self,
         run_id: str,
@@ -2545,9 +2559,7 @@ class Operator:
                 *self._input_files.restore_used_files(kept_input.values(), request.input_files),
                 *input_files,
             ),
-            assignment=self._step_outputs.rerun_assignment(
-                rerun, index, self._frame_lake.root
-            ),
+            assignment=self._step_outputs.rerun_assignment(rerun, index, self._frame_lake.root),
         )
 
     def _await_rerun_check(self, handle: _RunHandle) -> None:
@@ -4613,11 +4625,7 @@ class Operator:
         rollback = _PublicationRollback.capture(self, run, changed_node_ids, trace_node_ids)
         try:
             terminal_seal_appended = False
-            if (
-                run.status
-                in TERMINAL_RUN_STATUSES
-                and run.terminal_seal is None
-            ):
+            if run.status in TERMINAL_RUN_STATUSES and run.terminal_seal is None:
                 terminal_sequence = self._run_activity_sequences.get(run.run_id, 0)
                 terminal_sequence += activity_count + 1
                 run.terminal_seal = TerminalSealDescriptor(

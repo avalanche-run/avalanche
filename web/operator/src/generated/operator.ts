@@ -2188,6 +2188,82 @@ export interface RunResultV2 {
     workspaceRoot: string;
 }
 /**
+ * @generated from protobuf message avalanche.operator.PreviewFrameRequestV2
+ */
+export interface PreviewFrameRequestV2 {
+    /**
+     * The frame reference exactly as a result carries it (its "kind": "frame" value).
+     *
+     * @generated from protobuf field: string frame_ref_json = 1
+     */
+    frameRefJson: string;
+    /**
+     * How many rows to show, 1 to 50; 0 means 50.
+     *
+     * @generated from protobuf field: uint32 max_rows = 2
+     */
+    maxRows: number;
+}
+/**
+ * @generated from protobuf message avalanche.operator.FrameColumnV2
+ */
+export interface FrameColumnV2 {
+    /**
+     * @generated from protobuf field: string name = 1
+     */
+    name: string;
+    /**
+     * The column type as the frame's library names it, such as "Int64" or "String".
+     *
+     * @generated from protobuf field: string type = 2
+     */
+    type: string;
+}
+/**
+ * A bounded, display-only preview of a stored frame, never the frame itself.
+ *
+ * @generated from protobuf message avalanche.operator.FramePreviewV2
+ */
+export interface FramePreviewV2 {
+    /**
+     * "polars.DataFrame", "pyarrow.Table", "pyarrow.RecordBatch" or "dataframely.DataFrame".
+     *
+     * @generated from protobuf field: string frame_type = 1
+     */
+    frameType: string;
+    /**
+     * The first columns, at most 100.
+     *
+     * @generated from protobuf field: repeated avalanche.operator.FrameColumnV2 columns = 2
+     */
+    columns: FrameColumnV2[];
+    /**
+     * A JSON array of at most 50 rows, each an array of cells in column order:
+     * text, numbers, booleans or null. At most 256 KiB.
+     *
+     * @generated from protobuf field: string rows_json = 3
+     */
+    rowsJson: string;
+    /**
+     * @generated from protobuf field: uint64 total_rows = 4
+     */
+    totalRows: string;
+    /**
+     * @generated from protobuf field: uint32 total_columns = 5
+     */
+    totalColumns: number;
+    /**
+     * @generated from protobuf field: uint32 chunks = 6
+     */
+    chunks: number;
+    /**
+     * Columns, rows or a cell's text were cut to fit the bounds.
+     *
+     * @generated from protobuf field: bool truncated = 7
+     */
+    truncated: boolean;
+}
+/**
  * @generated from protobuf message avalanche.operator.RunOutputArtifactDescriptorV2
  */
 export interface RunOutputArtifactDescriptorV2 {
@@ -8852,6 +8928,211 @@ class RunResultV2$Type extends MessageType<RunResultV2> {
  */
 export const RunResultV2 = new RunResultV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class PreviewFrameRequestV2$Type extends MessageType<PreviewFrameRequestV2> {
+    constructor() {
+        super("avalanche.operator.PreviewFrameRequestV2", [
+            { no: 1, name: "frame_ref_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "max_rows", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PreviewFrameRequestV2>): PreviewFrameRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.frameRefJson = "";
+        message.maxRows = 0;
+        if (value !== undefined)
+            reflectionMergePartial<PreviewFrameRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PreviewFrameRequestV2): PreviewFrameRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string frame_ref_json */ 1:
+                    message.frameRefJson = reader.string();
+                    break;
+                case /* uint32 max_rows */ 2:
+                    message.maxRows = reader.uint32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PreviewFrameRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string frame_ref_json = 1; */
+        if (message.frameRefJson !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.frameRefJson);
+        /* uint32 max_rows = 2; */
+        if (message.maxRows !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.maxRows);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.PreviewFrameRequestV2
+ */
+export const PreviewFrameRequestV2 = new PreviewFrameRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class FrameColumnV2$Type extends MessageType<FrameColumnV2> {
+    constructor() {
+        super("avalanche.operator.FrameColumnV2", [
+            { no: 1, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "type", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<FrameColumnV2>): FrameColumnV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.name = "";
+        message.type = "";
+        if (value !== undefined)
+            reflectionMergePartial<FrameColumnV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: FrameColumnV2): FrameColumnV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string name */ 1:
+                    message.name = reader.string();
+                    break;
+                case /* string type */ 2:
+                    message.type = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: FrameColumnV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string name = 1; */
+        if (message.name !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.name);
+        /* string type = 2; */
+        if (message.type !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.type);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.FrameColumnV2
+ */
+export const FrameColumnV2 = new FrameColumnV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class FramePreviewV2$Type extends MessageType<FramePreviewV2> {
+    constructor() {
+        super("avalanche.operator.FramePreviewV2", [
+            { no: 1, name: "frame_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "columns", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => FrameColumnV2 },
+            { no: 3, name: "rows_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "total_rows", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 5, name: "total_columns", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 6, name: "chunks", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 7, name: "truncated", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<FramePreviewV2>): FramePreviewV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.frameType = "";
+        message.columns = [];
+        message.rowsJson = "";
+        message.totalRows = "0";
+        message.totalColumns = 0;
+        message.chunks = 0;
+        message.truncated = false;
+        if (value !== undefined)
+            reflectionMergePartial<FramePreviewV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: FramePreviewV2): FramePreviewV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string frame_type */ 1:
+                    message.frameType = reader.string();
+                    break;
+                case /* repeated avalanche.operator.FrameColumnV2 columns */ 2:
+                    message.columns.push(FrameColumnV2.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* string rows_json */ 3:
+                    message.rowsJson = reader.string();
+                    break;
+                case /* uint64 total_rows */ 4:
+                    message.totalRows = reader.uint64().toString();
+                    break;
+                case /* uint32 total_columns */ 5:
+                    message.totalColumns = reader.uint32();
+                    break;
+                case /* uint32 chunks */ 6:
+                    message.chunks = reader.uint32();
+                    break;
+                case /* bool truncated */ 7:
+                    message.truncated = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: FramePreviewV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string frame_type = 1; */
+        if (message.frameType !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.frameType);
+        /* repeated avalanche.operator.FrameColumnV2 columns = 2; */
+        for (let i = 0; i < message.columns.length; i++)
+            FrameColumnV2.internalBinaryWrite(message.columns[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* string rows_json = 3; */
+        if (message.rowsJson !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.rowsJson);
+        /* uint64 total_rows = 4; */
+        if (message.totalRows !== "0")
+            writer.tag(4, WireType.Varint).uint64(message.totalRows);
+        /* uint32 total_columns = 5; */
+        if (message.totalColumns !== 0)
+            writer.tag(5, WireType.Varint).uint32(message.totalColumns);
+        /* uint32 chunks = 6; */
+        if (message.chunks !== 0)
+            writer.tag(6, WireType.Varint).uint32(message.chunks);
+        /* bool truncated = 7; */
+        if (message.truncated !== false)
+            writer.tag(7, WireType.Varint).bool(message.truncated);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.FramePreviewV2
+ */
+export const FramePreviewV2 = new FramePreviewV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class RunOutputArtifactDescriptorV2$Type extends MessageType<RunOutputArtifactDescriptorV2> {
     constructor() {
         super("avalanche.operator.RunOutputArtifactDescriptorV2", [
@@ -9934,6 +10215,7 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "ListEvaluations", options: {}, I: ListEvaluationsRequestV2, O: EvaluationListV2 },
     { name: "ReadActivityDetail", serverStreaming: true, options: {}, I: ReadActivityDetailRequestV2, O: ActivityDetailChunkV2 },
     { name: "GetRunResult", options: {}, I: GetRunResultRequestV2, O: RunResultV2 },
+    { name: "PreviewFrame", options: {}, I: PreviewFrameRequestV2, O: FramePreviewV2 },
     { name: "ListRunOutputArtifacts", options: {}, I: ListRunOutputArtifactsRequestV2, O: RunOutputArtifactPageV2 },
     { name: "ReadRunOutputArtifact", serverStreaming: true, options: {}, I: ReadRunOutputArtifactRequestV2, O: RunOutputArtifactChunkV2 },
     { name: "WatchRunStatus", serverStreaming: true, options: {}, I: WatchRunStatusRequestV2, O: RunStatusEnvelopeV2 }

@@ -15,7 +15,9 @@ import { runKeyLabel } from "./runKey";
 import { DescriptorPageOrder, TRIGGER_KINDS, type TriggerKind } from "./model";
 import { mapEvaluationRecord, type EvaluationRecord } from "./evaluations";
 import { parseTraceHeaderNative } from "./agentTrace/common";
+import { mapFramePreview, type FramePreview, type FrameRef } from "./framePreview";
 import { mapStepIo, parseRunResultDocument, type RunResultTarget } from "./stepIo";
+
 import { isUnknownRecord } from "./guards";
 import { callStarts } from "./callNodes";
 import {
@@ -209,6 +211,9 @@ import type {
   MachineStateEntryEvent,
 } from "./machine";
 
+/** Rows a frame preview asks for: the most any host serves. */
+const FRAME_PREVIEW_ROWS = 50;
+
 /** One parent-to-child edge: `nodeId` is the parent's start node that created or attached to the child. */
 export interface RunLink {
   parentRunId: string;
@@ -312,6 +317,12 @@ export interface OperatorApi {
     target?: RunResultTarget,
     signal?: AbortSignal,
   ): Promise<JsonValue>;
+  /**
+   * The schema and first rows (at most 50) of a data frame a result refers to,
+   * read by the host from the frame's first chunk only. Hosts without it show
+   * the frame's size and shape from its reference alone.
+   */
+  previewFrame?(ref: FrameRef, signal?: AbortSignal): Promise<FramePreview>;
   /** Native call/start_run lineage: the runs that started this run and those it started. */
   getRunLinks?(runId: string, signal?: AbortSignal): Promise<RunLinks>;
   /**
@@ -1248,6 +1259,14 @@ export class GrpcWebOperatorApi implements OperatorApi {
     ).response;
     if (response.runId !== runId || !response.value) throw new Error("Invalid run result");
     return parseRunResultDocument(response.value.valueJson);
+  }
+
+  async previewFrame(ref: FrameRef, signal?: AbortSignal): Promise<FramePreview> {
+    const response = await this.client.previewFrame(
+      { frameRefJson: JSON.stringify(ref.json), maxRows: FRAME_PREVIEW_ROWS },
+      signal ? { abort: signal } : undefined,
+    ).response;
+    return mapFramePreview(response);
   }
 
   async getRunLinks(runId: string, signal?: AbortSignal): Promise<RunLinks> {

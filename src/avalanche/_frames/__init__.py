@@ -54,6 +54,13 @@ from ._models import (
     chunk_key,
     manifest_key,
 )
+from ._preview import (
+    MAX_PREVIEW_ROWS,
+    MAX_PREVIEW_ROWS_BYTES,
+    FrameColumn,
+    FramePreview,
+    preview_frame,
+)
 from ._scope import (
     FrameScope,
     FrameScopeError,
@@ -73,6 +80,11 @@ __all__ = [
     "restore_step_value",
     "with_frame_arguments",
     "CHUNK_KEY_PATTERN",
+    "MAX_PREVIEW_ROWS",
+    "MAX_PREVIEW_ROWS_BYTES",
+    "FrameColumn",
+    "FramePreview",
+    "preview_frame",
     "DEFAULT_TARGET_BYTES",
     "FRAME_FORMAT_VERSION",
     "FRAME_TYPES",
