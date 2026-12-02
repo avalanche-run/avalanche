@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Delta can count each org's stored table bytes for an hour from its own
+  records (table commits, the project deletion record), never by listing
+  storage, and write them to `delta/{org}/_usage/hourly/{day}/{hh}.json`.
+  An upload never committed is not counted, and table writes cost the same as
+  before. The hourly loop stays off until a later release; frames and the
+  storage cap follow too.
 - `ava storage usage` reports the bytes the local operator keeps in `lake/`:
   the total, by kind (frames, tables, other) and by table, with `--json` for
   scripts. It adds up the operator's own records instead of listing folders,
