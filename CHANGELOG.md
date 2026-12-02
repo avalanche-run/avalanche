@@ -8,6 +8,13 @@
   that lists it (Delta Lake's VACUUM rule with a 7-day retention, plus holds).
   Nothing calls it yet: named tables are append-only until a commit can replace
   files, so no file is ever replaced today.
+
+- On Delta, table data files that were uploaded but never committed (a step
+  killed between its upload and its commit) are deleted about a minute after
+  their upload links expire, and are never counted as storage. A commit that
+  arrives after its files were deleted fails with `upload_expired`; the
+  step's retry uploads them again.
+
 - A reaction to an event in a state whose data is still the machine input now
   receives the event's data. A step such as `seen(case: Ticket, note: Note)`
   gets the machine input in `case` and the event's data in `note`; before, `note`
