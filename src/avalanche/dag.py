@@ -1996,14 +1996,22 @@ def machine_work_inputs(
     skip_param_names: Collection[str],
     position_consuming_param_names: Collection[str],
     resolved_kwargs: Collection[str],
+    *,
+    state_data_is_input: bool,
 ) -> list[tuple[inspect.Parameter, Any]]:
     """Pair what a machine hands a root step of a state's work with its free inputs.
 
     The state's data goes to the step's first free data parameter. In a reaction to
     an event, the event's data goes to the second; a step that declares one input
     gets only the state's data. A null value with nothing after it is not handed over.
+
+    Until a transition carries data, the state's data is the machine input. A step
+    that takes the machine input through its `BaseInput` parameter already has it
+    there, so the event's data goes to the step's first free data parameter.
     """
     values = [state_data, event_data]
+    if state_data_is_input and _takes_machine_input(fn):
+        values = [event_data]
     while values and values[-1] is None:
         values.pop()
     if not values:
@@ -2016,6 +2024,16 @@ def machine_work_inputs(
         and parameter.name not in resolved_kwargs
     ]
     return list(zip(free, values))
+
+
+def _takes_machine_input(fn: Callable[..., Any]) -> bool:
+    from .runtime import BaseInput
+
+    return any(
+        _safe_issubclass(annotation, BaseInput)
+        for name, annotation in get_type_hints(fn).items()
+        if name != "return"
+    )
 
 
 def machine_work_value(parameter: inspect.Parameter, value: Any) -> Any:
@@ -2786,6 +2804,7 @@ class Workflow:
                             skip_param_names,
                             position_consuming_params,
                             resolved_kwargs,
+                            state_data_is_input=hooks.machine_payload is None,
                         )
                     ]
                 implicit_args, implicit_kwargs = _bind_implicit_parent_results(

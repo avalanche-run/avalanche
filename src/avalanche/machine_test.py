@@ -760,6 +760,7 @@ class MachineTest:
                         skipped,
                         consuming,
                         kwargs,
+                        state_data_is_input=self._payload is None,
                     )
                 ]
             args, implicit = _bind_implicit_parent_results(

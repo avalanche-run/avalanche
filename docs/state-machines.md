@@ -192,7 +192,10 @@ The [support desk example](../examples/support_desk.py) is this machine.
 - **What the work receives.** The state's data first, then the event's data:
   `def triage(opened: Opened, comment: Comment)`. Work that declares one input
   receives only the state's data. The state's data is not replaced by the
-  event's: the next event, tick or state sees the same data.
+  event's: the next event, tick or state sees the same data. Until a transition
+  carries data, the state's data is the machine input, which the work takes
+  through its `BaseInput` parameter: `def seen(case: Ticket, note: Note)` gets
+  the machine input and the event's data.
 - **Moving on.** To run work and then move, the work returns an event the state
   has a transition for (`emits=` on the step), as an entry hook does. A
   returned event never starts another reaction.

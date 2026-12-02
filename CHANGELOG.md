@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A reaction to an event in a state whose data is still the machine input now
+  receives the event's data. A step such as `seen(case: Ticket, note: Note)`
+  gets the machine input in `case` and the event's data in `note`; before, `note`
+  got the state's data instead (nothing on the local operator, the machine
+  input on Delta) and the reaction failed. Both hosts share the fix.
+
 - Delta's hourly storage count now includes data frames: each manifest and
   its distinct chunks once per owner, whether the frame crossed workers by the
   broker or by object storage, or was passed on unchanged. Frames leave the
