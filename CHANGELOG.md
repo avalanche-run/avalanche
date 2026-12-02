@@ -30,13 +30,12 @@
   got the state's data instead (nothing on the local operator, the machine
   input on Delta) and the reaction failed. Both hosts share the fix.
 
-- Delta can now refuse new data at an org's storage cap (1 TB unless raised):
-  once the org's latest hourly storage total reaches it, new table data fails
-  with `StorageLimitError(storage)`, and a step that returns a new data frame
-  fails with `storage_limit:storage` and is not retried. Stored data stays
-  readable and is never deleted to make room. The hourly count is still off
-  by default, so the cap does not apply yet; a later release turns it on. The
-  local operator has no cap.
+- Delta now counts each org's storage every hour by default, on one API
+  replica at a time. Once an org's latest hourly total reaches its cap (1 TB
+  unless raised), Delta refuses new table data with
+  `StorageLimitError(storage)`, and a step that returns a new data frame fails
+  with `storage_limit:storage` and is not retried. Stored data stays readable
+  and is never deleted to make room. The local operator has no cap.
 
 - Delta's hourly storage count now includes data frames: each manifest and
   its distinct chunks once per owner, whether the frame crossed workers by the
