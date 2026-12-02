@@ -1022,3 +1022,111 @@ def test_machine_work_failure_retry_and_undeclared_event():
     handle = ordinary().run()
     assert isinstance(handle.exception(timeout=5), ava.NonRetryableError)
     assert calls == ["attempt"]
+
+
+def test_frames_between_state_entries_and_agent_steps(tmp_path, monkeypatch):
+    """Entry-owned frames cross machine state entries; agent steps pass run-owned frames."""
+    pytest.importorskip("polars")
+    import hashlib
+    import time
+
+    from runtime.operator.models import RunStatus
+    from runtime.operator.operator import Operator, RunResultNotReadyError
+
+    journal = tmp_path / "agent.txt"
+    monkeypatch.setenv("FRAMES_AGENT_JOURNAL", str(journal))
+    fixture = SDK / "test" / "fixtures" / "frames_flows.py"
+    op = Operator(
+        [str(fixture)],
+        watch=False,
+        schedule=False,
+        webhook_port=0,
+        state_db=tmp_path / "state.db",
+    )
+    lake = tmp_path / "lake"
+    rows = 10_000
+    scores = [(i % 7) * 2 for i in range(rows)]
+
+    def wait_for(predicate):
+        until = time.monotonic() + 90
+        while time.monotonic() < until:
+            result = predicate()
+            if result:
+                return result
+            assert op.fatal_error is None, op.fatal_error
+            time.sleep(0.05)
+        raise AssertionError("frames run did not progress")
+
+    def stored(run_id, **where):
+        def ready():
+            try:
+                return json.loads(op._get_run_result_payload(run_id, **where).value_json)
+            except RunResultNotReadyError:
+                return None
+
+        return wait_for(ready)["value"]
+
+    def frame_ref(value):
+        # An event result is a model: its output field holds the frame reference.
+        if value["kind"] == "dict":
+            value = dict(value["items"])["output"]
+        assert value["kind"] == "frame", value
+        return value
+
+    def frames_under(prefix):
+        return sorted(path.relative_to(lake) for path in prefix.rglob("*") if path.is_file())
+
+    def assert_stored(ref, run_id, entry):
+        assert ref["owner"] == {"run": run_id, "entry": entry}
+        owner = lake / "runs" / run_id / ("" if entry is None else f"entries/{entry}")
+        manifest = owner / ref["manifest"]
+        data = manifest.read_bytes()
+        assert hashlib.sha256(data).hexdigest() == ref["sha256"]
+        assert manifest.name == ref["sha256"][2:] + ".frame.json"
+        for chunk in json.loads(data)["chunks"]:
+            digest = hashlib.sha256((owner / chunk["key"]).read_bytes()).hexdigest()
+            assert digest == chunk["sha256"]
+
+    try:
+        run = op.start_run("frames_order", input={"order": 1, "journal": str(journal)})
+        loaded = frame_ref(stored(run, entry=1))
+        assert_stored(loaded, run, 1)
+        assert loaded["rows"] == rows
+        scored = frame_ref(stored(run, entry=2))
+        assert_stored(scored, run, 2)
+        snapshot = frame_ref(stored(run, entry=2, exit=True))
+        assert_stored(snapshot, run, 2)
+        assert snapshot["rows"] == 10
+        # Entry 3 read entry 2's frame chunk by chunk: the exact sum of its scores.
+        assert stored(run, entry=3) == {"kind": "scalar", "value": sum(scores)}
+        wait_for(lambda: op.get_run(run).status == RunStatus.WAITING)
+        op._machine_host.send(run, "peek", {}, "peek-1")
+        peeked = frame_ref(stored(run, entry=3, reaction=1))
+        assert_stored(peeked, run, 3)
+        assert peeked["rows"] == scores.count(12)
+        op._machine_host.send(run, "done", {}, "done-1")
+        wait_for(lambda: op.get_run(run).status == RunStatus.SUCCESS)
+        # The final entry read entry 2's frame whole, handed on as state data.
+        assert op.get_run_result(run) == rows
+        assert not (lake / "runs" / run / "frames").exists()
+        for entry in (1, 2, 3):
+            assert frames_under(lake / "runs" / run / "entries" / str(entry))
+
+        flow = op.start_run("frames_agent")
+        wait_for(
+            lambda: (
+                op.get_run(flow).status
+                in {RunStatus.SUCCESS, RunStatus.FAILED, RunStatus.CANCELLED}
+            )
+        )
+        assert op.get_run(flow).status == RunStatus.SUCCESS, op.get_run(flow)
+        assert journal.read_text().splitlines() == [f"agent:{rows} rows"]
+        [labelled] = [
+            node_id for node_id in op.get_run(flow).nodes if node_id.startswith("label")
+        ]
+        labels = frame_ref(stored(flow, node_id=labelled))
+        assert_stored(labels, flow, None)
+        assert op.get_run_result(flow) == rows
+        assert not (lake / "runs" / flow / "entries").exists()
+    finally:
+        op.close()

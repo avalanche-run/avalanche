@@ -51,10 +51,13 @@ class Event[T = JsonValue](BaseModel):
     """Typed decision answer or named work event; audit identity is separate.
 
     Decisions subclass this model with their own fields. Named work events carry
-    ``name`` and ``output``; unset envelope fields stay off the decision wire.
+    ``name`` and ``output``; unset envelope fields stay off the decision wire. A
+    machine state's event may carry a data frame (``Event[pl.DataFrame]``): the
+    frame is stored and the next state entry receives it by reference, so frame
+    types are allowed as ``T``.
     """
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
     name: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
     output: T = Field(default=None, exclude_if=lambda value: value is None)
 

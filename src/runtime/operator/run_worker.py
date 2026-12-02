@@ -30,7 +30,7 @@ from avalanche._agent_evidence import (
     capture_agent_log_node,
     current_agent_log_node_id,
 )
-from avalanche._frames import FrameOwner, LocalFrameStore, frame_scope
+from avalanche._frames import FrameOwner, LocalFrameStore, frame_fallback, frame_scope
 from avalanche.classifier import capture_classifier_evidence
 from avalanche.classifier.models import ClassifierInvocation
 from avalanche.dag import MapFuture, Workflow
@@ -119,8 +119,9 @@ def run_worker(
 ) -> None:
     """Detach exactly one inode-bound bundle capability and close it on exit.
 
-    Frames the run's steps return are owned by the run and written to the
-    operator's ``frame_lake`` folder. A run id that cannot name a folder
+    Frames the run's steps return are owned by the run, or by the state entry for
+    a machine state entry's runs, and written to the operator's ``frame_lake``
+    folder. A run id that cannot name a folder
     (letters, digits, ``_`` and ``-`` only) gets no frame scope, so returning a
     frame there fails with ``FrameScopeError``; every other value still works.
     """
@@ -131,7 +132,13 @@ def run_worker(
             result_bundle_identity,
         )
         try:
-            owner: FrameOwner | None = FrameOwner(run=run_id)
+            # A machine state entry owns the frames all its runs write (entry hook,
+            # reactions, exit hook): they live under entries/{n}/ until the entry
+            # that reads them ends.
+            owner: FrameOwner | None = FrameOwner(
+                run=run_id,
+                entry=None if machine_state_entry is None else machine_state_entry.entry,
+            )
         except ValidationError:
             owner = None
         if owner is None:
@@ -583,8 +590,11 @@ def _run_worker(
                     terminal_event["machine_outcome_json"] = json.dumps(
                         {
                             "event": result.name if isinstance(result, Event) else None,
+                            # A frame becomes the next entry's data by reference,
+                            # owned by this entry.
                             "output": to_jsonable_python(
-                                result.output if isinstance(result, Event) else result
+                                result.output if isinstance(result, Event) else result,
+                                fallback=frame_fallback,
                             ),
                         },
                         allow_nan=False,

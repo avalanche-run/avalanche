@@ -65,6 +65,41 @@ read, so plan for about two chunks of memory (about 128 MiB of data each,
 plus decoding overhead), whatever the frame's size. A whole-frame parameter
 holds the whole frame.
 
+## Agent steps and machine states
+
+An agent step returns and receives frames like any step: annotate its
+parameters and return as above.
+
+A machine state hands a frame to the next state through a returned event. The
+next state's steps receive it as their parameter asks, and its reactions and
+exit hook receive it too while the machine stays in that state:
+
+```python
+class Order(ava.BaseInput):
+    order: int
+
+
+@ava.step(emits=("loaded",))
+def load(order: Order) -> ava.Event[pl.DataFrame]:
+    return ava.event("loaded", pl.read_parquet(f"orders/{order.order}.parquet"))
+
+
+@ava.step
+def total(rows: ava.Chunks[pl.DataFrame]) -> float:  # the frame from load
+    return sum(chunk["amount"].sum() for chunk in rows)
+
+
+@ava.machine(input=Order, key=("order",))
+def orders():
+    loading = ava.state(load, initial=True)
+    review = ava.state(total)
+    loading.on("loaded") >> review
+```
+
+A frame written in a machine belongs to the state entry that wrote it: its
+entry hook, its reactions and its exit hook alike. Only the reference travels
+as the state's data.
+
 ## Storage
 
 A returned frame is split into chunks of about 128 MiB of in-memory Arrow
@@ -79,6 +114,7 @@ The local operator keeps frames in a `lake/` folder beside its state database:
 ```text
 lake/runs/{run}/frames/sha256/{aa}/{rest}.frame.parquet   chunk
 lake/runs/{run}/frames/sha256/{aa}/{rest}.frame.json      manifest
+lake/runs/{run}/entries/{n}/frames/...                    machine state entry n
 ```
 
 Frames survive an operator restart. A rerun that reuses a step reuses its

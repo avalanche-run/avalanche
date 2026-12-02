@@ -2018,6 +2018,28 @@ def machine_work_inputs(
     return list(zip(free, values))
 
 
+def machine_work_value(parameter: inspect.Parameter, value: Any) -> Any:
+    """Turn the JSON a machine hands a state's work into the parameter's value.
+
+    State data that holds frames carries references owned by the state entry that
+    produced them. A frame handed alone stays a reference, which the step reads in
+    the shape its annotation asks for (whole, chunk by chunk or as a lazy scan); a
+    frame inside a model or container is read whole. Any other value is validated
+    against the annotation.
+    """
+    from pydantic import TypeAdapter
+
+    from ._frames import FrameRef, annotation_has_frames, frame_type_adapter, restore_frames
+
+    annotation = parameter.annotation
+    if not annotation_has_frames(annotation):
+        return TypeAdapter(annotation).validate_python(value)
+    restored = restore_frames(annotation, value)
+    if isinstance(restored, FrameRef):
+        return restored
+    return frame_type_adapter(annotation).validate_python(restored)
+
+
 def _bind_implicit_parent_results(
     fn: Callable[..., Any],
     upstream_values: list[Any],
@@ -2755,10 +2777,8 @@ class Workflow:
                     executor=executor,
                 )
                 if not upstream_values and hooks:
-                    from pydantic import TypeAdapter
-
                     upstream_values = [
-                        TypeAdapter(parameter.annotation).validate_python(value)
+                        machine_work_value(parameter, value)
                         for parameter, value in machine_work_inputs(
                             node_ref.node.fn,
                             hooks.machine_payload,

@@ -13,6 +13,14 @@
   for now: on Delta a step that returns a frame fails. See
   [Data frames](docs/api/frames.md).
 
+- On the local operator, a machine state can hand a data frame to the next
+  state: return `ava.event("next", frame)` (annotated `ava.Event[pl.DataFrame]`)
+  and the next state's steps receive it as their parameter asks: whole,
+  `ava.Chunks[pl.DataFrame]` or a `pl.LazyFrame` scan. The frame is stored once,
+  owned by the state entry that produced it (its entry hook, reactions and exit
+  hook alike), and only a reference travels as the state's data. Agent steps
+  return and receive frames like any step.
+
 ## 0.20.46
 
 - Fixed: on the local operator, an outside event declared without data
