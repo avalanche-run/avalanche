@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Literal
 
@@ -123,17 +125,24 @@ def next_invocation_ordinal(key: str) -> int:
     return ordinal
 
 
+@contextmanager
+def step_invocation(context: RunContext) -> Iterator[None]:
+    """One step invocation: its RunContext and fresh ordinal counters, for any host."""
+    token = _current_run_context.set(context)
+    counters_token = _invocation_counters.set({})
+    try:
+        yield
+    finally:
+        _invocation_counters.reset(counters_token)
+        _current_run_context.reset(token)
+
+
 def _run_with_context(context: RunContext, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
     """Execute a function with a RunContext available to framework helpers."""
     from runtime._async import resolve_awaitable
 
-    token = _current_run_context.set(context)
-    counters_token = _invocation_counters.set({})
-    try:
+    with step_invocation(context):
         return resolve_awaitable(fn(*args, **kwargs))
-    finally:
-        _invocation_counters.reset(counters_token)
-        _current_run_context.reset(token)
 
 
 def run_with_context(context: RunContext, fn: Any, *args: Any, **kwargs: Any) -> Any:

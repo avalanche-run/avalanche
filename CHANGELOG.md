@@ -2,6 +2,13 @@
 
 ## 0.20.48
 
+- Named tables work in runs on Delta: the same `ava.Table` code (`append`,
+  `writer(commit_every=N)`, `read`, holds) runs unchanged on the local operator
+  and on Delta. Each step gets a table pass when it starts, bound to its run,
+  step and the first run of its rerun chain, so a rerun reads the versions its
+  chain first read and a resumed writer skips the seqs an earlier attempt
+  committed. Data moves through signed URLs; steps hold no storage credential.
+  Outside Delta readers read the stored tables as they are.
 - On Delta, machine states and agent steps return and receive data frames like
   workflow steps: a machine state entry's frames are stored under its
   `entries/{n}/` folder and the next state reads them by reference. A rerun

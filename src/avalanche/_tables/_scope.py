@@ -78,7 +78,8 @@ def require_table_scope() -> TableScope:
     scope = _TABLE_SCOPE.get()
     if scope is None:
         raise TableScopeError(
-            "named tables are read and written by runs on the local operator "
-            "(`ava operator` / `ava dev`); no table catalog is open here"
+            "named tables are read and written inside a run's steps, on the local "
+            "operator (`ava operator` / `ava dev`) or a hosted runtime; no table "
+            "catalog is open here"
         )
     return scope

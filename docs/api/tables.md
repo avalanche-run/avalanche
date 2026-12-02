@@ -164,8 +164,11 @@ a rerun chain) is deleted with `ava state delete`, `prune` or `clear`.
 show one table's columns, holds, versions, commits and first rows, and
 delete a table no run holds; see [the CLI reference](cli.md#ava-table-command-options---state-db-path).
 
-Tables are read and written by runs on the local operator; elsewhere a table
-use raises `TableScopeError`. Delta support comes in a later release.
+Tables are read and written by runs on the local operator and on Delta, with
+the same code; outside a run's steps a table use raises `TableScopeError`. On
+Delta a project's tables live in object storage as the same Delta Lake tables,
+each step gets a pass for them when it starts, and an org holds at most 100
+named tables (the 101st table's first use fails with a storage-limit error).
 
 ## Iceberg metadata (optional)
 
@@ -205,7 +208,7 @@ same = latest.scan(snapshot_id=40).to_arrow()  # snapshot id = table version
   metadata, not the table.
 - The catalog stays the source of truth; Iceberg readers only read. It costs
   about 10 ms per commit (one manifest, one manifest list and one metadata file).
-- Local operator only, like tables.
+- Local operator only: steps on Delta do not write Iceberg metadata yet.
 
 ## Errors
 
@@ -218,4 +221,4 @@ All are `ava.TableError` subclasses, importable from `avalanche`.
 | `TableNotFoundError` (`LookupError`) | the table does not exist (or was dropped) |
 | `TableVersionNotFoundError` (`LookupError`) | a version above the table's latest |
 | `TableWriterResumeError` | a resumed writer whose earlier commits used another `commit_every` |
-| `TableScopeError` (`RuntimeError`) | a table used outside a run on the local operator |
+| `TableScopeError` (`RuntimeError`) | a table used outside a run's steps |
