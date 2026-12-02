@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Internal, no behavior change yet: the SDK holds the one rule both hosts will
+  use to clean up replaced table versions. A data file a later commit removes
+  is deleted 7 days after that commit, and never while a run holds a version
+  that lists it (Delta Lake's VACUUM rule with a 7-day retention, plus holds).
+  Nothing calls it yet: named tables are append-only until a commit can replace
+  files, so no file is ever replaced today.
 - A reaction to an event in a state whose data is still the machine input now
   receives the event's data. A step such as `seen(case: Ticket, note: Note)`
   gets the machine input in `case` and the event's data in `note`; before, `note`

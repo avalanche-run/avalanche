@@ -8,6 +8,7 @@ read the version they first read (a hold). Locally the catalog is SQLite under
 """
 
 from ._catalog import CATALOG_FILE_NAME, TABLES_FOLDER_NAME, LocalTableCatalog
+from ._cleanup import REPLACED_VERSION_RETENTION, retired_files_due, retirement_due_at
 from ._delta_log import (
     CHECKPOINT_INTERVAL,
     LAST_CHECKPOINT_KEY,
@@ -56,6 +57,7 @@ __all__ = [
     "CATALOG_FILE_NAME",
     "CHECKPOINT_INTERVAL",
     "LAST_CHECKPOINT_KEY",
+    "REPLACED_VERSION_RETENTION",
     "TABLES_FOLDER_NAME",
     "TABLE_LIMIT_PER_ORG",
     "CommitFile",
@@ -100,5 +102,7 @@ __all__ = [
     "next_commit",
     "protocol_of",
     "require_table_scope",
+    "retired_files_due",
+    "retirement_due_at",
     "table_scope",
 ]
