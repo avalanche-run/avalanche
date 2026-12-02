@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.20.50
+
+- Rollback note (Delta operators): this release adds fields to stored table writer
+  records. Rolling back to 0.20.49 after tables were used on Delta needs those tables
+  dropped first, because 0.20.49 refuses writer records with unknown fields.
 
 - Fixed on Delta: when several writers commit to one named table at once, a
   commit no longer fails with `table_store_unavailable`. On Google Cloud
