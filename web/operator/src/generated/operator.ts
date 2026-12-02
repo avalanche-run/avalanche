@@ -2198,7 +2198,7 @@ export interface PreviewFrameRequestV2 {
      */
     frameRefJson: string;
     /**
-     * How many rows to show, 1 to 50; 0 means 50.
+     * How many rows to show, 1 to 50; 0 or more than 50 means 50.
      *
      * @generated from protobuf field: uint32 max_rows = 2
      */
