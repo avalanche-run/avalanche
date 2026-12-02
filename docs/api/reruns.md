@@ -74,6 +74,7 @@ Earliest step to rerun from: b_renamed
 | `missing_from_source` | The source run has no saved output for a step that is needed. |
 | `not_reusable` | The step's output could not be saved. |
 | `output_unavailable` | The saved copy is missing or changed, or the source run was deleted. |
+| `frame_missing` | The saved output names a [data frame](frames.md) that was deleted with the run that stored it. The detail names the frame. |
 | `output_does_not_fit` | The saved output does not validate against the declared return type. |
 | `source_run_active` | The source run is still going. |
 

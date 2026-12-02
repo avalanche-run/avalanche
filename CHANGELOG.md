@@ -12,6 +12,11 @@
   `pl.LazyFrame` is refused with `ava.LazyFrameReturnError`. Local operator only
   for now: on Delta a step that returns a frame fails. See
   [Data frames](docs/api/frames.md).
+- The local operator keeps a run's data frames until the run is deleted.
+  `ava state delete`, `ava state prune` and `ava state clear` delete them with
+  the run, including frames later reruns reused. A rerun that would reuse a
+  deleted frame is refused before it starts with the reason `frame_missing`,
+  naming the frame.
 
 - On the local operator, a machine state can hand a data frame to the next
   state: return `ava.event("next", frame)` (annotated `ava.Event[pl.DataFrame]`)

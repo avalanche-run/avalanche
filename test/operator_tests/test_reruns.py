@@ -891,6 +891,86 @@ def test_a_rerun_of_a_rerun_goes_straight_to_the_run_holding_each_output(env, op
     ]
 
 
+_FRAMES = (
+    _PRELUDE
+    + """
+import polars as pl
+
+
+@ava.source
+def frame_rows() -> pl.DataFrame:
+    ran("frame_rows")
+    i = pl.arange(0, 200_000, eager=True)
+    return pl.DataFrame({"i": i, "x": (i * 7919) % 1_000_003})
+
+
+@ava.step
+def frame_total(rows: pl.DataFrame) -> int:
+    ran("frame_total")
+    return int(rows["x"].sum())
+
+
+@ava.workflow
+def with_frame():
+    return frame_total(frame_rows())
+"""
+)
+
+
+def test_reruns_read_the_original_frame_until_its_run_is_deleted(env, capsys):
+    pytest.importorskip("polars")
+    (env.flows / "frames.py").write_text(_FRAMES)
+    lake = env.state_db.parent / "lake" / "runs"
+    operator = _operator(env)
+    try:
+        first = _run(operator, "with_frame")
+        assert first.status is RunStatus.SUCCESS
+        owned = lake / first.run_id / "frames"
+        files = {path: path.read_bytes() for path in owned.rglob("*") if path.is_file()}
+        assert files
+        env.forget_executed()
+        second = _rerun(operator, "with_frame", first, "frame_total")
+        third = _rerun(operator, "with_frame", second, "frame_total")
+
+        # Both reruns read the frame the first run stored, which stays the only copy.
+        assert env.executed() == ["frame_total", "frame_total"]
+        expected = operator.get_run_result(first.run_id)
+        assert operator.get_run_result(second.run_id) == expected
+        assert operator.get_run_result(third.run_id) == expected
+        assert _reused_from(third)["frame_rows"] == first.run_id
+        assert not (lake / second.run_id).exists()
+        assert not (lake / third.run_id).exists()
+        assert {path: path.read_bytes() for path in owned.rglob("*") if path.is_file()} == files
+    finally:
+        operator.close()
+
+    # Deleting the first run deletes its frames, though later reruns reused them.
+    assert ava_main(["state", "delete", first.run_id, "--state-db", str(env.state_db)]) == 0
+    capsys.readouterr()
+    assert not (lake / first.run_id).exists()
+    operator = _operator(env)
+    try:
+        with pytest.raises(RerunRefusedError) as refused:
+            operator.start_run(
+                "with_frame", rerun=Rerun(run_id=third.run_id, start=("frame_total",))
+            )
+        (problem,) = refused.value.refusal.problems
+        assert (problem.step, problem.reason) == (
+            "frame_rows",
+            RerunProblemReason.FRAME_MISSING,
+        )
+        manifests = [path for path in files if path.name.endswith(".json")]
+        assert [str(path.relative_to(lake.parent)) for path in manifests] == [
+            word for word in problem.detail.split() if word.startswith("runs/")
+        ]
+        # Running the step again needs no frame from the deleted run.
+        fresh = _rerun(operator, "with_frame", third, "frame_rows")
+        assert fresh.status is RunStatus.SUCCESS
+        assert operator.get_run_result(fresh.run_id) == expected
+    finally:
+        operator.close()
+
+
 def test_a_rerun_of_a_rerun_keeps_the_saved_output_holder(env, operator):
     first = _run(operator, "with_numbers")
     assert first.status is RunStatus.SUCCESS

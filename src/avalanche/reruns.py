@@ -87,6 +87,18 @@ class SavedOutputUnavailableError(Exception):
         self.reason = reason
 
 
+class FrameMissingError(SavedOutputUnavailableError):
+    """A saved output names a data frame that no longer exists.
+
+    Frames are deleted with the run that stored them, even when later reruns
+    reused them. ``frames`` names each missing frame by its key in the frame store.
+    """
+
+    def __init__(self, reason: str, frames: tuple[str, ...]) -> None:
+        super().__init__(reason)
+        self.frames = frames
+
+
 class SavedOutputReader(Protocol):
     """Loads saved outputs for the rerun checks."""
 
@@ -111,6 +123,7 @@ class RerunProblemReason(StrEnum):
     MISSING_FROM_SOURCE = "missing_from_source"
     NOT_REUSABLE = "not_reusable"
     OUTPUT_UNAVAILABLE = "output_unavailable"
+    FRAME_MISSING = "frame_missing"
     OUTPUT_DOES_NOT_FIT = "output_does_not_fit"
     SOURCE_RUN_ACTIVE = "source_run_active"
 
@@ -294,6 +307,8 @@ class _Checks:
             return self._problem(node_id, RerunProblemReason.NOT_REUSABLE, entry.reason)
         try:
             _rebuild_output(self.workflow.nodes[node_id], self.reader.load_output_json(entry))
+        except FrameMissingError as exc:
+            return self._problem(node_id, RerunProblemReason.FRAME_MISSING, exc.reason)
         except SavedOutputUnavailableError as exc:
             return self._problem(node_id, RerunProblemReason.OUTPUT_UNAVAILABLE, exc.reason)
         except _OutputDoesNotFitError as exc:

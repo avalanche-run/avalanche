@@ -1957,7 +1957,7 @@ class Operator:
 
     def saved_output_provider(self) -> LocalSavedOutputProvider:
         """Loads saved outputs and binds what they refer to their read-only copies."""
-        return self._step_outputs.provider()
+        return self._step_outputs.provider(self._frame_lake.root)
 
     def get_run_result(
         self,
@@ -2524,7 +2524,9 @@ class Operator:
                 *self._input_files.restore_used_files(kept_input.values(), request.input_files),
                 *input_files,
             ),
-            assignment=self._step_outputs.rerun_assignment(rerun, index),
+            assignment=self._step_outputs.rerun_assignment(
+                rerun, index, self._frame_lake.root
+            ),
         )
 
     def _await_rerun_check(self, handle: _RunHandle) -> None:

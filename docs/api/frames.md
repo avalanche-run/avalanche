@@ -118,8 +118,12 @@ lake/runs/{run}/entries/{n}/frames/...                    machine state entry n
 ```
 
 Frames survive an operator restart. A rerun that reuses a step reuses its
-stored frame instead of returning it again. Frames are kept 30 days after they
-are written.
+stored frame instead of returning it again, so a rerun of a rerun still reads
+the frame the original run stored. The local operator keeps frames until their
+run is deleted: `ava state delete`, `prune` and `clear` delete them with the
+run, even when later reruns reused them. A rerun that would then reuse a
+deleted frame is refused before it starts with the reason `frame_missing`,
+naming the frame; rerun from the step that returned it instead.
 
 A run whose id holds characters other than letters, digits, `_` and `-` gets no
 frame store; returning a frame there fails with a `FrameScopeError`.

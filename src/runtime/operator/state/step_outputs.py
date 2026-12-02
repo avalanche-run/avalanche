@@ -140,6 +140,21 @@ class ReusedOutputsTable:
         return tuple(row_model(ReusedOutputRecord, row, table=_REUSED_TABLE) for row in rows)
 
 
+    @staticmethod
+    def recorded_values(
+        connection: sqlite3.Connection, run_id: str
+    ) -> tuple[tuple[str, str], ...]:
+        """Each reused step's slug with the typed result the run recorded for it."""
+        rows = connection.execute(
+            f"SELECT reused.step_slug, held.value_json FROM {_REUSED_TABLE} AS reused "
+            "JOIN step_results AS held ON held.run_id = reused.run_id "
+            "AND held.node_id = reused.node_id AND held.entry = 0 "
+            "WHERE reused.run_id = ? ORDER BY reused.step_slug",
+            (run_id,),
+        ).fetchall()
+        return tuple((row[0], row[1]) for row in rows)
+
+
 class StepOutputsTable:
     """Read and write ``run_step_outputs`` rows inside a store transaction."""
 

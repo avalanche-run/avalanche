@@ -44,6 +44,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     NonNegativeInt,
     TypeAdapter,
     ValidationError,
@@ -51,7 +52,7 @@ from pydantic import (
     model_validator,
 )
 
-from avalanche._frames import frame_fallback
+from avalanche._frames import FrameRef, frame_fallback
 from avalanche.file import _FILE_SERIALIZER_CONTEXT_KEY, File
 from avalanche.references import (
     LocalReferenceBinder,
@@ -59,6 +60,7 @@ from avalanche.references import (
     run_workspace_reference,
 )
 from avalanche.reruns import (
+    FrameMissingError,
     NotReusableStepOutput,
     SavedOutputIndex,
     SavedOutputUnavailableError,
@@ -101,6 +103,7 @@ _FILE_WIRE_KEYS = frozenset(
 _WORKSPACE_REFERENCE_KEYS = frozenset({"kind", "version", "reference"})
 _MAP_ITEM = re.compile(r"(?P<group>.+)\[(?P<index>0|[1-9][0-9]*)\]")
 _VALUE_ADAPTER = TypeAdapter(object)
+_JSON_ADAPTER: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 
 
 def step_output_run_folder_name(run_id: str) -> str:
@@ -557,25 +560,37 @@ class StepOutputStore:
             },
         )
 
-    def provider(self) -> LocalSavedOutputProvider:
-        return LocalSavedOutputProvider(self._step_rows, self._root)
+    def provider(self, lake: Path) -> LocalSavedOutputProvider:
+        return LocalSavedOutputProvider(self._step_rows, self._root, lake, {})
 
-    def rerun_assignment(self, rerun: Rerun, index: SavedOutputIndex) -> RerunAssignment:
+    def rerun_assignment(
+        self, rerun: Rerun, index: SavedOutputIndex, lake: Path
+    ) -> RerunAssignment:
         """Everything a coordinator needs to check and start a rerun of ``index``'s run.
 
         The coordinator cannot open the state database, which the operator holds under
-        an exclusive lock, so the rows of every saved output travel with it.
+        an exclusive lock, so the rows of every saved output travel with it, and so do
+        the frames each reused step's recorded result names: when the run holding
+        that output was deleted, they say which frames went with it.
         """
         steps = (
             self._step_rows(entry.run_id, entry.slug)
             for entry in index.outputs.values()
             if isinstance(entry, SavedStepOutput)
         )
+        with self._state_store.transaction() as connection:
+            recorded = ReusedOutputsTable.recorded_values(connection, index.run_id)
         return RerunAssignment(
             rerun=rerun,
             index=index,
             outputs=tuple(step for step in steps if step is not None),
             root=str(self._root),
+            lake=str(lake),
+            reused_frames={
+                slug: keys
+                for slug, value_json in recorded
+                if (keys := frame_keys(_JSON_ADAPTER.validate_json(value_json)))
+            },
         )
 
     def _step_rows(self, run_id: str, slug: str) -> SavedStepRows | None:
@@ -627,11 +642,18 @@ class RerunAssignment(BaseModel):
     index: SavedOutputIndex
     outputs: tuple[SavedStepRows, ...]
     root: str
+    lake: str
+    """The operator's frame store folder."""
+    reused_frames: dict[str, tuple[str, ...]]
+    """Frame keys each step the source run reused names, by step slug."""
 
     def provider(self) -> LocalSavedOutputProvider:
         steps = {(step.row.run_id, step.row.step_slug): step for step in self.outputs}
         return LocalSavedOutputProvider(
-            lambda run_id, slug: steps.get((run_id, slug)), Path(self.root)
+            lambda run_id, slug: steps.get((run_id, slug)),
+            Path(self.root),
+            Path(self.lake),
+            self.reused_frames,
         )
 
 
@@ -642,28 +664,53 @@ class LocalSavedOutputProvider:
     """
 
     def __init__(
-        self, step_rows: Callable[[str, str], SavedStepRows | None], root: Path
+        self,
+        step_rows: Callable[[str, str], SavedStepRows | None],
+        root: Path,
+        lake: Path,
+        reused_frames: Mapping[str, tuple[str, ...]],
     ) -> None:
         self._step_rows = step_rows
         self._root = root
+        self._lake = lake
+        self._reused_frames = reused_frames
         self._files: dict[str, Path] = {}
         self._workspaces: dict[str, Path] = {}
 
     def load_output_json(self, output: SavedStepOutput) -> str:
-        """The output's JSON text, or :class:`SavedOutputUnavailableError` with the reason."""
+        """The output's JSON text, or :class:`SavedOutputUnavailableError` with the reason.
+
+        :class:`FrameMissingError` names the data frames the output refers to that
+        no longer exist, as when the run that stored them was deleted.
+        """
         step = self._step_rows(output.run_id, output.slug)
         if step is None or step.row.status is not SavedOutputStatus.SAVED:
+            # The run holding the output is gone; its frames went with it.
+            self._require_frames(self._reused_frames.get(output.slug, ()))
             raise SavedOutputUnavailableError(
                 f"Run {output.run_id} has no saved output for step {output.slug}"
             )
         row, items = step.row, step.items
         if row.item_count is None:
-            return self._load_folder(row)
-        if [item.map_index for item in items] != list(range(row.item_count)):
+            text = self._load_folder(row)
+        elif [item.map_index for item in items] != list(range(row.item_count)):
             raise SavedOutputUnavailableError(
                 f"Step {output.slug} of run {output.run_id} is missing saved map items"
             )
-        return "[" + ",".join(self._load_folder(item) for item in items) + "]"
+        else:
+            text = "[" + ",".join(self._load_folder(item) for item in items) + "]"
+        self._require_frames(frame_keys(_JSON_ADAPTER.validate_json(text)))
+        return text
+
+    def _require_frames(self, keys: Iterable[str]) -> None:
+        missing = tuple(key for key in keys if not (self._lake / key).is_file())
+        if missing:
+            raise FrameMissingError(
+                f"its data frame {missing[0]} no longer exists: frames are deleted with "
+                "the run that stored them"
+                + (f" ({len(missing) - 1} more missing)" if len(missing) > 1 else ""),
+                missing,
+            )
 
     def bind_file(self, reference: File) -> Path:
         path = self._files.get(reference.sha256)
@@ -807,6 +854,23 @@ def _verify_copy(path: Path, sha256: str, size: int) -> Path:
     if copied != size or digest.hexdigest() != sha256:
         raise ValueError(f"The copy {path.name!r} does not match its digest")
     return path
+
+
+def frame_keys(value: JsonValue) -> tuple[str, ...]:
+    """The frame-store key of each frame manifest a saved value refers to, in order."""
+    keys: list[str] = []
+    pending: list[JsonValue] = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(reversed(item))
+        elif isinstance(item, dict):
+            if item.get("kind") == "frame":
+                ref = FrameRef.model_validate(item)
+                keys.append(ref.owner.prefix() + ref.manifest)
+            else:
+                pending.extend(reversed(list(item.values())))
+    return tuple(dict.fromkeys(keys))
 
 
 def _read_verified(path: Path, sha256: str, limit: int) -> bytes:

@@ -199,6 +199,7 @@ Earliest step to rerun from: compute_total
 | `missing_from_source` | A step whose output is needed did not succeed in the source run. Start from it instead. |
 | `not_reusable` | The step succeeded but its return value could not be saved as JSON. |
 | `output_unavailable` | The saved output or a file it refers to can no longer be loaded. |
+| `frame_missing` | A data frame the saved output names was deleted with the run that stored it. |
 | `output_does_not_fit` | The saved output no longer matches the step's return type in the current code. |
 | `source_run_active` | The source run is still going. |
 

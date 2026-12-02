@@ -191,7 +191,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | `Rerun refused, nothing was started:` ... `unknown_start_step: the code that will run has no such step` | `--from` got a node id (`summarize_orders_1`) or a wrong name. | Use the slug: the function name, or the step's `slug=`. A second use of a step is `<slug>_2`. |
 | ... `missing_from_source` | A step whose output is needed did not succeed in the source run. | Start from the step named after `Earliest step to rerun from:`. |
 | ... `output_does_not_fit` | You changed an upstream return type. | Start the rerun from that upstream step. |
-| ... `not_reusable` / `output_unavailable` | The output could not be saved, or was deleted. | Start earlier. |
+| ... `not_reusable` / `output_unavailable` / `frame_missing` | The output (or a data frame it names) could not be saved, or was deleted. | Start earlier. |
 | ... `source_run_active` | The source run is still going. | Wait or cancel it. |
 | `--from and --only need --rerun-of` | Flags without a source run. | Add `--rerun-of RUN_ID`. |
 | The rerun ran old behaviour | It did not: a rerun executes the current code. Reused steps keep their old outputs. | Start from the step whose code changed. |

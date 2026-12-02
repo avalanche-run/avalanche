@@ -7,12 +7,13 @@ database, and no operator can start on it in the meantime.
 Deleting a run is one transaction that removes its ``runs`` row (and, through
 ``ON DELETE CASCADE``, its steps, input-file records, logs, events, traces and
 evaluations and saved step outputs) together with its result index row. Its files,
-the result bundle, the saved step outputs and the staged input-file folders no
+the result bundle, the saved step outputs, its data frames (``lake/runs/<run>/``,
+including frames later reruns reused) and the staged input-file folders no
 remaining run uses, are removed after that commit. An interruption in between
 leaves only files nothing refers to: :meth:`StateMaintenance.info` reports them and
 :meth:`StateMaintenance.clear` removes them.
 
-The ``results/``, ``input-files/``, ``schedule-inputs/`` and ``step-outputs/``
+The ``results/``, ``input-files/``, ``schedule-inputs/``, ``step-outputs/`` and ``lake/``
 folders next to the database belong to it alone, as the result storage lock already
 requires of a running operator.
 """
@@ -27,6 +28,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
+
+from pydantic import ValidationError
+
+from avalanche._frames import LAKE_FOLDER_NAME, FrameOwner
 
 from ..input_files import INPUT_FILE_FOLDER_NAME
 from ..models import RunStatus
@@ -189,6 +194,7 @@ class StateMaintenance:
         self._input_root = database.parent / INPUT_FILE_FOLDER_NAME
         self._schedule_root = database.parent / SCHEDULE_INPUT_FOLDER_NAME
         self._step_output_root = database.parent / STEP_OUTPUT_FOLDER_NAME
+        self._lake_root = database.parent / LAKE_FOLDER_NAME
         self._bytes_at_open = bytes_at_open
 
     @classmethod
@@ -399,6 +405,7 @@ class StateMaintenance:
             output_folders, _ = _token_folders(self._step_output_root)
             for name in output_folders:
                 _remove_folder(self._step_output_root / name)
+            _remove_folder(self._lake_root / "runs")
             used_schedule_folders = {
                 input_file.folder for schedule in kept for input_file in schedule.input_files
             }
@@ -518,6 +525,10 @@ class StateMaintenance:
             for token in captures:
                 remove_workspace_folder(captured_folders(self._database) / token)
             _remove_folder(self._step_output_root / step_output_run_folder_name(run_id))
+            lake_folder = _lake_run_folder(self._lake_root, run_id)
+            if lake_folder is not None:
+                # Its data frames, including those reruns reused: they go with it.
+                _remove_folder(lake_folder)
         except (OSError, ValueError) as exc:
             # The result store refuses a bundle that is not a private directory.
             raise StateMaintenanceError(
@@ -541,6 +552,14 @@ class StateMaintenance:
         except FileNotFoundError:
             # Already missing: the index row named a bundle that was gone.
             pass
+
+
+def _lake_run_folder(lake_root: Path, run_id: str) -> Path | None:
+    """The run's folder of data frames; ``None`` for a run ID no frame owner accepts."""
+    try:
+        return lake_root / FrameOwner(run=run_id).prefix()
+    except ValidationError:
+        return None
 
 
 def _token_folder(object_key: str) -> str:
