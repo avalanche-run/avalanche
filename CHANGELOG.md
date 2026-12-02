@@ -9,6 +9,15 @@
   a rerun too). Delta deletes frames 30 days after they are written; a rerun
   that would reuse an older one is refused before it starts with the reason
   `frame_missing`, naming the frame, as on the local operator.
+- Delta's API has a named-table catalog (not yet used by runs on Delta; the
+  runtime wiring comes next): routes register a table, sign uploads of its
+  data files, commit them as the next version of a native Delta Lake log in
+  object storage, read a version (its newest checkpoint and the commits after
+  it) and pin the version a run read. Racing writers get one winner per
+  version, a retried commit whose reply was lost gets its own version back
+  instead of a duplicate, and an org's 101st table is refused with
+  `storage_limit:tables`. Outside Delta readers (deltalake, DuckDB, Spark) read
+  the stored tables as they are.
 - Named tables are now native Delta Lake tables: each version is a
   `_delta_log/{version}.json` entry beside the Parquet data files (version 0 is
   the empty table), with a checkpoint every 100 versions, written by
