@@ -176,6 +176,7 @@ Rules:
 | `typesafe` | `typesafe-sdk` | `ava.classifiers.TypeSafe`, the default classifier provider |
 | `integrations` | `mcp`, `authlib` | `ava.MCP` servers and browser (OAuth 2) logins for integrations |
 | `dataframes` | `polars`, `dataframely`, `pyarrow` | dataframe values and `ava.Json` columns |
+| `iceberg` | `avalanche-ai[dataframes]`, `pyiceberg` | Iceberg metadata for every named-table version (readable with PyIceberg) |
 
 ```bash
 uv add 'avalanche-ai[agents,claude,typesafe]'
@@ -194,7 +195,3 @@ What happens without the extra:
 `import avalanche` itself never needs an extra: agent, classifier, runtime and integration modules load on first use. Declaring a `ClaudeAgent` or `OpenAIAgent` runtime does not need its extra either; only running the step does.
 
 Built-in integrations (`ava.catalog.slack` and the others) need an integration provider package; `trampoline-delta` provides one. Without it a step fails with `ProviderNotInstalledError`. Built-in integrations are not available on every account yet.
-
-## Removed
-
-`avalanche.iceberg`, `avalanche.lance`, `ava.Stream`, `ava.ModelStream`, `ava.Cursor` and `ava.AppendResult` were removed. Any use raises `TablesAndStreamsRemovedError` (an `ImportError`). Do not use them.

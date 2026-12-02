@@ -47,6 +47,12 @@ dataframes = [
     "dataframely>=1.13.0,<2",
     "pyarrow>=24",
 ]
+# Iceberg metadata beside every named-table version, so outside readers
+# (PyIceberg) can read any version. Tracks PyIceberg minors.
+iceberg = [
+    "avalanche-ai[dataframes]",
+    "pyiceberg>=0.12,<0.13",
+]
 claude = [
     "avalanche-ai[agents]",
     "claude-agent-sdk>=0.2.174",

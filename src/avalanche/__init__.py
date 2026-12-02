@@ -105,10 +105,6 @@ _LAZY_EXPORTS: dict[str, str] = {
 
 
 def __getattr__(name: str):
-    if name in {"iceberg", "lance", "Stream", "ModelStream", "Cursor", "AppendResult"}:
-        from ._removed import TablesAndStreamsRemovedError
-
-        raise TablesAndStreamsRemovedError()
     if name in _LAZY_SUBMODULES:
         value = import_module(f"{__name__}.{name}")
     elif name in _LAZY_EXPORTS:

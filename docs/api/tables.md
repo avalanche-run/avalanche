@@ -123,6 +123,44 @@ delete a table no run holds; see [the CLI reference](cli.md#ava-table-command-op
 Tables are read and written by runs on the local operator; elsewhere a table
 use raises `TableScopeError`. Delta support comes in a later release.
 
+## Iceberg metadata (optional)
+
+Install the `iceberg` extra (`uv add 'avalanche-ai[iceberg]'`) and every table
+version also gets Iceberg metadata, so PyIceberg and other Iceberg readers can
+read any version. The metadata points at the table's own Parquet files; nothing
+is copied. Without the extra nothing is written and PyIceberg is never imported.
+
+```text
+lake/tables/{table id}/metadata/v{N}.metadata.json         version N
+lake/tables/{table id}/metadata/v{N}-m0.avro                files version N added
+lake/tables/{table id}/metadata/v{N}-manifest-list.avro     every file of version N
+lake/tables/{table id}/metadata/version-hint.text           latest version
+```
+
+Read a version with PyIceberg, no catalog needed (`ava table show NAME` prints
+the table id):
+
+```python
+from pyiceberg.table import StaticTable
+
+folder = "state/lake/tables/tbl_..."  # beside the operator's state database
+latest = StaticTable.from_metadata(folder)
+v40 = StaticTable.from_metadata(f"{folder}/metadata/v40.metadata.json")
+rows = v40.scan().to_arrow()
+same = latest.scan(snapshot_id=40).to_arrow()  # snapshot id = table version
+```
+
+- The metadata of a version is written in the same commit as the version, so
+  every committed version has it. Versions committed before the extra was
+  installed get theirs at the table's next commit.
+- A table whose schema Iceberg cannot express (for example a duration column)
+  is refused when it is first used, with `TableSchemaError`.
+- Files are named by absolute path: moving the `lake/` folder breaks the Iceberg
+  metadata, not the table.
+- The catalog stays the source of truth; Iceberg readers only read. It costs
+  about 10 ms per commit (one manifest, one manifest list and one metadata file).
+- Local operator only, like tables.
+
 ## Errors
 
 All are `ava.TableError` subclasses, importable from `avalanche`.

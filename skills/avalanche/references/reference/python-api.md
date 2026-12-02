@@ -581,4 +581,3 @@ Exceptions exported at top level: `ava.ConnectionNotResolvedError`, `ava.Connect
 | `ava.ExecutionServices`, `ExecutionServicesSpec`, `ExecutionServiceReceipt`, `ExecutionTaskSpec`, `EXECUTION_SERVICES_V1` | host-side worker services |
 | `ava.PROTOCOL_VERSION`, `ava.ProtocolVersion` | host and SDK protocol version (`3.3`) |
 | `ava.ReferenceBinder`, `LocalReferenceBinder`, `rebind_arguments`, `file_reference_context` | how hosts bind files and workspaces |
-| `ava.iceberg`, `ava.lance`, `ava.Stream`, `ava.ModelStream`, `ava.Cursor`, `ava.AppendResult` | removed; any use raises `TablesAndStreamsRemovedError` |

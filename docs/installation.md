@@ -13,6 +13,7 @@ Add only the features your project uses; combine names, for example
 | --- | --- |
 | `agents` | PredictRLM agent steps, including the Codex LM and Deno runtime. |
 | `dataframes` | Polars dataframes, Dataframely typed schemas and Arrow conversion. |
+| `iceberg` | Iceberg metadata beside every named-table version, for PyIceberg readers; includes `dataframes`. |
 | `integrations` | MCP server connections and OAuth logins. |
 | `typesafe` | TypeSafe classification and evaluation. |
 | `openai` | OpenAI agent runtime and Decisions classifier; includes `agents`. |

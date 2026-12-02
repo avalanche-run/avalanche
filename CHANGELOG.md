@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- New `iceberg` extra: with `avalanche-ai[iceberg]` installed, every named-table
+  version on the local operator also gets Iceberg metadata pointing at the same
+  Parquet files (nothing is copied), so PyIceberg reads any version with
+  `StaticTable.from_metadata("lake/tables/<table id>")` (latest) or
+  `.../metadata/v<N>.metadata.json`; the snapshot id is the table version.
+  Versions committed before the extra was installed get their metadata at the
+  next commit. It adds about 10 ms per commit. Without the extra nothing changes
+  and PyIceberg is never imported. See
+  [Named tables](docs/api/tables.md#iceberg-metadata-optional).
+- `avalanche.iceberg` and `avalanche.lance` are gone: importing them now raises
+  `ModuleNotFoundError` instead of `TablesAndStreamsRemovedError`. Use
+  `ava.Table` and the `iceberg` extra.
 - Named tables on the local operator: declare `ava.Table("exports.events",
   schema=Event)` and append from any step with `table.append(rows)`, which
   returns the new `ava.TableVersion`. Many runs can append at once; each commit

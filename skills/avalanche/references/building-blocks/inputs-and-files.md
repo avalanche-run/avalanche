@@ -264,11 +264,6 @@ table = models_to_arrow([Reading(sensor="s1", at=datetime(2026, 1, 1), extra={"k
 assert arrow_to_models(table, Reading)[0].extra == {"k": 1}
 ```
 
-## Removed: tables and streams
-
-`avalanche.iceberg`, `avalanche.lance` and `ava.Stream` were removed. Any use raises
-`TablesAndStreamsRemovedError` (an `ImportError`). Do not write code against them.
-
 ## In the UI
 
 - The start form lists the input model's fields in declaration order with type, default and

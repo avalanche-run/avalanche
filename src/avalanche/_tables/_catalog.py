@@ -16,6 +16,8 @@ import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
+from functools import cache
+from importlib.util import find_spec
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -242,6 +244,10 @@ class LocalTableCatalog:
                 "updated_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (table_id, name, schema_sha256, definition_bytes.decode("utf-8"), stamp, stamp),
             )
+            if iceberg_enabled():
+                from ._iceberg import write_registration
+
+                write_registration(self.table_folder(table_id), definition)
         return RegisteredTable(table_id, name, schema_sha256)
 
     def writer_commits(self, table_id: str, writer_id: str) -> tuple[WriterCommit, ...]:
@@ -269,13 +275,13 @@ class LocalTableCatalog:
         files = tuple(files)
         with self._write() as connection:
             row = connection.execute(
-                "SELECT name, schema_sha256, latest_version, rows, bytes, files FROM tables "
-                "WHERE id = ?",
+                "SELECT name, schema_sha256, latest_version, rows, bytes, files, definition "
+                "FROM tables WHERE id = ?",
                 (table_id,),
             ).fetchone()
             if row is None:
                 raise TableNotFoundError(f"table {table_id} was dropped")
-            name, schema_sha256, latest, rows, size, file_count = row
+            name, schema_sha256, latest, rows, size, file_count, definition = row
             stored = connection.execute(
                 "SELECT record, rows, added_rows FROM table_versions WHERE table_id = ? "
                 "AND writer_id = ? AND writer_seq = ?",
@@ -340,6 +346,18 @@ class LocalTableCatalog:
                     table_id,
                 ),
             )
+            iceberg = iceberg_enabled()
+            if iceberg:
+                from ._iceberg import write_version
+
+                write_version(
+                    self.table_folder(table_id),
+                    TableDefinition.model_validate_json(definition),
+                    record,
+                    lambda earlier: _commit_record(connection, table_id, earlier),
+                )
+        if iceberg:
+            self._publish_iceberg_hint(table_id)
         return TableVersion(
             table=name,
             table_id=table_id,
@@ -347,6 +365,21 @@ class LocalTableCatalog:
             rows=rows + added_rows,
             added_rows=added_rows,
         )
+
+    def _publish_iceberg_hint(self, table_id: str) -> None:
+        """Point Iceberg readers of the latest version at the latest committed one.
+
+        Written after COMMIT, under the write lock so concurrent writers leave
+        the newest version; a commit that rolled back is never named.
+        """
+        from ._iceberg import write_version_hint
+
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT latest_version FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            if row is not None:
+                write_version_hint(self.table_folder(table_id), row[0])
 
     def hold(self, holder: str, table_id: str, run_id: str, version: int | None) -> int:
         """The version ``holder`` reads: its pin (taken now at the latest) or ``version``."""
@@ -576,6 +609,24 @@ def _table_id(connection: sqlite3.Connection | None, name: str) -> str:
     if row is None:
         raise TableNotFoundError(f"no table named {name!r}")
     return row[0]
+
+
+def _commit_record(connection: sqlite3.Connection, table_id: str, version: int) -> CommitRecord:
+    (record,) = connection.execute(
+        "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
+        (table_id, version),
+    ).fetchone()
+    return CommitRecord.model_validate_json(record)
+
+
+@cache
+def iceberg_enabled() -> bool:
+    """Whether the ``iceberg`` extra is installed: then every version gets Iceberg metadata.
+
+    Looks the package up without importing it, so PyIceberg is imported only
+    when it is installed.
+    """
+    return find_spec("pyiceberg") is not None
 
 
 def _migrate(connection: sqlite3.Connection) -> None:
