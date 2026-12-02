@@ -39,8 +39,14 @@ class TableCatalog(Protocol):
         schema_sha256: str,
         columns: tuple[TableColumn, ...],
         arrow_schema: str,
+        delta_schema: str,
     ) -> RegisteredTable:
-        """The table named ``name``, registered now at version 0 if it is new."""
+        """The table named ``name``, registered now at version 0 if it is new.
+
+        ``arrow_schema`` is the base64 Arrow IPC schema reads return;
+        ``delta_schema`` the Delta Lake ``schemaString`` version 0's log entry
+        carries (``_schema.delta_layout``).
+        """
         ...
 
     def writer_commits(self, table_id: str, writer_id: str) -> tuple[WriterCommit, ...]:

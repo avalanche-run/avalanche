@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -48,8 +47,8 @@ def data_key(writer_id: str, seq: int, part: int) -> str:
 
 
 def commit_key(version: int) -> str:
-    """Key of a commit record, relative to ``tables/{table id}/``."""
-    return f"commits/{version:020d}.json"
+    """Key of a version's Delta Lake log entry, relative to ``tables/{table id}/``."""
+    return f"_delta_log/{version:020d}.json"
 
 
 def utc_now() -> datetime:
@@ -104,7 +103,11 @@ class CommitWriter(_Record):
 
 
 class CommitRecord(_Record):
-    """A create-only commit: one table version and the files it adds or retires."""
+    """One table version and the files it adds or retires: the logical view of a commit.
+
+    Stored as a Delta Lake log entry (``_delta_log/{version:020d}.json``); the
+    shared codec in ``_delta_log`` turns one into the other.
+    """
 
     table: str = Field(pattern=TABLE_ID_PATTERN)
     version: int = Field(ge=1)
@@ -127,13 +130,6 @@ class CommitRecord(_Record):
         if self.parent != self.version - 1:
             raise ValueError("a commit's parent must be the version before it")
         return self
-
-    def canonical_bytes(self) -> bytes:
-        """The exact bytes stored for this commit; their sha256 is kept in the catalog."""
-        return canonical_json(self)
-
-    def digest(self) -> str:
-        return hashlib.sha256(self.canonical_bytes()).hexdigest()
 
     def is_write_of(self, writer: CommitWriter, files: tuple[CommitFile, ...]) -> bool:
         """Whether this stored commit is the write ``writer`` asks for with ``files``.
@@ -198,7 +194,9 @@ class TableDefinition(_Record):
     schema_sha256: str = Field(pattern=_SHA256)
     columns: tuple[TableColumn, ...]
     arrow_schema: str
-    """The Arrow IPC schema, base64."""
+    """The Arrow IPC schema, base64: the exact types reads through the SDK return."""
+    delta_schema: str
+    """The Delta Lake ``schemaString`` of the table (types files store, see ``_schema``)."""
     created_at: datetime
 
     @field_serializer("created_at")

@@ -642,7 +642,7 @@ uv run ava table show exports.events --version 1 --rows 5
 
 ### `ava table drop NAME`
 
-Delete a table's versions, commit records, data files and name. Refused while a run holds one of its versions: prints the holding runs and exits 1. `ava state delete RUN_ID` releases a run's holds.
+Delete a table's versions, Delta log, data files and name. Refused while a run holds one of its versions: prints the holding runs and exits 1. `ava state delete RUN_ID` releases a run's holds.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |

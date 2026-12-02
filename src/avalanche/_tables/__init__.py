@@ -1,4 +1,4 @@
-"""Named tables: Parquet data files plus create-only commit records, one per version.
+"""Named tables: Parquet data files plus a native Delta Lake log, one entry per version.
 
 Many runs append to a table at once; each commit is the next exact version. A
 long step commits every N rows with ``Table.writer(commit_every=N)`` and resumes
@@ -8,6 +8,16 @@ read the version they first read (a hold). Locally the catalog is SQLite under
 """
 
 from ._catalog import CATALOG_FILE_NAME, TABLES_FOLDER_NAME, LocalTableCatalog
+from ._delta_log import (
+    CHECKPOINT_INTERVAL,
+    LAST_CHECKPOINT_KEY,
+    LogSnapshot,
+    checkpoint_key,
+    decode_commit,
+    encode_commit,
+    encode_create,
+    protocol_of,
+)
 from ._errors import (
     SeqCommittedError,
     StorageLimitError,
@@ -44,6 +54,8 @@ from ._table import Table, TableRead, TableReadProvider, TableWriter
 
 __all__ = [
     "CATALOG_FILE_NAME",
+    "CHECKPOINT_INTERVAL",
+    "LAST_CHECKPOINT_KEY",
     "TABLES_FOLDER_NAME",
     "TABLE_LIMIT_PER_ORG",
     "CommitFile",
@@ -51,6 +63,7 @@ __all__ = [
     "CommitWriter",
     "DroppedTable",
     "LocalTableCatalog",
+    "LogSnapshot",
     "RegisteredTable",
     "SeqCommittedError",
     "StorageLimitError",
@@ -77,10 +90,15 @@ __all__ = [
     "TableWriter",
     "TableWriterResumeError",
     "WriterCommit",
+    "checkpoint_key",
     "commit_key",
     "current_table_scope",
     "data_key",
+    "decode_commit",
+    "encode_commit",
+    "encode_create",
     "next_commit",
+    "protocol_of",
     "require_table_scope",
     "table_scope",
 ]

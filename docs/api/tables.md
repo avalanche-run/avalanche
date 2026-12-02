@@ -51,6 +51,23 @@ uses it.
   (no rows) with this schema. A table keeps its schema: declaring it later with
   another schema raises `TableSchemaError`.
 
+Every table is also a Delta Lake table (see [Storage](#storage)), so its schema
+must be one Delta Lake can hold. Types Delta lacks are stored one size wider
+where nothing is lost, and reads through Avalanche return your declared type:
+
+| Declared type | Stored as (what other Delta readers see) |
+| --- | --- |
+| `uint8`, `uint16`, `uint32` | `int16`, `int32`, `int64` |
+| dictionary (polars `Categorical`, `Enum`) | its values (e.g. string) |
+| `timestamp[ms]`, `timestamp[s]` | `timestamp[us]` |
+| `timestamp[us]` without a time zone | Delta `timestamp_ntz` (readers need Delta reader version 3) |
+
+`Table(...)` raises `TableSchemaError`, naming the column and what to use
+instead, for `uint64`, `float16`, times of day, durations, intervals,
+`date64`, `timestamp[ns]` (cast to microseconds first), decimals above 38
+digits, column names with a space or any of `,;{}()=`, and two columns whose
+names differ only by case.
+
 ## Writing
 
 `table.append(rows)` commits `rows` as the table's next version and returns an
@@ -101,23 +118,50 @@ A machine instance holds the versions its states read for as long as it lives.
 
 ## Storage
 
-A table is Parquet data files plus one commit record per version. The local
-operator keeps them in `lake/tables/` beside its state database, with a SQLite
-catalog:
+A table is Parquet data files plus a native Delta Lake log with one entry per
+version. The local operator keeps them in `lake/tables/` beside its state
+database, with a SQLite catalog:
 
 ```text
-lake/tables/catalog.db                                    catalog
-lake/tables/{table id}/table.json                         definition
-lake/tables/{table id}/data/{writer}/{seq}-{part}.parquet data file
-lake/tables/{table id}/commits/{version}.json             commit record
+lake/tables/catalog.db                                       catalog
+lake/tables/{table id}/table.json                            definition
+lake/tables/{table id}/data/{writer}/{seq}-{part}.parquet    data file
+lake/tables/{table id}/_delta_log/{version}.json             version (20 digits)
+lake/tables/{table id}/_delta_log/{version}.checkpoint.parquet  every 100 versions
+lake/tables/{table id}/_delta_log/_last_checkpoint           newest checkpoint
 ```
+
+So any Delta Lake reader reads a table folder as is, at any version, for
+example with `deltalake` or DuckDB's `delta` extension (`ava table show NAME`
+prints the table id):
+
+```python
+from deltalake import DeltaTable
+
+folder = "state/lake/tables/tbl_..."  # beside the operator's state database
+v40 = DeltaTable(folder, version=40).to_pyarrow_table()
+```
+
+```sql
+SELECT count(*) FROM delta_scan('state/lake/tables/tbl_...', version => 40);
+```
+
+- Version 0 is the empty table with its schema; each commit is one log entry
+  with one `add` per data file and a `txn` naming the writer and its seq, and
+  Avalanche's own fields (run, step, seq, commit time) in `commitInfo`.
+- Tables are append-only (`delta.appendOnly`): other Delta writers may read but
+  should not write them, and a delete through a Delta library is refused.
+- A version's log entry appears once its commit is in the catalog; after a
+  crash an outside reader may see the newest version one commit late.
+- Every 100th version also gets a checkpoint, so reading any version reads one
+  checkpoint and at most 99 log entries.
 
 Tables, versions and holds survive an operator restart. Nothing is deleted on a
 timer: a run's holds are released when the run that took them (the first run of
 a rerun chain) is deleted with `ava state delete`, `prune` or `clear`.
 
 `ava table ls`, `ava table show NAME` and `ava table drop NAME` list tables,
-show one table's columns, holds, versions, commit records and first rows, and
+show one table's columns, holds, versions, commits and first rows, and
 delete a table no run holds; see [the CLI reference](cli.md#ava-table-command-options---state-db-path).
 
 Tables are read and written by runs on the local operator; elsewhere a table
@@ -152,7 +196,9 @@ same = latest.scan(snapshot_id=40).to_arrow()  # snapshot id = table version
 
 - The metadata of a version is written in the same commit as the version, so
   every committed version has it. Versions committed before the extra was
-  installed get theirs at the table's next commit.
+  installed get theirs at the table's next commit, from the Delta log.
+- Its schema uses the stored types (for example `int16` for a `uint8`
+  column), like other Delta readers.
 - A table whose schema Iceberg cannot express (for example a duration column)
   is refused when it is first used, with `TableSchemaError`.
 - Files are named by absolute path: moving the `lake/` folder breaks the Iceberg

@@ -25,7 +25,7 @@ from ._models import (
     check_table_name,
     data_key,
 )
-from ._schema import TableRows, TableSchema, arrow_schema_of, conform
+from ._schema import TableRows, TableSchema, arrow_schema_of, conform, delta_layout
 from ._scope import TableScope, require_table_scope
 
 if TYPE_CHECKING:
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 
 class Table:
-    """A named table: Parquet data files plus one commit record per version.
+    """A named table: Parquet data files plus a Delta Lake log, one entry per version.
 
     Declare it once at module level and use it from steps::
 
@@ -59,10 +59,12 @@ class Table:
                 f"Schema class or a pyarrow.Schema, not {schema!r}"
             )
         self._schema = schema
+        # A schema Delta Lake tables cannot hold is refused here, at declaration.
+        self.delta_schema, self.storage_schema = delta_layout(self.arrow_schema, self.name)
 
     @cached_property
     def arrow_schema(self) -> pa.Schema:
-        """The declared schema, as Arrow."""
+        """The declared schema, as Arrow: the types reads return."""
         return arrow_schema_of(self._schema)
 
     @cached_property
@@ -227,6 +229,9 @@ class TableWriter:
         seq = self._next_seq
         files: list[CommitFile] = []
         if data.num_rows:
+            if not data.schema.equals(self.table.storage_schema):
+                # Widened losslessly to types Delta readers know (e.g. uint8 as int16).
+                data = data.cast(self.table.storage_schema)
             for part, piece in enumerate(split_table(data)):
                 key = data_key(self.writer_id, seq, part)
                 files.append(_write_data_file(scope.catalog, registered.id, key, piece))

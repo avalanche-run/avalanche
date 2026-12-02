@@ -297,7 +297,7 @@ prints `error: ...` to stderr and returns `1`.
 | --- | --- |
 | `ava table ls` | One line per table: name, latest version, rows, bytes, data files, holds and the time of the last commit. Rows and bytes are those of the latest version. |
 | `ava table show NAME [--version N] [--rows K]` | The table's id, schema digest and columns; the holds runs keep on its versions; every committed version with its operation, added rows, files, writer run, step and seq; the full commit record of version `N` (default: the latest); and the first `K` rows at that version (default 10, `--rows 0` shows none). Rows are read with a lazy scan, so only the first data files are opened. |
-| `ava table drop NAME [--force]` | Deletes the table's catalog rows, its commit records and data files under `lake/tables/<table id>/`, and its name, then prints the versions, files and bytes freed. Refused while a run holds a version of the table: it prints the holding runs and returns `1`, and nothing is deleted. |
+| `ava table drop NAME [--force]` | Deletes the table's catalog rows, its Delta log and data files under `lake/tables/<table id>/`, and its name, then prints the versions, files and bytes freed. Refused while a run holds a version of the table: it prints the holding runs and returns `1`, and nothing is deleted. |
 
 A run holds the version it first read, so a rerun reads the same rows. Deleting
 the run (`ava state delete RUN_ID`) releases its holds; `drop --force` releases

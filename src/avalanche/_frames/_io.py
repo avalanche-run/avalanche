@@ -56,7 +56,7 @@ class Chunks[T]:
     A named table read this way yields one data file per chunk.
     """
 
-    __slots__ = ("_element", "_parts", "_ref", "_rows", "_type")
+    __slots__ = ("_element", "_parts", "_ref", "_rows", "_schema", "_type")
 
     def __init__(
         self,
@@ -69,18 +69,22 @@ class Chunks[T]:
         self._rows = manifest.rows
         self._type: FrameType = ref.type
         self._element = element
+        self._schema: pa.Schema | None = None
         self._parts: tuple[Callable[[], BinaryIO], ...] = tuple(
             partial(store.open_chunk, ref, chunk.key) for chunk in manifest.chunks
         )
 
     @classmethod
-    def _of_files(cls, paths: Sequence[Path], rows: int, element: _Element) -> Chunks[T]:
+    def _of_files(
+        cls, paths: Sequence[Path], rows: int, element: _Element, schema: pa.Schema
+    ) -> Chunks[T]:
         """Chunks over plain Parquet files (a table version's data files), in order."""
         chunks = cls.__new__(cls)
         chunks._ref = None
         chunks._rows = rows
         chunks._type = "polars.DataFrame"
         chunks._element = element
+        chunks._schema = schema
         chunks._parts = tuple(partial(path.open, "rb") for path in paths)
         return chunks
 
@@ -100,7 +104,7 @@ class Chunks[T]:
     def __iter__(self) -> Iterator[T]:
         for open_part in self._parts:
             with open_part() as handle:
-                piece = _read_parquet(handle, self._element)
+                piece = _read_parquet(handle, self._element, self._schema)
             yield piece
 
     def __repr__(self) -> str:
@@ -177,22 +181,27 @@ def read_parquet_files(
 
     The same shapes as ``read_frame``: whole, ``ava.Chunks[T]`` (one file per
     chunk) or ``pl.LazyFrame``. No annotation or ``object`` reads a whole
-    ``pl.DataFrame``. No files reads as an empty frame of ``schema``.
+    ``pl.DataFrame``. Rows come back in ``schema``'s types (files may store wider
+    ones, e.g. int16 for uint8); no files reads as an empty frame of ``schema``.
     """
     if annotation is inspect.Parameter.empty or annotation is object:
         reader = _Reader("whole", _Element("polars"))
     else:
         reader = _reader_for(annotation, None)
     if reader.shape == "chunks":
-        return Chunks._of_files(paths, rows, reader.element)
+        return Chunks._of_files(paths, rows, reader.element, schema)
     if reader.shape == "lazy":
+        declared = _polars_from_arrow(schema.empty_table())
         if not paths:
-            return _polars_from_arrow(schema.empty_table()).lazy()
-        return pl.scan_parquet([str(path) for path in paths])
+            return declared.lazy()
+        scan = pl.scan_parquet([str(path) for path in paths])
+        if scan.collect_schema() != declared.schema:
+            scan = scan.cast(dict(declared.schema))
+        return scan
     pieces: list[object] = []
     for path in paths:
         with path.open("rb") as handle:
-            pieces.append(_read_parquet(handle, reader.element))
+            pieces.append(_read_parquet(handle, reader.element, schema))
     if not pieces:
         empty = schema.empty_table()
         pieces.append(_polars_from_arrow(empty) if reader.element.kind == "polars" else empty)
@@ -350,8 +359,12 @@ def _read_chunk(
         return _read_parquet(handle, element)
 
 
-def _read_parquet(handle: BinaryIO, element: _Element) -> object:
+def _read_parquet(
+    handle: BinaryIO, element: _Element, schema: pa.Schema | None = None
+) -> object:
     table = _decode_table(pq.ParquetFile(handle))
+    if schema is not None and not table.schema.equals(schema):
+        table = table.cast(schema)
     if element.kind == "polars":
         frame = pl.from_arrow(table, rechunk=False)
         if not isinstance(frame, pl.DataFrame):

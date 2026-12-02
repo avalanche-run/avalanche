@@ -4,12 +4,21 @@ Run workers commit to it directly, and ``ava table`` reads it with or without a
 running operator, so it is its own database: the operator holds ``state.db``
 under an exclusive lock. Every write is a ``BEGIN IMMEDIATE`` transaction, which
 is the table's pointer: concurrent appends from any process get consecutive
-versions. Commit records and table definitions are also written as files under
-the same relative keys Delta uses; readers trust only the catalog rows.
+versions. Each table folder is also a native Delta Lake table: ``_delta_log/``
+holds one entry per version (see ``_delta_log``), so outside Delta readers read
+it as is; the SDK's own reads trust the catalog rows.
+
+A version's log entry is created (never replaced) only after its transaction
+commits, so outside readers never see an uncommitted version. Each commit
+transaction first re-creates the previous version's entry from its catalog row
+if a crash lost it, so the log is always every committed version but at most
+the newest.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 import sqlite3
@@ -24,6 +33,14 @@ from uuid import uuid4
 
 from avalanche._frames import LAKE_FOLDER_NAME
 
+from ._delta_log import (
+    CHECKPOINT_INTERVAL,
+    LAST_CHECKPOINT_KEY,
+    checkpoint_key,
+    decode_commit,
+    encode_commit,
+    encode_create,
+)
 from ._errors import (
     SeqCommittedError,
     TableHeldError,
@@ -155,11 +172,11 @@ class LocalTableCatalog:
         with self._read_registered() as connection:
             table_id = _table_id(connection, name)
             rows = connection.execute(
-                "SELECT record FROM table_versions WHERE table_id = ? AND version > ? "
+                "SELECT version, record FROM table_versions WHERE table_id = ? AND version > ? "
                 "ORDER BY version LIMIT ?",
                 (table_id, after, -1 if limit is None else limit),
             ).fetchall()
-        return [CommitRecord.model_validate_json(row[0]) for row in rows]
+        return [decode_commit(table_id, version, record.encode()) for version, record in rows]
 
     def commit(self, name: str, version: int) -> CommitRecord:
         with self._read_registered() as connection:
@@ -172,7 +189,7 @@ class LocalTableCatalog:
             raise TableVersionNotFoundError(
                 f"table {name!r} has no commit for version {version}"
             )
-        return CommitRecord.model_validate_json(row[0])
+        return decode_commit(table_id, version, row[0].encode())
 
     def holds(self, name: str) -> list[TableHold]:
         with self._read_registered() as connection:
@@ -207,6 +224,7 @@ class LocalTableCatalog:
         schema_sha256: str,
         columns: tuple[TableColumn, ...],
         arrow_schema: str,
+        delta_schema: str,
     ) -> RegisteredTable:
         """The table named ``name``, registered now at version 0 if it is new."""
         with self._write() as connection:
@@ -229,6 +247,7 @@ class LocalTableCatalog:
                 schema_sha256=schema_sha256,
                 columns=columns,
                 arrow_schema=arrow_schema,
+                delta_schema=delta_schema,
                 created_at=now,
             )
             definition_bytes = canonical_json(definition)
@@ -248,6 +267,7 @@ class LocalTableCatalog:
                 from ._iceberg import write_registration
 
                 write_registration(self.table_folder(table_id), definition)
+        self._publish_log(table_id, 0, encode_create(definition))
         return RegisteredTable(table_id, name, schema_sha256)
 
     def writer_commits(self, table_id: str, writer_id: str) -> tuple[WriterCommit, ...]:
@@ -283,30 +303,29 @@ class LocalTableCatalog:
                 raise TableNotFoundError(f"table {table_id} was dropped")
             name, schema_sha256, latest, rows, size, file_count, definition = row
             stored = connection.execute(
-                "SELECT record, rows, added_rows FROM table_versions WHERE table_id = ? "
-                "AND writer_id = ? AND writer_seq = ?",
+                "SELECT version, record, rows, added_rows FROM table_versions "
+                "WHERE table_id = ? AND writer_id = ? AND writer_seq = ?",
                 (table_id, writer.id, writer.seq),
             ).fetchone()
             if stored is not None:
-                committed = CommitRecord.model_validate_json(stored[0])
+                committed = decode_commit(table_id, stored[0], stored[1].encode())
                 if committed.is_write_of(writer, files):
                     # This very write, committed by an attempt whose reply was lost.
                     return TableVersion(
                         table=name,
                         table_id=table_id,
                         version=committed.version,
-                        rows=stored[1],
-                        added_rows=stored[2],
+                        rows=stored[2],
+                        added_rows=stored[3],
                     )
                 raise SeqCommittedError(
                     f"writer {writer.id} already committed seq {writer.seq} to table {name!r}"
                 )
+            parsed = TableDefinition.model_validate_json(definition)
+            self._restore_log(connection, table_id, latest, parsed)
             record = next_commit(table_id, latest, schema_sha256, files, writer)
             version, now = record.version, record.committed_at
-            data = record.canonical_bytes()
-            # Replaced, not linked: a file a crash left before its COMMIT names a
-            # version no row holds, and this transaction owns that version now.
-            write_file(self.table_folder(table_id) / commit_key(version), data, replace=True)
+            data = encode_commit(record)
             added_rows = sum(file.rows for file in files)
             added_bytes = sum(file.bytes for file in files)
             stamp = format_timestamp(now)
@@ -325,7 +344,7 @@ class LocalTableCatalog:
                     writer.step,
                     writer.seq,
                     stamp,
-                    record.digest(),
+                    hashlib.sha256(data).hexdigest(),
                     data.decode("utf-8"),
                 ),
             )
@@ -352,10 +371,13 @@ class LocalTableCatalog:
 
                 write_version(
                     self.table_folder(table_id),
-                    TableDefinition.model_validate_json(definition),
+                    parsed,
                     record,
-                    lambda earlier: _commit_record(connection, table_id, earlier),
+                    lambda earlier: self.logged_commit(table_id, earlier),
                 )
+        self._publish_log(table_id, version, data)
+        if version % CHECKPOINT_INTERVAL == 0:
+            self._write_checkpoint(table_id, version)
         if iceberg:
             self._publish_iceberg_hint(table_id)
         return TableVersion(
@@ -365,6 +387,66 @@ class LocalTableCatalog:
             rows=rows + added_rows,
             added_rows=added_rows,
         )
+
+    def logged_commit(self, table_id: str, version: int) -> CommitRecord:
+        """The commit of ``version`` as the table's Delta log holds it."""
+        data = (self.table_folder(table_id) / commit_key(version)).read_bytes()
+        return decode_commit(table_id, version, data)
+
+    def read_log(self, table_id: str, key: str) -> bytes | None:
+        """Bytes under ``key`` in the table's folder (its ``_delta_log/``), if present."""
+        path = self.table_folder(table_id) / key
+        return path.read_bytes() if path.exists() else None
+
+    def _publish_log(self, table_id: str, version: int, data: bytes) -> None:
+        """Create the log entry of a committed version; never replaces another entry."""
+        target = self.table_folder(table_id) / commit_key(version)
+        try:
+            write_file(target, data)
+        except FileExistsError:
+            # The next commit's transaction re-created it first, from the same row.
+            if target.read_bytes() != data:
+                raise RuntimeError(
+                    f"table {table_id}: log entry {version} holds other bytes than the "
+                    "catalog's commit"
+                ) from None
+
+    def _restore_log(
+        self,
+        connection: sqlite3.Connection,
+        table_id: str,
+        latest: int,
+        definition: TableDefinition,
+    ) -> None:
+        """Re-create the entry of ``latest`` if its committer died before creating it."""
+        if (self.table_folder(table_id) / commit_key(latest)).exists():
+            return
+        if latest == 0:
+            data = encode_create(definition)
+        else:
+            (record,) = connection.execute(
+                "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
+                (table_id, latest),
+            ).fetchone()
+            data = record.encode("utf-8")
+        self._publish_log(table_id, latest, data)
+
+    def _write_checkpoint(self, table_id: str, version: int) -> None:
+        """Checkpoint ``version`` (a multiple of 100) and point ``_last_checkpoint`` at it."""
+        from ._delta_checkpoint import encode_checkpoint, read_snapshot
+
+        snapshot = read_snapshot(lambda key: self.read_log(table_id, key), version)
+        content, pointer = encode_checkpoint(snapshot)
+        folder = self.table_folder(table_id)
+        write_file(folder / checkpoint_key(version), content, replace=True)
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            current = self.read_log(table_id, LAST_CHECKPOINT_KEY)
+            newer = current is None or json.loads(current)["version"] < version
+            if row is not None and newer:
+                write_file(folder / LAST_CHECKPOINT_KEY, pointer, replace=True)
 
     def _publish_iceberg_hint(self, table_id: str) -> None:
         """Point Iceberg readers of the latest version at the latest committed one.
@@ -609,14 +691,6 @@ def _table_id(connection: sqlite3.Connection | None, name: str) -> str:
     if row is None:
         raise TableNotFoundError(f"no table named {name!r}")
     return row[0]
-
-
-def _commit_record(connection: sqlite3.Connection, table_id: str, version: int) -> CommitRecord:
-    (record,) = connection.execute(
-        "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
-        (table_id, version),
-    ).fetchone()
-    return CommitRecord.model_validate_json(record)
 
 
 @cache

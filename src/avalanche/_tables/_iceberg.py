@@ -26,7 +26,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID
 
-import pyarrow as pa
 from pyiceberg.io import FileIO, OutputFile, load_file_io
 from pyiceberg.io.pyarrow import (
     UnsupportedPyArrowTypeException,
@@ -62,7 +61,7 @@ from pyiceberg.table.update import (
 from ._catalog import write_file
 from ._errors import TableSchemaError
 from ._models import CommitRecord, TableDefinition
-from ._schema import decode_schema
+from ._schema import decode_schema, delta_layout
 
 METADATA_FOLDER_NAME = "metadata"
 VERSION_HINT_NAME = "version-hint.text"
@@ -94,7 +93,8 @@ def write_version(
     """Write the metadata of the version ``record`` commits, inside its transaction.
 
     Earlier versions with no metadata yet (committed before the extra was
-    installed) are written first, from ``record_of(version)``.
+    installed) are written first, from ``record_of(version)``: their entries in
+    the table's Delta log.
     """
     folder = _absolute(table_folder)
     io = load_file_io(location=str(folder))
@@ -122,7 +122,8 @@ def write_version_hint(table_folder: Path, version: int) -> None:
 
 
 def _initial_metadata(folder: Path, definition: TableDefinition) -> TableMetadata:
-    arrow_schema: pa.Schema = decode_schema(definition.arrow_schema)
+    # The types the data files store (the Delta storage types), not the declared ones.
+    _, arrow_schema = delta_layout(decode_schema(definition.arrow_schema), definition.name)
     try:
         schema = _pyarrow_to_schema_without_ids(arrow_schema)
     except (UnsupportedPyArrowTypeException, TypeError, ValueError) as exc:

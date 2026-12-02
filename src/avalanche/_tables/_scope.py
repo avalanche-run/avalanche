@@ -46,7 +46,11 @@ class TableScope:
             return known
         schema = table.arrow_schema
         registered = self.catalog.register(
-            table.name, table.schema_sha256, columns_of(schema), encode_schema(schema)
+            table.name,
+            table.schema_sha256,
+            columns_of(schema),
+            encode_schema(schema),
+            table.delta_schema,
         )
         with self._lock:
             self._registered[table.name] = registered

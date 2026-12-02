@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Named tables are now native Delta Lake tables: each version is a
+  `_delta_log/{version}.json` entry beside the Parquet data files (version 0 is
+  the empty table), with a checkpoint every 100 versions, written by
+  Avalanche itself. `deltalake`, DuckDB's `delta` extension and other Delta
+  readers read any version of `lake/tables/<table id>` directly. Types Delta
+  lacks are stored one size wider where nothing is lost (uint8/16/32,
+  dictionaries such as polars `Categorical`, millisecond or second timestamps)
+  and read back as declared; `uint64`, `float16`, times of day, durations,
+  `timestamp[ns]`, decimals above 38 digits and column names with spaces or
+  `,;{}()=` or differing only by case are refused at `ava.Table(...)` with
+  `TableSchemaError`. The old `commits/` records are gone; local tables made
+  before this change must be dropped (`ava table drop NAME --force`) and
+  written again. See [Named tables](docs/api/tables.md#storage).
 - New `iceberg` extra: with `avalanche-ai[iceberg]` installed, every named-table
   version on the local operator also gets Iceberg metadata pointing at the same
   Parquet files (nothing is copied), so PyIceberg reads any version with
