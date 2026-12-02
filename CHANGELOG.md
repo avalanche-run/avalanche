@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Delta's hourly storage count now includes data frames: each manifest and
+  its distinct chunks once per owner, whether the frame crossed workers by the
+  broker or by object storage, or was passed on unchanged. Frames leave the
+  count 30 days after they were written, when the bucket's rule deletes them,
+  and with their project when it is deleted. Steps that return no frame cost
+  nothing more; a step that returns frames costs about two storage requests.
+  The hourly loop stays off until a later release.
+
 - Delta can count each org's stored table bytes for an hour from its own
   records (table commits, the project deletion record), never by listing
   storage, and write them to `delta/{org}/_usage/hourly/{day}/{hh}.json`.
