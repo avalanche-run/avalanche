@@ -14,16 +14,20 @@ metadata:
 corresponding `v`-prefixed tag. Normalize it to:
 
 - Python package version: PEP 440 (`0.1.0rc3`)
-- npm package and changelog version: hyphenated (`0.1.0-rc3`)
-- Git tag: `v`-prefixed and hyphenated (`v0.1.0-rc3`)
+- npm package version: hyphenated (`0.1.0-rc3`)
+- Git tag: `v`-prefixed PEP 440 (`v0.1.0rc3`)
 
 Avalanche and the source `@avalanche-run/operator-ui` keep one version and tag.
 The UI is no longer npm-published; 0.20.15 was the last GitHub Packages version.
 Hosts consume the UI through an in-repo pnpm workspace link. Do not create a
 separate UI release. In the monorepo, follow the root Delta release skill and
-use `scripts/releases/bump-version.py`; the public mirror is not a publisher.
+tag a tested commit; the public mirror is not a publisher. Release checkouts
+use `scripts/releases/bump-version.py stamp` and `verify-stamp`, never a
+version-bump commit on main.
 The release workflow stages a reproducible UI archive as evidence and publishes
-Python distributions to PyPI after production verification and smoke.
+Python distributions to PyPI after staging, before production activation.
+Main remains at `0.0.0.dev0` (npm `0.0.0-dev.0`); release versions come from
+tags.
 
 Do not perform any release action until all preflight checks pass and the user
 explicitly approves the proposed version. Do not switch branches, stash,
@@ -32,7 +36,7 @@ discard, commit, or otherwise repair a failed preflight.
 ## 1. Mandatory preflight
 
 Run these commands from the repository root before reading tags, modifying
-files, creating a commit or tag, or pushing:
+files, creating a tag, or pushing:
 
 ```bash
 test "$(git branch --show-current)" = main \
@@ -50,7 +54,7 @@ propose a version, edit files, commit, create a tag, or push.
 
 If the user supplied a version, validate and normalize it with this script.
 Set `RELEASE_VERSION` exactly to the supplied value; leading or trailing
-whitespace is invalid. It prints `<tag> <package-version> <changelog-version>`.
+whitespace is invalid. It prints `<tag> <package-version> <npm-version>`.
 
 ```bash
 RELEASE_VERSION='<user-input>' uv run python - <<'PY'
@@ -76,7 +80,10 @@ if channel is None:
 else:
     serial = match["serial"]
     package_channel = {"alpha": "a", "beta": "b", "rc": "rc"}[channel]
-    print(f"v{base}-{channel}{serial} {base}{package_channel}{serial} {base}-{channel}{serial}")
+    print(
+        f"v{base}{package_channel}{serial} "
+        f"{base}{package_channel}{serial} {base}-{channel}{serial}"
+    )
 PY
 ```
 
@@ -84,11 +91,11 @@ Reject a tag that already exists.
 
 Without input, infer the proposal from the highest supported existing tag. Read
 only tags matching `vMAJOR.MINOR.PATCH` with an optional
-`-alphaN`, `-betaN`, or `-rcN` suffix. Ignore unrelated tags. Use this policy:
+`aN`, `bN`, or `rcN` suffix. Ignore unrelated tags. Use this policy:
 
 - Latest stable tag → increment patch: `v1.2.3` becomes `v1.2.4`.
 - Latest prerelease tag → increment that prerelease serial without changing its
-  base or channel: `v1.2.3-rc4` becomes `v1.2.3-rc5`.
+  base or channel: `v1.2.0rc4` becomes `v1.2.0rc5`.
 - No supported release tags → stop and ask for an explicit version; do not guess.
 
 Use this script to compute the proposal. It performs no mutation:
@@ -102,9 +109,9 @@ import subprocess
 
 pattern = re.compile(
     r"^v(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)"
-    r"(?:-(?P<channel>alpha|beta|rc)(?P<serial>0|[1-9]\d*))?$"
+    r"(?:(?P<channel>a|b|rc)(?P<serial>0|[1-9]\d*))?$"
 )
-channel_order = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
+channel_order = {"a": 0, "b": 1, "rc": 2, None: 3}
 releases = []
 for tag in subprocess.run(
     ["git", "tag", "--list"], check=True, text=True, capture_output=True
@@ -133,7 +140,7 @@ channel = latest["channel"]
 if channel is None:
     proposal = f"v{major}.{minor}.{patch + 1}"
 else:
-    proposal = f"v{major}.{minor}.{patch}-{channel}{int(latest['serial']) + 1}"
+    proposal = f"v{major}.{minor}.{patch}{channel}{int(latest['serial']) + 1}"
     if patch != 0:
         raise SystemExit("Latest prerelease is a hotfix; provide a stable or minor release version.")
 print(proposal)
@@ -145,13 +152,14 @@ Before asking for approval, ensure `git rev-parse -q --verify
 
 ```text
 Proposed release: <tag>
-pyproject.toml version: <package-version>
-src/avalanche/__init__.py version: <package-version>
-CHANGELOG.md heading: <changelog-version>
-uv.lock editable package version: <package-version>
-web/operator/package.json version: <changelog-version>
-A release commit containing only those five files will be created and pushed
-to `origin/main`; only then will it be tagged and the tag pushed to `origin`.
+pyproject.toml artifact version: <package-version>
+src/avalanche/__init__.py artifact version: <package-version>
+CHANGELOG.md notes: Unreleased at the candidate commit
+uv.lock artifact package version: <package-version>
+web/operator/package.json artifact version: <npm-version>
+Candidate: <exact-tested-commit-sha>, with its own full GREEN receipt.
+Only an annotated tag will be created on that commit and pushed to `origin`.
+Main stays at the development version; artifact checkouts are stamped in CI.
 The source UI is versioned, not npm-published.
 Proceed?
 ```
@@ -162,88 +170,76 @@ the proposal. A version suggestion alone is not approval.
 ## 3. Apply the approved release
 
 Re-run the mandatory preflight after approval. Revalidate that the selected tag
-does not exist. Update only these five release artifacts:
+does not exist. In the monorepo, follow the root Delta release skill: select the
+exact candidate SHA, complete release admission, and fetch that commit's own
+full GREEN `refs/notes/merge-gate` receipt from `gate-vm.yml`. This runs
+`make merge-gate TIER=full`. A local full run is not a substitute.
 
-1. Change `[project].version` in `pyproject.toml` to the normalized package
-   version.
-2. Change `__version__` in `src/avalanche/__init__.py` to the normalized package
-   version.
-3. Move the entire non-empty body immediately below `## Unreleased` in
-   `CHANGELOG.md` under a new `## <changelog-version>` heading, leaving a new
-   empty `## Unreleased` heading above it. Preserve every release-note line.
-4. Run `uv lock` to synchronize the editable `avalanche-ai` package entry with the normalized package version. Do not use `--upgrade`.
-5. Change `web/operator/package.json`'s `version` to the normalized npm/changelog
-   version. The pnpm workspace lockfile does not record this workspace package's own
-   version; verify it still installs with `pnpm --dir web install --frozen-lockfile`.
-
-Do not manufacture release notes. If `Unreleased` has no content, stop and
-report that there is nothing to release.
-
-Verify the intended diff before committing:
+The commit need not be main's tip. Later merges do not make it stale. Check it
+before tagging with a maintainer-owned receipt directory:
 
 ```bash
-git diff --check
-test "$(git diff --name-only)" = $'CHANGELOG.md\npyproject.toml\nsrc/avalanche/__init__.py\nuv.lock\nweb/operator/package.json' \
-  || { echo "Only the five approved release artifacts may change." >&2; exit 1; }
-grep -Fx "version = \"<package-version>\"" pyproject.toml >/dev/null \
-  || { echo "pyproject.toml version did not match the approved release." >&2; exit 1; }
-grep -Fx "__version__ = \"<package-version>\"" src/avalanche/__init__.py >/dev/null \
-  || { echo "src/avalanche/__init__.py version did not match the approved release." >&2; exit 1; }
-grep -Fx "## <changelog-version>" CHANGELOG.md >/dev/null \
-  || { echo "CHANGELOG.md release heading was not created." >&2; exit 1; }
-uv lock --check
-test "$(node -p "require('./web/operator/package.json').version")" = "<changelog-version>" \
-  || { echo "operator-ui version did not match the approved release." >&2; exit 1; }
+python3 scripts/releases/check-full-gate.py \
+  --commit "$CANDIDATE" --receipt-dir "$RECEIPT_DIR" --main-ref origin/main
 ```
 
-A tag identifies a commit, not uncommitted files. Therefore create and publish one
-release commit before tagging; never tag a pre-release `HEAD` that lacks the
-version, changelog, and lockfile updates:
+The check refuses an absent or RED receipt, a tree/digest mismatch, or a commit
+not on main.
+Prerelease tags keep the main-ancestry exemption, but still need the tagged
+commit's own full GREEN receipt. Do not use a parent's receipt.
 
-```bash
-git add pyproject.toml src/avalanche/__init__.py CHANGELOG.md uv.lock web/operator/package.json
-git commit -m "chore(release): <tag>"
-test "$(git branch --show-current)" = main
-test -z "$(git status --porcelain=v1 --untracked-files=all)"
-git push origin main
-git ls-remote --exit-code --heads origin main | grep -F "$(git rev-parse HEAD)"
-```
+Do not edit versions or create a release commit. Main always carries
+`0.0.0.dev0` (npm `0.0.0-dev.0`) in manifests, locks and source literals. Only
+`bump-version.py set 0.0.0.dev0` sets main's versions, and normally never needs
+to run again. Every main change goes through a PR and the merge gate.
 
-If the commit or branch push fails, stop. Do not create or push a tag.
+Release notes are the `## Unreleased` section as of the tagged commit. Do not
+manufacture notes or write a version heading before tagging. If `Unreleased`
+has no content, stop and report that there is nothing to release. After release,
+a normal small PR retitles the notes to `## <package-version>` and opens a fresh
+`## Unreleased` section.
 
 ## 4. Tag, push, and verify
 
-After verifying that `origin/main` contains the release commit, create an
-annotated tag and push that tag:
+Confirm the exact candidate SHA and version with the releasing maintainer before
+pushing. Create an annotated tag on that tested commit and push only the tag:
 
 ```bash
-git tag -a "<tag>" -m "Release <tag>"
-git push origin "<tag>"
+git tag -a "$TAG" -m "$TAG" "$CANDIDATE"
+git push origin "$TAG"
 ```
 
 If the tag push fails, report the failed command and leave the local tag intact;
-do not delete it or force-push. Confirm the published release points at the
-release commit, that `origin/main` contains that same commit, and that the tag
-carries the approved files:
+do not delete it or force-push. Verify the published tag's peeled commit matches
+the approved candidate, not necessarily main's tip:
 
 ```bash
-test "$(git rev-list -n 1 "<tag>")" = "$(git rev-parse HEAD)"
-git ls-remote --exit-code --heads origin main | grep -F "$(git rev-parse HEAD)"
-git show "<tag>:pyproject.toml" | grep -Fx 'version = "<package-version>"'
-git show "<tag>:src/avalanche/__init__.py" | grep -Fx '__version__ = "<package-version>"'
-git show "<tag>:CHANGELOG.md" | grep -Fx '## <changelog-version>'
-git show "<tag>:web/operator/package.json" | node -e \
-  'let input = ""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { if (JSON.parse(input).version !== "<changelog-version>") process.exit(1); });'
-uv lock --check
+test "$(git rev-list -n 1 "$TAG")" = "$CANDIDATE"
+git ls-remote --exit-code --tags origin "refs/tags/$TAG^{}"
 ```
 
-Report the release tag, commit SHA, pushed remote (`origin`), and the exact
-verification commands that passed.
+Check that the remote peeled SHA is exactly `$CANDIDATE`. In the monorepo,
+`release.yml` validates the tagged commit's own receipt. Every artifact-building
+job uses `.github/actions/stamp-release-version` to run
+`bump-version.py stamp <tag>` and
+`bump-version.py verify-stamp <tag> --commit HEAD`. This sets artifact versions
+without committing and proves only version files and locks changed. The image
+build uses the tag's git archive plus exactly those stamped files as an overlay
+(`DELTA_RELEASE_STAMP_TAG`); the source-tree label stays the tag's tree.
 
-Check the joint release workflow for that tag. A tag alone is not publication
-evidence: read back the staged checksums and successful PyPI publication. No
-GitHub Packages publish or npm visibility check is required for the source UI.
+The public mirror's main is the plain subtree split, carrying `0.0.0.dev0`.
+Its release tag adds one mirror-only commit from `mirror_release_commit.py`,
+stamping only `pyproject.toml`, `src/avalanche/__init__.py`, `uv.lock` and
+`web/operator/package.json`, so a Git install at the tag reports the release
+version. Never release directly from the public mirror.
+
+Report the release tag, candidate SHA, pushed remote (`origin`), and the exact
+verification commands that passed. A tag alone is not publication evidence:
+read back the staged checksums and successful PyPI publication. No GitHub
+Packages publish or npm visibility check is required for the source UI.
 
 If publication partially fails, rerun failed jobs in the same workflow run to
-reuse validated artifacts. Do not move the tag or publish a separate UI version.
-PyPI skips already uploaded files.
+reuse validated artifacts. Do not move a published tag or publish a separate UI
+version. PyPI skips already uploaded files. Before any publication, a wrong tag
+follows the root release skill's failure-modes tag-move rule and needs explicit
+maintainer authority.

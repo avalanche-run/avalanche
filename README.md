@@ -389,10 +389,18 @@ embedding host.
 
 ### Releasing Avalanche and the operator UI
 
-The Python distribution and source UI retain one shared version and release
-tag. In the monorepo, use `scripts/releases/bump-version.py` to update versions;
-follow the root release runbook rather than releasing from the public mirror.
-The UI version still advances with the SDK, but no npm package is published.
+The Python distribution and source UI retain one shared version, supplied by
+an annotated release tag on a tested commit with its own full GREEN receipt.
+Main stays at `0.0.0.dev0` (npm `0.0.0-dev.0`); there is no release version-bump
+commit. The monorepo release workflow runs `bump-version.py stamp` and
+`verify-stamp` to set artifact versions without committing. Follow the root
+release runbook rather than releasing from the public mirror. Mirror main is
+an unchanged subtree split; release tags add a mirror-only version stamp so
+Git installs report the released SDK version. No npm package is published.
+
+Release notes come from `## Unreleased` at the tagged commit. After release,
+a normal small PR gives those notes their version heading and opens a fresh
+`## Unreleased` section.
 
 Run `make web-test`, `make web-lint`, `make web-assets-check`, and `uv build`
 when preparing the SDK. The release stages a reproducible UI archive alongside
