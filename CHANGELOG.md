@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- On Delta, machine states and agent steps return and receive data frames like
+  workflow steps: a machine state entry's frames are stored under its
+  `entries/{n}/` folder and the next state reads them by reference. A rerun
+  on Delta reads the frames it reuses from the run that stored them (a rerun of
+  a rerun too). Delta deletes frames 30 days after they are written; a rerun
+  that would reuse an older one is refused before it starts with the reason
+  `frame_missing`, naming the frame, as on the local operator.
 - Named tables are now native Delta Lake tables: each version is a
   `_delta_log/{version}.json` entry beside the Parquet data files (version 0 is
   the empty table), with a checkpoint every 100 versions, written by

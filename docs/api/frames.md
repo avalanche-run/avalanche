@@ -146,7 +146,11 @@ naming the frame; rerun from the step that returned it instead.
 A run whose id holds characters other than letters, digits, `_` and `-` gets no
 frame store; returning a frame there fails with a `FrameScopeError`.
 
-On Delta, workflow steps pass frames between workers: a frame of up to 8 MiB
-travels through the broker's spill store, a larger one through object storage
-under the run's folder. Machine states and reruns that reuse a frame are not
-supported on Delta yet; see Delta's runtime limits.
+On Delta, steps pass frames between workers: a frame of up to 8 MiB travels
+through the broker's spill store and is copied to object storage with the
+step's output, a larger one goes through object storage under the run's
+folder (`entries/{n}/` for a machine state entry). Workflow steps, agent steps
+and machine states work the same as on the local operator. A rerun reads the
+frames it reuses from the run that stored them. Delta deletes frames 30 days
+after they are written; a rerun that would reuse an older frame is refused with
+`frame_missing`, as on the local operator. See Delta's runtime limits.
