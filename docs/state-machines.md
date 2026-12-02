@@ -218,9 +218,7 @@ the Nth state entry. Read its result, or one of its steps, with
 `ava run result RUN_ID --entry N --reaction M [--node NAME]`; see
 [reading outputs](#read-run-state-entry-and-step-outputs).
 
-The local operator and `machine.test()` run reactions, timed or to an event.
-Delta does not run them yet and refuses the deployment
-(`machine_feature_unavailable`).
+The local operator, `machine.test()` and Delta run reactions to an event.
 
 ## The exit hook
 
@@ -270,8 +268,7 @@ its steps, with `ava run result RUN_ID --entry N --exit [--node NAME]`; see
 it on the state's card and on the timeline, just before the line that leaves
 the state.
 
-The local operator and `machine.test()` run the exit hook. Delta does not run it
-yet and refuses the deployment (`machine_feature_unavailable`).
+The local operator, `machine.test()` and Delta run the exit hook.
 
 ## Keys are a run feature
 
