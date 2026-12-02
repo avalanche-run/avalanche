@@ -253,7 +253,7 @@ requires-dist = [
     { name = "openai", marker = "extra == 'openai'", specifier = ">=3.37.0" },
     { name = "openai-agents", marker = "extra == 'openai'", specifier = ">=0.24.0" },
     { name = "polars", marker = "extra == 'dataframes'", specifier = ">=1.34,<1.35" },
-    { name = "predict-rlm", extras = ["codex-lm"], marker = "extra == 'agents'", specifier = ">=0.13.3,<0.14" },
+    { name = "predict-rlm", extras = ["codex-lm"], marker = "extra == 'agents'", specifier = ">=0.13.4,<0.14" },
     { name = "protobuf", specifier = ">=6.31.1" },
     { name = "pyarrow", marker = "extra == 'dataframes'", specifier = ">=24" },
     { name = "pydantic", specifier = ">=2,<3" },
@@ -278,7 +278,7 @@ dev = [
     { name = "marimo", specifier = ">=0.23.9,<0.24" },
     { name = "moto", extras = ["s3", "server"], specifier = ">=5,<6" },
     { name = "pre-commit", specifier = ">=4,<5" },
-    { name = "predict-rlm", specifier = ">=0.13.3,<0.14" },
+    { name = "predict-rlm", specifier = ">=0.13.4,<0.14" },
     { name = "pytest", specifier = ">=9.0.3,<10" },
     { name = "pytest-asyncio", specifier = ">=1.4.0,<2" },
     { name = "pytest-cov", specifier = ">=7.0.0" },
@@ -1744,7 +1744,7 @@ wheels = [
 
 [[package]]
 name = "predict-rlm"
-version = "0.13.3"
+version = "0.13.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1755,9 +1755,9 @@ dependencies = [
     { name = "pygments" },
     { name = "tenacity" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/3c/84bebc15809d60c35db5ce7a977e42a48b4302d2c35250a0ac942238f7ca/predict_rlm-0.13.3.tar.gz", hash = "sha256:f0d5224107dbd9ab811c803a3ca43f300f2c3808492fe2a4ab816f9288676da7", size = 308312, upload-time = "2026-11-23T17:11:41.675Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/2a/94045ab9f122f353321fa287a1ee70c9aa87323b1403f8e66cc2b8ae47d3/predict_rlm-0.13.4.tar.gz", hash = "sha256:10ed452622683998f58d8b25d4dcb85d7c42c468e40112f25cf80573dee32f3b", size = 309048, upload-time = "2026-12-02T21:10:23.819Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/ae/fde3ff9abbda4a9e044b94e8a9c8a16beb61d2d794b628e75c333e6b6bd8/predict_rlm-0.13.3-py3-none-any.whl", hash = "sha256:b01ce5e93e458f719d8d5c7e7d033f14703dd5b8934edf853cec10c1cd4dabba", size = 343089, upload-time = "2026-11-23T17:11:40.028Z" },
+    { url = "https://files.pythonhosted.org/packages/44/a5/0966945b010fe16f2b7e79b602136e32c66486c9ea4cbec59d7fdc34e74b/predict_rlm-0.13.4-py3-none-any.whl", hash = "sha256:98cfbf7fe3e36a91150aa72c3ac94217bbb8adbd4c1708a0cc21cc87be2d142d", size = 343873, upload-time = "2026-12-02T21:10:22.35Z" },
 ]
 
 [package.optional-dependencies]
