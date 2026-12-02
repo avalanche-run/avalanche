@@ -9,8 +9,7 @@
   reference. The next step gets the frame the way its parameter asks: whole,
   one chunk at a time with `ava.Chunks[pl.DataFrame]`, or as a `pl.LazyFrame`
   scan. Frames survive an operator restart, and reruns reuse them. Returning a
-  `pl.LazyFrame` is refused with `ava.LazyFrameReturnError`. Local operator only
-  for now: on Delta a step that returns a frame fails. See
+  `pl.LazyFrame` is refused with `ava.LazyFrameReturnError`. See
   [Data frames](docs/api/frames.md).
 - The local operator keeps a run's data frames until the run is deleted.
   `ava state delete`, `ava state prune` and `ava state clear` delete them with
@@ -33,6 +32,13 @@
   345 to 375 MiB for a 1 GiB frame. A whole-frame read of a 300 MiB frame
   saves about as much (about 345 MiB instead of 380 MiB). Stored frames and
   their references are unchanged.
+
+- On Delta, workflow steps can return and read data frames. The next step usually
+  runs on another worker: a frame of up to 8 MiB reaches it through the broker's
+  spill store and is copied to object storage when the step's output is
+  archived; a larger one is written to object storage before the step reports
+  and never passes through the broker. Machine states that return a frame, and
+  reruns that reuse one, still fail on Delta.
 
 ## 0.20.46
 

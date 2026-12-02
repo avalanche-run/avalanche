@@ -22,6 +22,7 @@ from ._bind import (
     frame_type_adapter,
     is_frame_annotation,
     restore_frames,
+    restore_step_value,
     with_frame_arguments,
 )
 from ._io import (
@@ -66,6 +67,7 @@ __all__ = [
     "frame_type_adapter",
     "is_frame_annotation",
     "restore_frames",
+    "restore_step_value",
     "with_frame_arguments",
     "CHUNK_KEY_PATTERN",
     "DEFAULT_TARGET_BYTES",

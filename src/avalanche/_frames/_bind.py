@@ -91,6 +91,23 @@ def restore_frames(annotation: object, data: object) -> object:
     return _read_nested(annotation, data)
 
 
+def restore_step_value(annotation: object, data: object) -> object:
+    """A stored step output rebuilt for its consumers, against its step's return annotation.
+
+    Every host restores saved outputs with this rule: a frame returned alone stays a
+    ``FrameRef`` its consumer reads by its own parameter annotation; a value holding
+    frames is validated with them read whole. A value with no frame is unchanged.
+    """
+    if annotation_has_frames(annotation):
+        restored = restore_frames(annotation, data)
+        if isinstance(restored, FrameRef):
+            return restored
+        return frame_type_adapter(annotation).validate_python(restored)
+    if annotation in (_EMPTY, object):
+        return frame_ref_of(data) or data
+    return data
+
+
 def frame_type_adapter(annotation: object) -> TypeAdapter[Any]:
     """A validator for an annotation holding frames, which pydantic sees as arbitrary types."""
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):

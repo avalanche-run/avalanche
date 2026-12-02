@@ -67,12 +67,7 @@ def run_local_schedule(
         )
 
     if hooks is not None and hooks.resume_results is not None:
-        from ._frames import (
-            FrameRef,
-            annotation_has_frames,
-            frame_type_adapter,
-            restore_frames,
-        )
+        from ._frames import annotation_has_frames, restore_step_value
         from .results import EncodedWorkflowResult, decode_workflow_result
         for node_id, document in hooks.resume_results.items():
             if node_id not in workflow.nodes:
@@ -88,9 +83,7 @@ def run_local_schedule(
                 annotation = inspect.signature(ref.node.fn, eval_str=True).return_annotation
                 if annotation_has_frames(annotation):
                     # A frame returned alone stays a reference its consumer reads.
-                    value = restore_frames(annotation, value)
-                    if not isinstance(value, FrameRef):
-                        value = frame_type_adapter(annotation).validate_python(value)
+                    value = restore_step_value(annotation, value)
                 elif annotation is not inspect.Signature.empty:
                     value = TypeAdapter(annotation).validate_python(value)
             complete(node_id, ref, value)

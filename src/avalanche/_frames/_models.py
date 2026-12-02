@@ -18,9 +18,10 @@ FRAME_TYPES = (
 type FrameType = Literal[
     "polars.DataFrame", "pyarrow.Table", "pyarrow.RecordBatch", "dataframely.DataFrame"
 ]
-# How the bytes reach the next step. Only ``store`` exists locally; Delta adds
-# ``memory`` and ``spill`` in its own slice.
-type FrameVia = Literal["store"]
+# How the bytes reach the next step: ``store`` (the frame store: the local lake, or
+# object storage on Delta) or, on Delta, ``spill`` (the broker's spill store, for a
+# frame of at most 8 MiB, archived to object storage when the step's output is).
+type FrameVia = Literal["store", "spill"]
 
 _SHA256 = r"[0-9a-f]{64}"
 _RUN_ID = r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}"

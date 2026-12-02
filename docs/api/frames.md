@@ -132,5 +132,7 @@ naming the frame; rerun from the step that returned it instead.
 A run whose id holds characters other than letters, digits, `_` and `-` gets no
 frame store; returning a frame there fails with a `FrameScopeError`.
 
-Delta support comes in a later release; on Delta today, a step that returns a
-frame fails.
+On Delta, workflow steps pass frames between workers: a frame of up to 8 MiB
+travels through the broker's spill store, a larger one through object storage
+under the run's folder. Machine states and reruns that reuse a frame are not
+supported on Delta yet; see Delta's runtime limits.
