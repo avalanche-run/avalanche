@@ -1,0 +1,92 @@
+# Data frames between steps
+
+```python
+import avalanche as ava
+import polars as pl
+```
+
+A step can return a data frame of any size. The local operator stores it and
+the next step receives it by reference, read the way its parameter asks.
+Install the `dataframes` extra (`uv add 'avalanche-ai[dataframes]'`).
+
+```python
+@ava.step
+def load(day: str) -> pl.DataFrame:
+    return pl.read_parquet(f"exports/{day}.parquet")  # any size
+
+
+@ava.step
+def score(rows: pl.DataFrame) -> pl.DataFrame:  # the whole frame
+    return rows.with_columns(score=pl.col("x") * 2)
+
+
+@ava.step
+def total(rows: ava.Chunks[pl.DataFrame]) -> float:  # one chunk at a time
+    return sum(chunk["score"].sum() for chunk in rows)
+
+
+@ava.step
+def count(rows: pl.LazyFrame) -> int:  # a lazy scan over every chunk
+    return rows.select(pl.len()).collect().item()
+
+
+@ava.workflow
+def daily(day: str):
+    scored = score(load(day))
+    return total(scored), count(scored)
+```
+
+## What a step can return
+
+- `pl.DataFrame`, `pa.Table`, `pa.RecordBatch`, or a dataframely frame
+  (a validated `dy.DataFrame[Schema]`).
+- A frame inside a Pydantic model, a dataclass, a list, a tuple or a dict.
+  A model holding a frame needs `model_config = ConfigDict(arbitrary_types_allowed=True)`.
+- Not a `pl.LazyFrame`: a lazy frame is a query plan, not data. A step that
+  declares `-> pl.LazyFrame` is refused when it is defined, and one that
+  returns a lazy frame fails with `ava.LazyFrameReturnError`. Call `.collect()`.
+
+## How a step receives a frame
+
+The parameter's annotation picks the shape:
+
+| Annotation | The step gets |
+| --- | --- |
+| `pl.DataFrame`, `pa.Table`, `pa.RecordBatch` | the whole frame, converted if needed |
+| `dy.DataFrame[Schema]` | the whole frame, validated against `Schema` |
+| `ava.Chunks[T]`, `T` one of the above | an iterable, one stored chunk per item |
+| `pl.LazyFrame` | a lazy scan over every stored chunk |
+| no annotation | the whole frame, as the type it was returned as |
+
+`ava.Chunks[T]` reads each chunk only when the loop reaches it, and can be
+iterated more than once; `len(rows)` is the number of chunks and `rows.rows`
+the number of rows. A loop holds the chunk it is on while the next one is
+read, so plan for about two chunks of memory (about 128 MiB of data each,
+plus decoding overhead), whatever the frame's size. A whole-frame parameter
+holds the whole frame.
+
+## Storage
+
+A returned frame is split into chunks of about 128 MiB of in-memory Arrow
+data. Each chunk is one Parquet file named by the SHA-256 of its bytes, and a
+manifest lists the chunks. Both are written once and never changed, so a
+retried step that returns the same frame lands on the same files. The step's
+result holds only a reference (rows, chunks, sizes, schema digest), never the
+rows.
+
+The local operator keeps frames in a `lake/` folder beside its state database:
+
+```text
+lake/runs/{run}/frames/sha256/{aa}/{rest}.frame.parquet   chunk
+lake/runs/{run}/frames/sha256/{aa}/{rest}.frame.json      manifest
+```
+
+Frames survive an operator restart. A rerun that reuses a step reuses its
+stored frame instead of returning it again. Frames are kept 30 days after they
+are written.
+
+A run whose id holds characters other than letters, digits, `_` and `-` gets no
+frame store; returning a frame there fails with a `FrameScopeError`.
+
+Delta support comes in a later release; on Delta today, a step that returns a
+frame fails.

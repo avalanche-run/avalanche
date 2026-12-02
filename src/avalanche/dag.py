@@ -49,6 +49,7 @@ When a workflow runs:
 from __future__ import annotations
 
 import inspect
+import sys
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from concurrent.futures import CancelledError
@@ -206,6 +207,14 @@ class Node:
             and not emits
         ):
             raise ValueError("Event-returning steps must declare emits")
+        polars = sys.modules.get("polars")
+        if polars is not None and annotation is polars.LazyFrame:
+            from ._frames import LazyFrameReturnError
+
+            raise LazyFrameReturnError(
+                f"step {fn.__name__!r} declares it returns a pl.LazyFrame: a lazy frame is a "
+                "query plan, not data; return the collected pl.DataFrame instead"
+            )
         self.step_interface = (
             step_interface if step_interface is not None else step_interface_for_function(fn)
         )
@@ -2772,6 +2781,11 @@ class Workflow:
             resolved_args, resolved_kwargs = bind_skipped_inputs(
                 node_ref.node.fn, resolved_args, resolved_kwargs
             )
+            # Frame arguments (in memory or stored references) arrive as each
+            # parameter's annotation asks: whole, ava.Chunks[T] or pl.LazyFrame.
+            from ._frames import with_frame_arguments
+
+            actual_fn = with_frame_arguments(actual_fn, node_ref.node.fn)
 
             # Handle injectable parameters that may need wrappers (using provider pattern)
             #

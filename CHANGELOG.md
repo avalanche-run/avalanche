@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- A step can return a data frame of any size (`pl.DataFrame`, `pa.Table`,
+  `pa.RecordBatch` or a dataframely frame), alone or inside a model, dataclass or
+  container. The local operator stores it as Parquet chunks of about 128 MiB plus
+  a manifest beside its state database, and the step's result holds only a
+  reference. The next step gets the frame the way its parameter asks: whole,
+  one chunk at a time with `ava.Chunks[pl.DataFrame]`, or as a `pl.LazyFrame`
+  scan. Frames survive an operator restart, and reruns reuse them. Returning a
+  `pl.LazyFrame` is refused with `ava.LazyFrameReturnError`. Local operator only
+  for now: on Delta a step that returns a frame fails. See
+  [Data frames](docs/api/frames.md).
+
 ## 0.20.46
 
 - Fixed: on the local operator, an outside event declared without data

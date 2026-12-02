@@ -18,6 +18,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, JsonValue, TypeAdapter
 
+from ._frames import is_frame_annotation
 from .file import File
 from .workspace import Workspace, is_inline_tree, write_inline_tree
 
@@ -395,6 +396,11 @@ def rebind_arguments(
             name,
             parameter.annotation if parameter is not None else inspect.Parameter.empty,
         )
+        if is_frame_annotation(annotation):
+            # A frame parameter (whole, Chunks[T], LazyFrame) is converted from the
+            # upstream frame or its stored reference when the step is called.
+            rebuilt[name] = value
+            continue
         if annotation is not inspect.Parameter.empty:
             if parameter is not None and parameter.kind is inspect.Parameter.VAR_POSITIONAL:
                 annotation = tuple[annotation, ...]

@@ -36,6 +36,7 @@ from uuid import uuid4
 from pydantic import JsonValue
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
+from avalanche._frames import LAKE_FOLDER_NAME
 from avalanche.classifier.models import (
     ChoiceAnswer,
     ClassifierDeclaration,
@@ -77,6 +78,7 @@ from .discovery import (
 )
 from .evaluation_models import EvaluationRecord
 from .evaluation_worker import EvaluationOutcome, EvaluationRequest, EvaluationWorkers
+from .frame_lake import FrameLake
 from .input_files import (
     INPUT_FILE_FOLDER_NAME,
     InputFileStaging,
@@ -756,6 +758,7 @@ class Operator:
             self._input_files = self._open_input_file_staging()
             self._workspace_root = open_workspace_root(self._state_store.path)
             self._step_outputs = StepOutputStore(self._state_store)
+            self._frame_lake = FrameLake(self._state_store.path)
             self._notification_stop_enqueued = False
             self._notification_shutdown_thread: threading.Thread | None = None
             self._notification_queue: queue.Queue[_RunNotifications | None] = queue.Queue()
@@ -2292,6 +2295,7 @@ class Operator:
                         else rerun_assignment.model_dump_json(),
                         catalog_bindings,
                     ),
+                    kwargs={"frame_lake": str(self._frame_lake.root)},
                     name=f"avalanche-run-{run_id}",
                     daemon=False,
                 )
@@ -3130,6 +3134,7 @@ class Operator:
             self._input_files.close()
             self._schedule_input_files.close()
             self._step_outputs.close()
+            self._frame_lake.close()
 
     def _forget_run_details_locked(self, run: RunState) -> None:
         """Drop a removed run's detail counters and protocol checks from memory.
@@ -3295,6 +3300,7 @@ class Operator:
             folder / SCHEDULE_INPUT_FOLDER_NAME,
             folder / WORKSPACE_FOLDER_NAME,
             folder / STEP_OUTPUT_FOLDER_NAME,
+            folder / LAKE_FOLDER_NAME,
         )
 
     def _record_fatal_error(self, error: Exception) -> None:

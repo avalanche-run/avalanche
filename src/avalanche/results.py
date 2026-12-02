@@ -15,6 +15,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic_core import PydanticSerializationError
 
+from avalanche._frames import FrameRef, frame_fallback, is_frame_value, require_frame_scope
 from avalanche.runtime import File
 from avalanche.workspace import _WORKSPACE_SERIALIZER_CONTEXT_KEY, Workspace, is_inline_tree
 
@@ -188,7 +189,12 @@ def resolve_result_binding(binding: ResultBinding, values: Mapping[str, object])
 
 
 def encode_workflow_result(value: Any) -> EncodedWorkflowResult:
-    """Encode supported values; File bodies never enter JSON or attachments."""
+    """Encode supported values; File bodies never enter JSON or attachments.
+
+    A frame (``pl.DataFrame``, ``pa.Table``, ``pa.RecordBatch``), returned alone or
+    inside a container, model or dataclass, is written to the open frame scope's
+    store and encoded as its ``frame`` reference; its rows never enter the JSON.
+    """
     marker_token = uuid4().hex
 
     def serialize_workspace(workspace: Workspace) -> dict[str, Any]:
@@ -197,13 +203,14 @@ def encode_workflow_result(value: Any) -> EncodedWorkflowResult:
             "manifest": workspace.manifest(),
         }
 
-    if isinstance(value, BaseModel) and not isinstance(value, (File, Workspace)):
+    if isinstance(value, BaseModel) and not isinstance(value, (File, Workspace, FrameRef)):
         value = value.model_dump(
             mode="json",
             by_alias=True,
             context={
                 _WORKSPACE_SERIALIZER_CONTEXT_KEY: serialize_workspace,
             },
+            fallback=frame_fallback,
         )
     encoded = _encode_value(
         value,
@@ -300,6 +307,12 @@ def _encode_value(
         raise ValueError(f"Workflow result exceeds {MAX_RESULT_VALUE_NODES} encoded values")
     if isinstance(value, File):
         return value.model_dump()
+    if isinstance(value, FrameRef):
+        return value.model_dump(mode="json")
+    if type(value) is dict and value.get("kind") == "frame":
+        return FrameRef.model_validate(value).model_dump(mode="json")
+    if is_frame_value(value):
+        return require_frame_scope().store_frame(value).model_dump(mode="json")
     if type(value) is dict and value.get("kind") == "file":
         return File.model_validate(value).model_dump()
     if type(value) is dict and value.get("kind") == "workspace":
@@ -328,6 +341,7 @@ def _encode_value(
                     "manifest": workspace.manifest(),
                 },
             },
+            fallback=frame_fallback,
         )
         return _encode_value(
             dumped,
@@ -348,6 +362,7 @@ def _encode_value(
                         "manifest": workspace.manifest(),
                     },
                 },
+                fallback=frame_fallback,
             )
         except PydanticSerializationError as exc:
             raise TypeError(
@@ -409,7 +424,8 @@ def _encode_value(
         }
     raise TypeError(
         "Operator workflow results support JSON scalar/container values, "
-        "Pydantic models, dataclasses, ava.File values, and ava.Workspace values"
+        "Pydantic models, dataclasses, ava.File values, ava.Workspace values, and "
+        "data frames (pl.DataFrame, pa.Table, pa.RecordBatch)"
     )
 
 
@@ -550,6 +566,11 @@ def _decode_value(
                 depth + 1,
             )
         return result
+    if kind == "frame":
+        try:
+            return FrameRef.model_validate(encoded)
+        except ValueError as exc:
+            raise ValueError(f"Malformed frame workflow result: {exc}") from exc
     if kind == "file" and "version" in encoded:
         file = File.model_validate(encoded)
         if isinstance(attachments, dict) and file.ref.workspace.startswith("local-ws:v1:"):

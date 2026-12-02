@@ -8,6 +8,7 @@ from pydantic import BaseModel
 # Execution engines
 from runtime.executor import Executor, LocalExecutor, get_default_executor
 
+from ._frames import Chunks, LazyFrameReturnError
 from .dag import (
     MapFuture,
     Pipeline,
@@ -196,4 +197,7 @@ __all__ = [
     "Metric",
     "Evaluations",
     "Json",
+    # Data frames between steps
+    "Chunks",
+    "LazyFrameReturnError",
 ]

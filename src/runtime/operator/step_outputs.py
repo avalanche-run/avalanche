@@ -51,6 +51,7 @@ from pydantic import (
     model_validator,
 )
 
+from avalanche._frames import frame_fallback
 from avalanche.file import _FILE_SERIALIZER_CONTEXT_KEY, File
 from avalanche.references import (
     LocalReferenceBinder,
@@ -275,6 +276,8 @@ def _encode(
             _FILE_SERIALIZER_CONTEXT_KEY: observe_file,
             _WORKSPACE_SERIALIZER_CONTEXT_KEY: serialize_workspace,
         },
+        # A frame is stored in the run's frame store and saved as its reference.
+        fallback=frame_fallback,
     )
     _require_captured_references(document, files, workspaces)
     encoded = json.dumps(document, allow_nan=False, separators=(",", ":")).encode("utf-8")

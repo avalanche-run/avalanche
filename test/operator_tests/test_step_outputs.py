@@ -69,19 +69,24 @@ def chain():
     return third(second(first()))
 
 
+# A value no step result can hold: not JSON, a model, a file or a frame.
+class Opaque:
+    pass
+
+
 @ava.source
-def a_frame() -> pl.DataFrame:
-    return pl.DataFrame({"a": [1]})
+def an_opaque() -> Opaque:
+    return Opaque()
 
 
 @ava.step
-def frame_height(frame: pl.DataFrame) -> int:
-    return len(frame)
+def opaque_name(value: Opaque) -> str:
+    return type(value).__name__
 
 
 @ava.workflow
 def unsaveable():
-    return frame_height(a_frame())
+    return opaque_name(an_opaque())
 
 
 @ava.source
@@ -295,9 +300,9 @@ def test_a_value_json_cannot_hold_fails_its_run_as_on_delta(flows, state_db):
     try:
         run = _run(operator, "unsaveable")
         assert run.status is RunStatus.FAILED
-        assert run.nodes["a_frame_1"].status is NodeStatus.FAILED
-        assert run.nodes["frame_height_1"].status is NodeStatus.SKIPPED
-        # The frame's step failed after its body returned: a failed step has no saved
+        assert run.nodes["an_opaque_1"].status is NodeStatus.FAILED
+        assert run.nodes["opaque_name_1"].status is NodeStatus.SKIPPED
+        # The opaque value's step failed after its body returned: a failed step has no saved
         # output, and nothing is left behind.
         assert operator.saved_output_index(run.run_id).outputs == {}
         run_folder = state_db.parent / "step-outputs" / step_output_run_folder_name(run.run_id)

@@ -7,6 +7,7 @@ and starts the workflow with the resulting ``PlannedRerun``.
 from __future__ import annotations
 
 import inspect
+import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -22,6 +23,13 @@ from pydantic import (
 )
 from pydantic.errors import PydanticSchemaGenerationError, PydanticUserError
 
+from ._frames import (
+    FrameRef,
+    annotation_has_frames,
+    frame_ref_of,
+    frame_type_adapter,
+    restore_frames,
+)
 from .dag import (
     MapFuture,
     NodeFuture,
@@ -184,8 +192,24 @@ def _rebuild_output(future: NodeFuture, output_json: str) -> object:
     if isinstance(future, MapFuture):
         annotation = list[annotation]
     try:
-        # Saved JSON holds field names, while validation otherwise expects aliases.
-        value = TypeAdapter(annotation).validate_json(output_json, by_alias=True, by_name=True)
+        if annotation_has_frames(annotation):
+            # A frame returned alone stays a reference its consumer reads; frames
+            # inside a model or container are read back whole.
+            restored = restore_frames(annotation, json.loads(output_json))
+            value = (
+                restored
+                if isinstance(restored, FrameRef)
+                else frame_type_adapter(annotation).validate_python(
+                    restored, by_alias=True, by_name=True
+                )
+            )
+        else:
+            # Saved JSON holds field names, while validation otherwise expects aliases.
+            value = TypeAdapter(annotation).validate_json(
+                output_json, by_alias=True, by_name=True
+            )
+            # An unannotated step that returned a frame saved its reference.
+            value = frame_ref_of(value) or value
     except (
         ValidationError,
         PydanticSchemaGenerationError,

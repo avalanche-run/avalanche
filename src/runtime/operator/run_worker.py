@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import inspect
 import json
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 from uuid import uuid4
 
+from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
 from avalanche._agent_evidence import (
@@ -28,6 +30,7 @@ from avalanche._agent_evidence import (
     capture_agent_log_node,
     current_agent_log_node_id,
 )
+from avalanche._frames import FrameOwner, LocalFrameStore, frame_scope
 from avalanche.classifier import capture_classifier_evidence
 from avalanche.classifier.models import ClassifierInvocation
 from avalanche.dag import MapFuture, Workflow
@@ -111,37 +114,54 @@ def run_worker(
     accounts_connection: Connection | None = None,
     rerun_assignment_json: str | None = None,
     catalog_bindings: CatalogBindings | None = None,
+    *,
+    frame_lake: str,
 ) -> None:
-    """Detach exactly one inode-bound bundle capability and close it on exit."""
+    """Detach exactly one inode-bound bundle capability and close it on exit.
+
+    Frames the run's steps return are owned by the run and written to the
+    operator's ``frame_lake`` folder. A run id that cannot name a folder
+    (letters, digits, ``_`` and ``-`` only) gets no frame scope, so returning a
+    frame there fails with ``FrameScopeError``; every other value still works.
+    """
     bundle_descriptor: int | None = None
     try:
         bundle_descriptor = detach_transferred_bundle_descriptor(
             transferred_result_bundle_descriptor,
             result_bundle_identity,
         )
-        _run_worker(
-            import_root,
-            workflow_relative_module_file,
-            builder_symbol,
-            run_id,
-            assignment_event,
-            input_value,
-            context_value,
-            event_queue,
-            cancel_event,
-            start_event,
-            bundle_descriptor,
-            result_bundle_identity,
-            step_output_folder,
-            control_connection,
-            cancel_reader,
-            machine_state_entry,
-            machine_reader,
-            resume_results,
-            accounts_connection,
-            rerun_assignment_json,
-            catalog_bindings,
-        )
+        try:
+            owner: FrameOwner | None = FrameOwner(run=run_id)
+        except ValidationError:
+            owner = None
+        if owner is None:
+            scope = contextlib.nullcontext()
+        else:
+            scope = frame_scope(owner, LocalFrameStore(Path(frame_lake)))
+        with scope:
+            _run_worker(
+                import_root,
+                workflow_relative_module_file,
+                builder_symbol,
+                run_id,
+                assignment_event,
+                input_value,
+                context_value,
+                event_queue,
+                cancel_event,
+                start_event,
+                bundle_descriptor,
+                result_bundle_identity,
+                step_output_folder,
+                control_connection,
+                cancel_reader,
+                machine_state_entry,
+                machine_reader,
+                resume_results,
+                accounts_connection,
+                rerun_assignment_json,
+                catalog_bindings,
+            )
     finally:
         if bundle_descriptor is not None:
             os.close(bundle_descriptor)
