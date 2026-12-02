@@ -11,6 +11,12 @@
   Storage, a record that another request replaced mid-read made the read fail
   (or read it as missing); reads now start over. The same fix covers other
   records Delta rewrites, such as a project's source head and upload budget.
+
+- The local operator now deletes table files a step uploaded but never committed
+  once its worker has stopped, and finishes interrupted cleanup when it starts
+  again. Committed files stay. A late commit fails with `upload_expired`; retrying
+  the step uploads its data again. Both hosts use the same cleanup decision.
+
 - Internal, no behavior change yet: the SDK holds the one rule both hosts will
   use to clean up replaced table versions. A data file a later commit removes
   is deleted 7 days after that commit, and never while a run holds a version

@@ -43,6 +43,7 @@ from avalanche._frames import (
     LocalFrameStore,
     preview_frame,
 )
+from avalanche._tables import LocalTableCatalog
 from avalanche.classifier.models import (
     ChoiceAnswer,
     ClassifierDeclaration,
@@ -765,6 +766,7 @@ class Operator:
             self._workspace_root = open_workspace_root(self._state_store.path)
             self._step_outputs = StepOutputStore(self._state_store)
             self._frame_lake = FrameLake(self._state_store.path)
+            self._tables = LocalTableCatalog(self._frame_lake.root)
             self._notification_stop_enqueued = False
             self._notification_shutdown_thread: threading.Thread | None = None
             self._notification_queue: queue.Queue[_RunNotifications | None] = queue.Queue()
@@ -803,6 +805,7 @@ class Operator:
                 self._reconcile_webhooks(initial_view.by_id.values())
             self._start_notification_dispatcher()
             self._fail_interrupted_runs(interrupted_runs)
+            self._tables.reap_uploads()
             self._machine_host = MachineHost(self)
             with self._state_store.transaction() as connection:
                 parked = RunCallsTable.parents(connection)
@@ -3587,13 +3590,20 @@ class Operator:
                     break
         finally:
             try:
-                _teardown_process_group(
+                if not _teardown_process_group(
                     handle.process,
                     handle.windows_job,
                     wait_before_term=2.0,
-                )
+                ):
+                    raise RuntimeError("Run process group is still alive; uploads kept")
             except Exception:
                 logger.exception("Run coordinator cleanup failed for %s", run_id)
+            else:
+                try:
+                    self._tables.reap_uploads(run_id)
+                except (OSError, sqlite3.Error) as error:
+                    self._record_fatal_error(error)
+                    raise
             finally:
                 with self._lock:
                     self._active_runs.pop(run_id, None)

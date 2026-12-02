@@ -412,6 +412,7 @@ class StateMaintenance:
                 _remove_folder(self._step_output_root / name)
             _remove_folder(self._lake_root / "runs")
             for summary in summaries:
+                self._tables.reap_uploads(summary.run_id)
                 self._tables.release_holds(summary.run_id)
             used_schedule_folders = {
                 input_file.folder for schedule in kept for input_file in schedule.input_files
@@ -538,6 +539,7 @@ class StateMaintenance:
                 _remove_folder(lake_folder)
                 self._frames.delete_run(run_id)
             # The table versions it holds for itself and its reruns.
+            self._tables.reap_uploads(run_id)
             self._tables.release_holds(run_id)
         except (OSError, ValueError) as exc:
             # The result store refuses a bundle that is not a private directory.

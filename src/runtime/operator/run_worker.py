@@ -155,7 +155,7 @@ def run_worker(
             store = RecordedFrameStore(Path(frame_lake))
             scope = frame_scope(owner, store)
         tables = TableScope(
-            catalog=LocalTableCatalog(Path(frame_lake)),
+            catalog=LocalTableCatalog(Path(frame_lake), run_id=run_id),
             holder=table_holder,
             run_id=run_id,
             entry=None if machine_state_entry is None else machine_state_entry.entry,

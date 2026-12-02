@@ -44,6 +44,7 @@ from ._delta_log import (
 )
 from ._errors import (
     SeqCommittedError,
+    TableError,
     TableHeldError,
     TableNotFoundError,
     TableSchemaError,
@@ -68,13 +69,14 @@ from ._models import (
     next_commit,
     utc_now,
 )
+from ._uploads import SeqState, reap_seq
 
 if TYPE_CHECKING:
     import pyarrow as pa
 
 TABLES_FOLDER_NAME = "tables"
 CATALOG_FILE_NAME = "catalog.db"
-CATALOG_SCHEMA_VERSION = 1
+CATALOG_SCHEMA_VERSION = 2
 _BUSY_TIMEOUT_MS = 60_000
 
 _SCHEMA = (
@@ -135,7 +137,8 @@ _SCHEMA = (
 class LocalTableCatalog:
     """Named tables under ``lake/tables/`` beside the operator's ``state.db``."""
 
-    def __init__(self, lake_root: Path) -> None:
+    def __init__(self, lake_root: Path, *, run_id: str | None = None) -> None:
+        self.run_id = run_id
         self.lake_root = lake_root
         self.root = lake_root / TABLES_FOLDER_NAME
         self.path = self.root / CATALOG_FILE_NAME
@@ -322,6 +325,13 @@ class LocalTableCatalog:
 
     def writer_commits(self, table_id: str, writer_id: str) -> tuple[WriterCommit, ...]:
         """The seqs ``writer_id`` committed to the table, in seq order."""
+        if self.run_id is not None:
+            with self._write() as connection:
+                connection.execute(
+                    "INSERT OR IGNORE INTO table_writers (table_id, writer_id, run) "
+                    "VALUES (?, ?, ?)",
+                    (table_id, writer_id, self.run_id),
+                )
         with self._read() as connection:
             if connection is None:
                 return ()
@@ -334,8 +344,14 @@ class LocalTableCatalog:
 
     def put_data(self, table_id: str, key: str, content: bytes) -> None:
         """Store one data file under the table's folder, durably."""
-        # Replaced, not linked: only a killed attempt of this writer can have left this
-        # uncommitted key, and committed seqs are never written again.
+        _, writer_id, filename = key.split("/")
+        seq = int(filename.split("-", 1)[0])
+        with self._write() as connection:
+            state = self._upload_state(connection, table_id, writer_id, seq).for_upload()
+            self._save_upload(connection, table_id, writer_id, seq, state)
+        # Outside the write lock, so parallel steps' uploads never queue behind each other.
+        # No cleanup can mark this seq meanwhile: the writer's live run row (written by
+        # writer_commits before any upload) makes it claimed until the run's processes end.
         write_file(self.table_folder(table_id) / key, content, replace=True)
 
     def commit_append(
@@ -371,6 +387,8 @@ class LocalTableCatalog:
                 raise SeqCommittedError(
                     f"writer {writer.id} already committed seq {writer.seq} to table {name!r}"
                 )
+            if self._upload_state(connection, table_id, writer.id, writer.seq).expired:
+                raise TableError("upload_expired: files were deleted; the step may retry")
             parsed = TableDefinition.model_validate_json(definition)
             self._restore_log(connection, table_id, latest, parsed)
             record = next_commit(table_id, latest, schema_sha256, files, writer)
@@ -647,6 +665,106 @@ class LocalTableCatalog:
                 "DELETE FROM table_holds WHERE holder = ?", (holder,)
             ).rowcount
 
+    def reap_uploads(self, run_id: str | None = None) -> None:
+        """Reap dead workers only: after process teardown, or at exclusive operator start.
+
+        List only the selected runs' writer folders: O(their files), not the lake.
+        SQLite commits have no persistent claim: their transaction either landed or
+        rolled back before this process acquired its write lock. A writer/run row's
+        SQLite rowid owns its marks and survives until deletion finishes, so startup
+        resumes them and concurrent reruns cannot finish each other's deletion.
+        Keep writer mappings until all deletes finish, including a crash after the
+        last unlink but before its completed mark.
+        """
+        if not self.path.exists():
+            return
+        with self._write() as connection:
+            connection.execute(
+                "UPDATE table_writers SET ended = 1"
+                + ("" if run_id is None else " WHERE run = ?"),
+                () if run_id is None else (run_id,),
+            )
+            writers = connection.execute(
+                "SELECT table_id, writer_id, run, rowid FROM table_writers"
+                + ("" if run_id is None else " WHERE run = ?"),
+                () if run_id is None else (run_id,),
+            ).fetchall()
+        for table_id, writer_id, run, owner in writers:
+            folder = self.table_folder(table_id) / "data" / writer_id
+            parts: dict[int, list[Path]] = {}
+            if folder.exists():
+                for path in folder.iterdir():
+                    # Also collect write_file's temporary files left by a killed upload.
+                    seq = int(path.name.lstrip(".").split("-", 1)[0])
+                    parts.setdefault(seq, []).append(path)
+            with self._write() as connection:
+                marked = connection.execute(
+                    "SELECT seq FROM table_upload_seqs WHERE table_id = ? AND writer_id = ?",
+                    (table_id, writer_id),
+                ).fetchall()
+            for (seq,) in marked:
+                parts.setdefault(seq, [])
+            for seq, paths in parts.items():
+                self._reap_upload(table_id, writer_id, seq, paths, owner)
+            with self._write() as connection:
+                connection.execute(
+                    "DELETE FROM table_writers WHERE table_id = ? AND writer_id = ? "
+                    "AND run = ?",
+                    (table_id, writer_id, run),
+                )
+
+    def _reap_upload(
+        self, table_id: str, writer_id: str, seq: int, paths: Sequence[Path], owner: int
+    ) -> None:
+        with self._write() as connection:
+            state = self._upload_state(connection, table_id, writer_id, seq)
+            committed = connection.execute(
+                "SELECT 1 FROM table_versions WHERE table_id = ? AND writer_id = ? "
+                "AND writer_seq = ?", (table_id, writer_id, seq),
+            ).fetchone() is not None
+            claimed = connection.execute(
+                "SELECT 1 FROM table_writers WHERE table_id = ? AND writer_id = ? "
+                "AND ended = 0 LIMIT 1", (table_id, writer_id),
+            ).fetchone() is not None
+            outcome, state = reap_seq(
+                state.model_copy(update={"committed": committed, "claimed": claimed}), owner
+            )
+            if outcome != "reaping":
+                return
+            self._save_upload(connection, table_id, writer_id, seq, state)
+        for path in paths:
+            path.unlink(missing_ok=True)
+        with self._write() as connection:
+            state = self._upload_state(connection, table_id, writer_id, seq).after_delete(owner)
+            self._save_upload(connection, table_id, writer_id, seq, state)
+
+    @staticmethod
+    def _upload_state(
+        connection: sqlite3.Connection, table_id: str, writer_id: str, seq: int
+    ) -> SeqState:
+        row = connection.execute(
+            "SELECT state FROM table_upload_seqs WHERE table_id = ? AND writer_id = ? "
+            "AND seq = ?",
+            (table_id, writer_id, seq),
+        ).fetchone()
+        return SeqState() if row is None else SeqState.model_validate_json(row[0])
+
+    @staticmethod
+    def _save_upload(
+        connection: sqlite3.Connection, table_id: str, writer_id: str, seq: int, state: SeqState
+    ) -> None:
+        if state.expired:
+            connection.execute(
+                "INSERT OR REPLACE INTO table_upload_seqs VALUES (?, ?, ?, ?)",
+                (table_id, writer_id, seq, state.model_dump_json()),
+            )
+        else:
+            connection.execute(
+                "DELETE FROM table_upload_seqs WHERE table_id = ? AND writer_id = ? "
+                "AND seq = ?",
+                (table_id, writer_id, seq),
+            )
+
     # Connections ---------------------------------------------------------------------
 
     @contextmanager
@@ -763,6 +881,20 @@ def _migrate(connection: sqlite3.Connection) -> None:
         if version == 0:
             for statement in _SCHEMA:
                 connection.execute(statement)
+            version = 1
+        if version == 1:
+            connection.execute(
+                "CREATE TABLE table_writers (table_id TEXT NOT NULL REFERENCES tables(id) "
+                "ON DELETE CASCADE, writer_id TEXT NOT NULL, run TEXT NOT NULL, "
+                "ended INTEGER NOT NULL DEFAULT 0, "
+                "PRIMARY KEY (table_id, writer_id, run))"
+            )
+            connection.execute("CREATE INDEX table_writers_by_run ON table_writers (run)")
+            connection.execute(
+                "CREATE TABLE table_upload_seqs (table_id TEXT NOT NULL REFERENCES tables(id) "
+                "ON DELETE CASCADE, writer_id TEXT NOT NULL, seq INTEGER NOT NULL, "
+                "state TEXT NOT NULL, PRIMARY KEY (table_id, writer_id, seq))"
+            )
             connection.execute(f"PRAGMA user_version = {CATALOG_SCHEMA_VERSION}")
         elif version != CATALOG_SCHEMA_VERSION:
             raise RuntimeError(
