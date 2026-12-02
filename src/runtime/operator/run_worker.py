@@ -30,7 +30,7 @@ from avalanche._agent_evidence import (
     capture_agent_log_node,
     current_agent_log_node_id,
 )
-from avalanche._frames import FrameOwner, LocalFrameStore, frame_fallback, frame_scope
+from avalanche._frames import FrameOwner, frame_fallback, frame_scope
 from avalanche._tables import LocalTableCatalog, TableScope, table_scope
 from avalanche.classifier import capture_classifier_evidence
 from avalanche.classifier.models import ClassifierInvocation
@@ -56,6 +56,7 @@ from avalanche.runtime import BaseInput
 
 from ..executor import LocalExecutor
 from .evaluation_worker import EvaluationRequest, snapshot_evaluation
+from .frame_lake import RecordedFrameStore
 from .hooks import RunHooks
 from .integration_accounts import OperatorAccounts
 from .machine_state_entry import qualify_state_entry
@@ -132,6 +133,7 @@ def run_worker(
     the run reads, so its reruns read them too.
     """
     bundle_descriptor: int | None = None
+    store: RecordedFrameStore | None = None
     try:
         bundle_descriptor = detach_transferred_bundle_descriptor(
             transferred_result_bundle_descriptor,
@@ -150,7 +152,8 @@ def run_worker(
         if owner is None:
             scope = contextlib.nullcontext()
         else:
-            scope = frame_scope(owner, LocalFrameStore(Path(frame_lake)))
+            store = RecordedFrameStore(Path(frame_lake))
+            scope = frame_scope(owner, store)
         tables = TableScope(
             catalog=LocalTableCatalog(Path(frame_lake)),
             holder=table_holder,
@@ -182,6 +185,8 @@ def run_worker(
                 catalog_bindings,
             )
     finally:
+        if store is not None:
+            store.close()
         if bundle_descriptor is not None:
             os.close(bundle_descriptor)
 

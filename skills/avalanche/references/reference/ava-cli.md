@@ -37,8 +37,9 @@ Related: [running locally](../run/local.md), [self-hosting](../run/self-hosting.
 | `ava connect` / `ava disconnect` | integration accounts |
 | `ava state info` / `delete` / `prune` / `clear` | stored runs and files |
 | `ava table ls` / `show` / `drop` | named tables |
+| `ava storage usage` | bytes the lake's frames and tables use |
 
-`ava flow`, `ava event`, `ava schedule`, `ava webhooks`, `ava state` and `ava table` are groups: they need a subcommand. `ava run` is both a command (`ava run FLOW`) and a group: when the word after `run` is `list`, `show`, `history`, `retry`, `cancel`, `rerun`, `links`, `result` or `decide`, it is the subcommand, so a flow cannot be started by one of those bare names.
+`ava flow`, `ava event`, `ava schedule`, `ava webhooks`, `ava state`, `ava table` and `ava storage` are groups: they need a subcommand. `ava run` is both a command (`ava run FLOW`) and a group: when the word after `run` is `list`, `show`, `history`, `retry`, `cancel`, `rerun`, `links`, `result` or `decide`, it is the subcommand, so a flow cannot be started by one of those bare names.
 
 ## Start and serve
 
@@ -653,4 +654,17 @@ Output: `Dropped table NAME (tbl_...): N versions, F files, B bytes freed; relea
 
 ```bash
 uv run ava table drop exports.events
+```
+
+### `ava storage usage`
+
+Bytes the local operator keeps in `lake/`, summed from its records (frame index, table catalog), never by listing folders; works with or without a running operator. Kinds: `frames` (chunks once per run, plus manifests), `tables` (committed data files, Delta log entries, checkpoints, `table.json`), `other` (catalog, frame index, name records). Uncommitted data files, unfinished frame writes and Iceberg-extra metadata are not counted; run results, saved outputs and input files are in `ava state info`.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `--json` | off | Print one JSON object: `total`, `frames`, `frame_count`, `table_bytes`, `other`, `database_bytes`, and `tables` (each: `name`, `table_id`, `versions`, `files`, `data_bytes`, `log_bytes`, `definition_bytes`, `name_record_bytes`, `bytes`). |
+| `--state-db PATH` | `.avalanche/operator/state.db` | The operator's state database; the lake sits beside it. |
+
+```bash
+uv run ava storage usage
 ```

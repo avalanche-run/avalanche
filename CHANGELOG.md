@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `ava storage usage` reports the bytes the local operator keeps in `lake/`:
+  the total, by kind (frames, tables, other) and by table, with `--json` for
+  scripts. It adds up the operator's own records instead of listing folders,
+  so it costs the same whatever the lake holds and works with or without a
+  running operator; after deleting a run or dropping a table the numbers fall
+  to what is left on disk. A table write killed before its commit is not
+  counted. Frames are now listed in a frame index, `lake/runs/_frames.db`,
+  built once from an older lake's frames.
+
 ## 0.20.48
 
 - Named tables work in runs on Delta: the same `ava.Table` code (`append`,

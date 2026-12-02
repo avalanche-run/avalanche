@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from avalanche._frames import LAKE_FOLDER_NAME
+from avalanche._usage import TableUsage
 
 from ._delta_log import (
     CHECKPOINT_INTERVAL,
@@ -209,6 +210,55 @@ class LocalTableCatalog:
             )
             for holder, version, pinned, first_run, held_at in rows
         ]
+
+    def usage(self) -> tuple[TableUsage, ...]:
+        """Bytes each table occupies, by name, from catalog rows (``avalanche._usage`` rules).
+
+        Data and log sizes come from the commit rows. No row records a checkpoint's
+        size, so each checkpoint the latest version implies (one per
+        ``CHECKPOINT_INTERVAL`` versions) and ``_last_checkpoint`` are looked up by
+        key: one ``stat`` per checkpoint, never a directory listing. A missing
+        checkpoint (its writer died) counts 0.
+        """
+        with self._read() as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT t.id, t.name, t.latest_version, t.definition, "
+                "(SELECT COUNT(*) FROM table_files f WHERE f.table_id = t.id), "
+                "(SELECT COALESCE(SUM(f.bytes), 0) FROM table_files f "
+                "WHERE f.table_id = t.id), "
+                "(SELECT COALESCE(SUM(LENGTH(CAST(v.record AS BLOB))), 0) "
+                "FROM table_versions v WHERE v.table_id = t.id) FROM tables t ORDER BY t.name"
+            ).fetchall()
+        usage = []
+        for table_id, name, latest, definition, files, data_bytes, commit_bytes in rows:
+            parsed = TableDefinition.model_validate_json(definition)
+            folder = self.table_folder(table_id)
+            checkpoint_keys = [
+                checkpoint_key(version)
+                for version in range(CHECKPOINT_INTERVAL, latest + 1, CHECKPOINT_INTERVAL)
+            ]
+            if checkpoint_keys:
+                checkpoint_keys.append(LAST_CHECKPOINT_KEY)
+            name_record = TableNameRecord(
+                name=name, table=table_id, created_at=parsed.created_at
+            )
+            usage.append(
+                TableUsage(
+                    name=name,
+                    table_id=table_id,
+                    versions=latest,
+                    files=files,
+                    data_bytes=data_bytes,
+                    log_bytes=len(encode_create(parsed))
+                    + commit_bytes
+                    + sum(_size(folder / key) for key in checkpoint_keys),
+                    definition_bytes=len(definition.encode("utf-8")),
+                    name_record_bytes=len(canonical_json(name_record)),
+                )
+            )
+        return tuple(usage)
 
     def read(self, name: str, version: int, annotation: object = None) -> object:
         """Version ``version`` of ``name`` as ``annotation`` asks (default ``pl.DataFrame``)."""
@@ -723,6 +773,14 @@ def _migrate(connection: sqlite3.Connection) -> None:
         connection.execute("ROLLBACK")
         raise
     connection.execute("COMMIT")
+
+
+def _size(path: Path) -> int:
+    """Size of a file named by a record; 0 when it was never written."""
+    try:
+        return path.stat().st_size
+    except FileNotFoundError:
+        return 0
 
 
 def write_file(target: Path, data: bytes, *, replace: bool = False) -> None:

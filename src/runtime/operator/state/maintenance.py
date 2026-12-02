@@ -35,6 +35,7 @@ from pydantic import ValidationError
 from avalanche._frames import LAKE_FOLDER_NAME, FrameOwner
 from avalanche._tables import LocalTableCatalog
 
+from ..frame_lake import FrameIndex
 from ..input_files import INPUT_FILE_FOLDER_NAME
 from ..models import RunStatus
 from ..result_store import ResultIndexReport, ResultStore
@@ -198,6 +199,7 @@ class StateMaintenance:
         self._step_output_root = database.parent / STEP_OUTPUT_FOLDER_NAME
         self._lake_root = database.parent / LAKE_FOLDER_NAME
         self._tables = LocalTableCatalog(self._lake_root)
+        self._frames = FrameIndex(self._lake_root)
         self._bytes_at_open = bytes_at_open
 
     @classmethod
@@ -534,6 +536,7 @@ class StateMaintenance:
             if lake_folder is not None:
                 # Its data frames, including those reruns reused: they go with it.
                 _remove_folder(lake_folder)
+                self._frames.delete_run(run_id)
             # The table versions it holds for itself and its reruns.
             self._tables.release_holds(run_id)
         except (OSError, ValueError) as exc:

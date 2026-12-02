@@ -163,6 +163,7 @@ a rerun chain) is deleted with `ava state delete`, `prune` or `clear`.
 `ava table ls`, `ava table show NAME` and `ava table drop NAME` list tables,
 show one table's columns, holds, versions, commits and first rows, and
 delete a table no run holds; see [the CLI reference](cli.md#ava-table-command-options---state-db-path).
+`ava storage usage` reports the bytes each table uses, from its commits.
 
 Tables are read and written by runs on the local operator and on Delta, with
 the same code; outside a run's steps a table use raises `TableScopeError`. On

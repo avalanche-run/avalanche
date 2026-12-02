@@ -305,6 +305,33 @@ them and drops the table now, and a later rerun of such a run that reads the tab
 then fails with `TableNotFoundError`. Using the name again creates a new table,
 starting at version 0.
 
+## `ava storage usage [--json] [--state-db PATH]`
+
+Report the bytes the local operator keeps in `lake/` beside the state database:
+the total, the bytes by kind, and the bytes of each named table. The numbers come
+from the operator's own records (the frame index and the table catalog), never
+from listing the lake's folders, so the command takes about the same time
+whatever the lake holds, and it works whether an operator is running on the
+database or not. `--json` prints one JSON object instead of text; a missing state
+database prints `error: ...` to stderr and returns `1`.
+
+| Kind | What counts |
+| --- | --- |
+| `frames` | Every data frame a step returned and its run still keeps: each chunk once per run (two frames of one run that share a chunk share its file) plus each manifest. |
+| `tables` | For each table: the data files its commits added, every Delta Lake log entry (version 0 included), its checkpoints and `_last_checkpoint`, and its `table.json`. |
+| `other` | Bookkeeping: the table catalog (`lake/tables/catalog.db`), the frame index (`lake/runs/_frames.db`) and the table name records. |
+
+What does not count: data files no commit lists (a write killed before its
+commit) and chunks no manifest lists (a frame write that never finished), which
+stay on disk until their table is dropped or their run deleted; metadata the
+optional Iceberg extra writes. Run results, saved step outputs, input files and
+workspaces live outside the lake: `ava state info` reports them.
+
+Deleting a run (`ava state delete`, `prune`, `clear`) removes its frames from the
+count; dropping a table (`ava table drop`) removes the table. The frame index is
+built once, by the operator's first start or this command, from the frames of a
+lake written by an older release.
+
 ## `ava tui [FLOW[/NODE]] [options]`
 
 Launch the Textual terminal UI. Without `--connect`, use the mock provider; with

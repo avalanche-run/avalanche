@@ -133,7 +133,12 @@ The local operator keeps frames in a `lake/` folder beside its state database:
 lake/runs/{run}/frames/sha256/{aa}/{rest}.frame.parquet   chunk
 lake/runs/{run}/frames/sha256/{aa}/{rest}.frame.json      manifest
 lake/runs/{run}/entries/{n}/frames/...                    machine state entry n
+lake/runs/_frames.db                                      frame index
 ```
+
+The frame index lists every stored frame with its run and size, so
+`ava storage usage` counts frames without listing folders (see
+[the CLI reference](cli.md#ava-storage-usage---json---state-db-path)).
 
 Frames survive an operator restart. A rerun that reuses a step reuses its
 stored frame instead of returning it again, so a rerun of a rerun still reads
