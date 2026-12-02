@@ -116,6 +116,10 @@ Tables, versions and holds survive an operator restart. Nothing is deleted on a
 timer: a run's holds are released when the run that took them (the first run of
 a rerun chain) is deleted with `ava state delete`, `prune` or `clear`.
 
+`ava table ls`, `ava table show NAME` and `ava table drop NAME` list tables,
+show one table's columns, holds, versions, commit records and first rows, and
+delete a table no run holds; see [the CLI reference](cli.md#ava-table-command-options---state-db-path).
+
 Tables are read and written by runs on the local operator; elsewhere a table
 use raises `TableScopeError`. Delta support comes in a later release.
 

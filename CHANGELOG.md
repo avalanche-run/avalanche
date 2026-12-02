@@ -14,6 +14,14 @@
   in `lake/tables/` beside the state database with a SQLite catalog, and a run's
   holds are released when it is deleted. Local operator only for now. See
   [Named tables](docs/api/tables.md).
+- `ava table ls`, `ava table show NAME [--version N] [--rows K]` and
+  `ava table drop NAME [--force]` list, inspect and delete the local operator's
+  named tables: latest version, rows and bytes per table; a table's columns,
+  holds, every version with its commit record, and its first rows; and a drop
+  that is refused while a run holds a version, naming the runs, and otherwise
+  frees the table's files. They read the table catalog beside the state database,
+  with or without a running operator, and print JSON with `--json`. See
+  [the CLI reference](docs/api/cli.md).
 - A step can return a data frame of any size (`pl.DataFrame`, `pa.Table`,
   `pa.RecordBatch` or a dataframely frame), alone or inside a model, dataclass or
   container. The local operator stores it as Parquet chunks of about 128 MiB plus

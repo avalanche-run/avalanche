@@ -283,6 +283,28 @@ file and say how its size changed. `clear` always rebuilds the file with SQLite'
 least 25% of the file is free space, and otherwise leave the free space in the file
 for new data.
 
+## `ava table COMMAND [options] [--state-db PATH]`
+
+List, show and drop the named tables runs write on the local operator (see
+[Named tables](tables.md)). The commands read the table catalog in
+`lake/tables/` beside the state database directly, so they work whether an
+operator is running on it or not. Every command takes `--state-db PATH`, with the
+same default as `ava operator`, and `--json` to print one JSON object instead of
+text. An unknown table, a version above the latest, or a missing state database
+prints `error: ...` to stderr and returns `1`.
+
+| Command | Effect |
+| --- | --- |
+| `ava table ls` | One line per table: name, latest version, rows, bytes, data files, holds and the time of the last commit. Rows and bytes are those of the latest version. |
+| `ava table show NAME [--version N] [--rows K]` | The table's id, schema digest and columns; the holds runs keep on its versions; every committed version with its operation, added rows, files, writer run, step and seq; the full commit record of version `N` (default: the latest); and the first `K` rows at that version (default 10, `--rows 0` shows none). Rows are read with a lazy scan, so only the first data files are opened. |
+| `ava table drop NAME [--force]` | Deletes the table's catalog rows, its commit records and data files under `lake/tables/<table id>/`, and its name, then prints the versions, files and bytes freed. Refused while a run holds a version of the table: it prints the holding runs and returns `1`, and nothing is deleted. |
+
+A run holds the version it first read, so a rerun reads the same rows. Deleting
+the run (`ava state delete RUN_ID`) releases its holds; `drop --force` releases
+them and drops the table now, and a later rerun of such a run that reads the table
+then fails with `TableNotFoundError`. Using the name again creates a new table,
+starting at version 0.
+
 ## `ava tui [FLOW[/NODE]] [options]`
 
 Launch the Textual terminal UI. Without `--connect`, use the mock provider; with

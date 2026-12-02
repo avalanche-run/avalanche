@@ -36,8 +36,9 @@ Related: [running locally](../run/local.md), [self-hosting](../run/self-hosting.
 | `ava webhooks list` / `get` | webhook routes |
 | `ava connect` / `ava disconnect` | integration accounts |
 | `ava state info` / `delete` / `prune` / `clear` | stored runs and files |
+| `ava table ls` / `show` / `drop` | named tables |
 
-`ava flow`, `ava event`, `ava schedule`, `ava webhooks` and `ava state` are groups: they need a subcommand. `ava run` is both a command (`ava run FLOW`) and a group: when the word after `run` is `list`, `show`, `history`, `retry`, `cancel`, `rerun`, `links`, `result` or `decide`, it is the subcommand, so a flow cannot be started by one of those bare names.
+`ava flow`, `ava event`, `ava schedule`, `ava webhooks`, `ava state` and `ava table` are groups: they need a subcommand. `ava run` is both a command (`ava run FLOW`) and a group: when the word after `run` is `list`, `show`, `history`, `retry`, `cancel`, `rerun`, `links`, `result` or `decide`, it is the subcommand, so a flow cannot be started by one of those bare names.
 
 ## Start and serve
 
@@ -611,4 +612,45 @@ Output: A summary of what was deleted. Exit 1 with `Nothing was cleared.` when t
 
 ```bash
 uv run ava state clear --yes
+```
+
+## Named tables
+
+The `ava table` commands read the table catalog in `lake/tables/` beside the state database directly, so they work with or without a running operator. Each takes `--state-db PATH` (default `.avalanche/operator/state.db`) and `--json`. Errors print `error: ...` and exit 1.
+
+### `ava table ls`
+
+List tables: name, latest version, rows, bytes, data files, holds, last commit time.
+
+```bash
+uv run ava table ls
+```
+
+### `ava table show NAME`
+
+Show a table's columns, holds, every version (operation, added rows, files, writer run, step, seq), one version's commit record and its first rows.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `NAME` | required | Table name, such as `exports.events`. |
+| `--version N` | latest | Version whose commit record and first rows are shown. |
+| `--rows K` | `10` | How many first rows to show; `0` shows none. |
+
+```bash
+uv run ava table show exports.events --version 1 --rows 5
+```
+
+### `ava table drop NAME`
+
+Delete a table's versions, commit records, data files and name. Refused while a run holds one of its versions: prints the holding runs and exits 1. `ava state delete RUN_ID` releases a run's holds.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `NAME` | required | Table name. |
+| `--force` | off | Release the holds and drop now; a later rerun of a holding run that reads the table fails. |
+
+Output: `Dropped table NAME (tbl_...): N versions, F files, B bytes freed; released H holds.`
+
+```bash
+uv run ava table drop exports.events
 ```
