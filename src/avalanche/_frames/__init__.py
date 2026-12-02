@@ -31,9 +31,12 @@ from ._io import (
     FrameAnnotationError,
     LazyFrameReturnError,
     is_frame_value,
+    parquet_bytes,
     read_frame,
     read_manifest,
+    read_parquet_files,
     schema_digest,
+    split_table,
     write_frame,
 )
 from ._models import (
@@ -94,9 +97,12 @@ __all__ = [
     "frame_scope",
     "is_frame_value",
     "manifest_key",
+    "parquet_bytes",
     "read_frame",
     "read_manifest",
+    "read_parquet_files",
     "require_frame_scope",
     "schema_digest",
+    "split_table",
     "write_frame",
 ]

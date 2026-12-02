@@ -5,6 +5,8 @@ This module contains all parameter providers that implement the ParameterProvide
 protocol. Providers can be registered in the DAG for automatic resolution.
 """
 
+from avalanche._tables import TableReadProvider
+
 from .logger import Logger, LoggerInstance
 
 __all__ = [
@@ -16,4 +18,5 @@ __all__ = [
 # Add new providers here as they're implemented
 PROVIDERS = [
     Logger,
+    TableReadProvider,
 ]

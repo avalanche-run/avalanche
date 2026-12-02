@@ -31,6 +31,7 @@ from avalanche._agent_evidence import (
     current_agent_log_node_id,
 )
 from avalanche._frames import FrameOwner, LocalFrameStore, frame_fallback, frame_scope
+from avalanche._tables import LocalTableCatalog, TableScope, table_scope
 from avalanche.classifier import capture_classifier_evidence
 from avalanche.classifier.models import ClassifierInvocation
 from avalanche.dag import MapFuture, Workflow
@@ -116,6 +117,7 @@ def run_worker(
     catalog_bindings: CatalogBindings | None = None,
     *,
     frame_lake: str,
+    table_holder: str,
 ) -> None:
     """Detach exactly one inode-bound bundle capability and close it on exit.
 
@@ -124,6 +126,10 @@ def run_worker(
     folder. A run id that cannot name a folder
     (letters, digits, ``_`` and ``-`` only) gets no frame scope, so returning a
     frame there fails with ``FrameScopeError``; every other value still works.
+
+    Named tables live in the catalog under the same folder; ``table_holder`` (the
+    root of the run's rerun chain, or the machine instance) holds the versions
+    the run reads, so its reruns read them too.
     """
     bundle_descriptor: int | None = None
     try:
@@ -145,7 +151,13 @@ def run_worker(
             scope = contextlib.nullcontext()
         else:
             scope = frame_scope(owner, LocalFrameStore(Path(frame_lake)))
-        with scope:
+        tables = TableScope(
+            catalog=LocalTableCatalog(Path(frame_lake)),
+            holder=table_holder,
+            run_id=run_id,
+            entry=None if machine_state_entry is None else machine_state_entry.entry,
+        )
+        with scope, table_scope(tables):
             _run_worker(
                 import_root,
                 workflow_relative_module_file,

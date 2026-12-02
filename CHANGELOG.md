@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Named tables on the local operator: declare `ava.Table("exports.events",
+  schema=Event)` and append from any step with `table.append(rows)`, which
+  returns the new `ava.TableVersion`. Many runs can append at once; each commit
+  is the next exact version and no row is lost. A long step commits every N
+  rows with `with table.writer(commit_every=N) as w:`, and a rerun after its
+  worker was killed resumes without writing a committed block again
+  (`w.resume()` gives the row to continue from). `table.read()` as a parameter
+  default reads the table whole, as `ava.Chunks[...]` or as a `pl.LazyFrame` at
+  the version the run first read; its reruns read that same version. Tables live
+  in `lake/tables/` beside the state database with a SQLite catalog, and a run's
+  holds are released when it is deleted. Local operator only for now. See
+  [Named tables](docs/api/tables.md).
 - A step can return a data frame of any size (`pl.DataFrame`, `pa.Table`,
   `pa.RecordBatch` or a dataframely frame), alone or inside a model, dataclass or
   container. The local operator stores it as Parquet chunks of about 128 MiB plus

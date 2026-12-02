@@ -9,7 +9,8 @@ Deleting a run is one transaction that removes its ``runs`` row (and, through
 evaluations and saved step outputs) together with its result index row. Its files,
 the result bundle, the saved step outputs, its data frames (``lake/runs/<run>/``,
 including frames later reruns reused) and the staged input-file folders no
-remaining run uses, are removed after that commit. An interruption in between
+remaining run uses, are removed after that commit, and the named-table versions
+it holds (as the root of its rerun chain) are released. An interruption in between
 leaves only files nothing refers to: :meth:`StateMaintenance.info` reports them and
 :meth:`StateMaintenance.clear` removes them.
 
@@ -32,6 +33,7 @@ from types import MappingProxyType
 from pydantic import ValidationError
 
 from avalanche._frames import LAKE_FOLDER_NAME, FrameOwner
+from avalanche._tables import LocalTableCatalog
 
 from ..input_files import INPUT_FILE_FOLDER_NAME
 from ..models import RunStatus
@@ -195,6 +197,7 @@ class StateMaintenance:
         self._schedule_root = database.parent / SCHEDULE_INPUT_FOLDER_NAME
         self._step_output_root = database.parent / STEP_OUTPUT_FOLDER_NAME
         self._lake_root = database.parent / LAKE_FOLDER_NAME
+        self._tables = LocalTableCatalog(self._lake_root)
         self._bytes_at_open = bytes_at_open
 
     @classmethod
@@ -406,6 +409,8 @@ class StateMaintenance:
             for name in output_folders:
                 _remove_folder(self._step_output_root / name)
             _remove_folder(self._lake_root / "runs")
+            for summary in summaries:
+                self._tables.release_holds(summary.run_id)
             used_schedule_folders = {
                 input_file.folder for schedule in kept for input_file in schedule.input_files
             }
@@ -529,6 +534,8 @@ class StateMaintenance:
             if lake_folder is not None:
                 # Its data frames, including those reruns reused: they go with it.
                 _remove_folder(lake_folder)
+            # The table versions it holds for itself and its reruns.
+            self._tables.release_holds(run_id)
         except (OSError, ValueError) as exc:
             # The result store refuses a bundle that is not a private directory.
             raise StateMaintenanceError(

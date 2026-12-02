@@ -19,6 +19,7 @@ import avalanche as ava
 | [Inputs and context](inputs-context.md) | `BaseInput`, `BaseContext`, injected `RunContext`, `ava.input`, and `Logger`. |
 | [Files and workspaces](files-workspaces.md) | `File` and `Workspace` construction, fields, reads, and snapshots. |
 | [Data frames](frames.md) | Steps returning polars, pyarrow and dataframely frames; `Chunks`, lazy scans, storage. |
+| [Named tables](tables.md) | `Table`, `append`, `writer(commit_every=)`, reads at the version a run holds, storage. |
 | [Agents](agents.md) | `agent_step`, `Signature`, `InputField`, `OutputField`, injected `Agent`, skills, agent files, and caller errors. |
 | [Classifiers](classifiers.md) | `classifier_step`, injected `Classifier`, question fields, `ClassificationResult`, answer/usage fields, and caller errors. |
 | [Integrations](../integrations.md) | `Connector`, `tool`, `ApiKey`, `OAuth2`, `Client`, `MCP`, `integrations=` on steps, accounts, browser login and `ava connect`. |

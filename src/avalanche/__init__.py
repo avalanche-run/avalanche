@@ -9,6 +9,17 @@ from pydantic import BaseModel
 from runtime.executor import Executor, LocalExecutor, get_default_executor
 
 from ._frames import Chunks, LazyFrameReturnError
+from ._tables import (
+    Table,
+    TableError,
+    TableNameError,
+    TableNotFoundError,
+    TableSchemaError,
+    TableScopeError,
+    TableVersion,
+    TableVersionNotFoundError,
+    TableWriterResumeError,
+)
 from .dag import (
     MapFuture,
     Pipeline,
@@ -200,4 +211,14 @@ __all__ = [
     # Data frames between steps
     "Chunks",
     "LazyFrameReturnError",
+    # Named tables
+    "Table",
+    "TableVersion",
+    "TableError",
+    "TableNameError",
+    "TableNotFoundError",
+    "TableSchemaError",
+    "TableScopeError",
+    "TableVersionNotFoundError",
+    "TableWriterResumeError",
 ]

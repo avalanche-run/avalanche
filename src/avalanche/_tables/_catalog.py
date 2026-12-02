@@ -1,0 +1,629 @@
+"""The local table catalog: one SQLite file under ``lake/tables/``.
+
+Run workers commit to it directly, and ``ava table`` reads it with or without a
+running operator, so it is its own database: the operator holds ``state.db``
+under an exclusive lock. Every write is a ``BEGIN IMMEDIATE`` transaction, which
+is the table's pointer: concurrent appends from any process get consecutive
+versions. Commit records and table definitions are also written as files under
+the same relative keys Delta uses; readers trust only the catalog rows.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sqlite3
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING
+from uuid import uuid4
+
+from avalanche._frames import LAKE_FOLDER_NAME
+
+from ._errors import (
+    SeqCommittedError,
+    TableHeldError,
+    TableNotFoundError,
+    TableSchemaError,
+    TableVersionNotFoundError,
+)
+from ._models import (
+    CommitFile,
+    CommitRecord,
+    CommitWriter,
+    DroppedTable,
+    TableColumn,
+    TableDefinition,
+    TableHold,
+    TableInfo,
+    TableNameRecord,
+    TableVersion,
+    canonical_json,
+    commit_key,
+    format_timestamp,
+    utc_now,
+)
+
+if TYPE_CHECKING:
+    import pyarrow as pa
+
+TABLES_FOLDER_NAME = "tables"
+CATALOG_FILE_NAME = "catalog.db"
+CATALOG_SCHEMA_VERSION = 1
+_BUSY_TIMEOUT_MS = 60_000
+
+_SCHEMA = (
+    """CREATE TABLE tables (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  schema_sha256 TEXT NOT NULL,
+  definition TEXT NOT NULL,
+  latest_version INTEGER NOT NULL DEFAULT 0,
+  rows INTEGER NOT NULL DEFAULT 0,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  files INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)""",
+    """CREATE TABLE table_versions (
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  op TEXT NOT NULL,
+  added_rows INTEGER NOT NULL,
+  added_bytes INTEGER NOT NULL,
+  rows INTEGER NOT NULL,
+  writer_id TEXT NOT NULL,
+  writer_run TEXT NOT NULL,
+  writer_step TEXT NOT NULL,
+  writer_seq INTEGER NOT NULL,
+  committed_at TEXT NOT NULL,
+  commit_sha256 TEXT NOT NULL,
+  record TEXT NOT NULL,
+  PRIMARY KEY (table_id, version),
+  UNIQUE (table_id, writer_id, writer_seq)
+)""",
+    """CREATE TABLE table_files (
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  rows INTEGER NOT NULL,
+  bytes INTEGER NOT NULL,
+  sha256 TEXT NOT NULL,
+  added_version INTEGER NOT NULL,
+  retired_version INTEGER,
+  PRIMARY KEY (table_id, key)
+)""",
+    "CREATE INDEX table_files_by_version ON table_files (table_id, added_version)",
+    """CREATE TABLE table_holds (
+  holder TEXT NOT NULL,
+  table_id TEXT NOT NULL REFERENCES tables(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  pinned INTEGER NOT NULL,
+  first_run TEXT NOT NULL,
+  held_at TEXT NOT NULL,
+  PRIMARY KEY (holder, table_id, version)
+)""",
+    "CREATE UNIQUE INDEX table_holds_one_pin ON table_holds (holder, table_id) "
+    "WHERE pinned = 1",
+)
+
+
+@dataclass(frozen=True)
+class RegisteredTable:
+    """A table as a run uses it: its id, name and schema digest."""
+
+    id: str
+    name: str
+    schema_sha256: str
+
+
+@dataclass(frozen=True)
+class WriterCommit:
+    """A seq one writer committed, the rows it added and the version it made."""
+
+    seq: int
+    rows: int
+    version: int
+
+
+class LocalTableCatalog:
+    """Named tables under ``lake/tables/`` beside the operator's ``state.db``."""
+
+    def __init__(self, lake_root: Path) -> None:
+        self.lake_root = lake_root
+        self.root = lake_root / TABLES_FOLDER_NAME
+        self.path = self.root / CATALOG_FILE_NAME
+
+    @classmethod
+    def beside_state_db(cls, state_db: Path) -> LocalTableCatalog:
+        return cls(state_db.parent / LAKE_FOLDER_NAME)
+
+    def table_folder(self, table_id: str) -> Path:
+        return self.root / table_id
+
+    # Reads (never create the catalog) -------------------------------------------------
+
+    def tables(self) -> list[TableInfo]:
+        with self._read() as connection:
+            if connection is None:
+                return []
+            rows = connection.execute(f"{_INFO_SELECT} ORDER BY t.name").fetchall()
+        return [_table_info(row) for row in rows]
+
+    def table(self, name: str) -> TableInfo:
+        with self._read() as connection:
+            row = (
+                None
+                if connection is None
+                else connection.execute(f"{_INFO_SELECT} WHERE t.name = ?", (name,)).fetchone()
+            )
+        if row is None:
+            raise TableNotFoundError(f"no table named {name!r}")
+        return _table_info(row)
+
+    def commits(
+        self, name: str, *, after: int = 0, limit: int | None = None
+    ) -> list[CommitRecord]:
+        with self._read_registered() as connection:
+            table_id = _table_id(connection, name)
+            rows = connection.execute(
+                "SELECT record FROM table_versions WHERE table_id = ? AND version > ? "
+                "ORDER BY version LIMIT ?",
+                (table_id, after, -1 if limit is None else limit),
+            ).fetchall()
+        return [CommitRecord.model_validate_json(row[0]) for row in rows]
+
+    def commit(self, name: str, version: int) -> CommitRecord:
+        with self._read_registered() as connection:
+            table_id = _table_id(connection, name)
+            row = connection.execute(
+                "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
+                (table_id, version),
+            ).fetchone()
+        if row is None:
+            raise TableVersionNotFoundError(
+                f"table {name!r} has no commit for version {version}"
+            )
+        return CommitRecord.model_validate_json(row[0])
+
+    def holds(self, name: str) -> list[TableHold]:
+        with self._read_registered() as connection:
+            table_id = _table_id(connection, name)
+            rows = connection.execute(
+                "SELECT holder, version, pinned, first_run, held_at FROM table_holds "
+                "WHERE table_id = ? ORDER BY holder, version",
+                (table_id,),
+            ).fetchall()
+        return [
+            TableHold(
+                holder=holder,
+                version=version,
+                pinned=bool(pinned),
+                first_run=first_run,
+                held_at=datetime.fromisoformat(held_at),
+            )
+            for holder, version, pinned, first_run, held_at in rows
+        ]
+
+    def read(self, name: str, version: int, annotation: object = None) -> object:
+        """Version ``version`` of ``name`` as ``annotation`` asks (default ``pl.DataFrame``)."""
+        with self._read() as connection:
+            table_id = _table_id(connection, name)
+        return self.read_id(table_id, version, annotation)
+
+    # Writes and run-side reads ---------------------------------------------------------
+
+    def register(
+        self,
+        name: str,
+        schema_sha256: str,
+        columns: tuple[TableColumn, ...],
+        arrow_schema: str,
+    ) -> RegisteredTable:
+        """The table named ``name``, registered now at version 0 if it is new."""
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT id, schema_sha256 FROM tables WHERE name = ?", (name,)
+            ).fetchone()
+            if row is not None:
+                table_id, stored = row
+                if stored != schema_sha256:
+                    raise TableSchemaError(
+                        f"table {name!r} exists with another schema; tables keep the schema "
+                        "they were registered with (drop the table to change it)"
+                    )
+                return RegisteredTable(table_id, name, stored)
+            table_id = f"tbl_{uuid4().hex}"
+            now = utc_now()
+            definition = TableDefinition(
+                id=table_id,
+                name=name,
+                schema_sha256=schema_sha256,
+                columns=columns,
+                arrow_schema=arrow_schema,
+                created_at=now,
+            )
+            definition_bytes = canonical_json(definition)
+            write_file(self.table_folder(table_id) / "table.json", definition_bytes)
+            write_file(
+                self.root / "_names" / f"{name}.json",
+                canonical_json(TableNameRecord(name=name, table=table_id, created_at=now)),
+                replace=True,
+            )
+            stamp = format_timestamp(now)
+            connection.execute(
+                "INSERT INTO tables (id, name, schema_sha256, definition, created_at, "
+                "updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (table_id, name, schema_sha256, definition_bytes.decode("utf-8"), stamp, stamp),
+            )
+        return RegisteredTable(table_id, name, schema_sha256)
+
+    def writer_commits(self, table_id: str, writer_id: str) -> tuple[WriterCommit, ...]:
+        """The seqs ``writer_id`` committed to the table, in seq order."""
+        with self._read() as connection:
+            if connection is None:
+                return ()
+            rows = connection.execute(
+                "SELECT writer_seq, added_rows, version FROM table_versions "
+                "WHERE table_id = ? AND writer_id = ? ORDER BY writer_seq",
+                (table_id, writer_id),
+            ).fetchall()
+        return tuple(WriterCommit(seq, rows, version) for seq, rows, version in rows)
+
+    def commit_append(
+        self, table_id: str, files: Sequence[CommitFile], writer: CommitWriter
+    ) -> TableVersion:
+        """Commit ``files`` (already written) as the table's next version."""
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT name, schema_sha256, latest_version, rows, bytes, files FROM tables "
+                "WHERE id = ?",
+                (table_id,),
+            ).fetchone()
+            if row is None:
+                raise TableNotFoundError(f"table {table_id} was dropped")
+            name, schema_sha256, latest, rows, size, file_count = row
+            if connection.execute(
+                "SELECT 1 FROM table_versions WHERE table_id = ? AND writer_id = ? "
+                "AND writer_seq = ?",
+                (table_id, writer.id, writer.seq),
+            ).fetchone():
+                raise SeqCommittedError(
+                    f"writer {writer.id} already committed seq {writer.seq} to table {name!r}"
+                )
+            version = latest + 1
+            now = utc_now()
+            record = CommitRecord(
+                table=table_id,
+                version=version,
+                parent=latest,
+                op="append",
+                add=tuple(files),
+                schema_sha256=schema_sha256,
+                writer=writer,
+                committed_at=now,
+            )
+            data = record.canonical_bytes()
+            # Replaced, not linked: a file a crash left before its COMMIT names a
+            # version no row holds, and this transaction owns that version now.
+            write_file(self.table_folder(table_id) / commit_key(version), data, replace=True)
+            added_rows = sum(file.rows for file in files)
+            added_bytes = sum(file.bytes for file in files)
+            stamp = format_timestamp(now)
+            connection.execute(
+                "INSERT INTO table_versions (table_id, version, op, added_rows, added_bytes, "
+                "rows, writer_id, writer_run, writer_step, writer_seq, committed_at, "
+                "commit_sha256, record) VALUES (?, ?, 'append', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    table_id,
+                    version,
+                    added_rows,
+                    added_bytes,
+                    rows + added_rows,
+                    writer.id,
+                    writer.run,
+                    writer.step,
+                    writer.seq,
+                    stamp,
+                    record.digest(),
+                    data.decode("utf-8"),
+                ),
+            )
+            connection.executemany(
+                "INSERT INTO table_files (table_id, key, rows, bytes, sha256, added_version) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(table_id, f.key, f.rows, f.bytes, f.sha256, version) for f in files],
+            )
+            connection.execute(
+                "UPDATE tables SET latest_version = ?, rows = ?, bytes = ?, files = ?, "
+                "updated_at = ? WHERE id = ?",
+                (
+                    version,
+                    rows + added_rows,
+                    size + added_bytes,
+                    file_count + len(files),
+                    stamp,
+                    table_id,
+                ),
+            )
+        return TableVersion(
+            table=name,
+            table_id=table_id,
+            version=version,
+            rows=rows + added_rows,
+            added_rows=added_rows,
+        )
+
+    def hold(self, holder: str, table_id: str, run_id: str, version: int | None) -> int:
+        """The version ``holder`` reads: its pin (taken now at the latest) or ``version``."""
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT name, latest_version FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            if row is None:
+                raise TableNotFoundError(f"table {table_id} was dropped")
+            name, latest = row
+            if version is None:
+                pinned = connection.execute(
+                    "SELECT version FROM table_holds WHERE holder = ? AND table_id = ? "
+                    "AND pinned = 1",
+                    (holder, table_id),
+                ).fetchone()
+                if pinned is not None:
+                    return pinned[0]
+                version, pin = latest, 1
+            else:
+                if version > latest:
+                    raise TableVersionNotFoundError(
+                        f"table {name!r} has no version {version}; its latest is {latest}"
+                    )
+                pin = 0
+            connection.execute(
+                "INSERT OR IGNORE INTO table_holds (holder, table_id, version, pinned, "
+                "first_run, held_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (holder, table_id, version, pin, run_id, format_timestamp(utc_now())),
+            )
+        return version
+
+    def version_of(self, table_id: str, version: int) -> TableVersion:
+        with self._read_registered() as connection:
+            row = connection.execute(
+                "SELECT t.name, v.rows, v.added_rows FROM tables t LEFT JOIN table_versions v "
+                "ON v.table_id = t.id AND v.version = ? WHERE t.id = ?",
+                (version, table_id),
+            ).fetchone()
+        if row is None:
+            raise TableNotFoundError(f"table {table_id} was dropped")
+        name, rows, added_rows = row
+        if rows is None:
+            if version != 0:
+                raise TableVersionNotFoundError(f"table {name!r} has no version {version}")
+            rows = added_rows = 0
+        return TableVersion(
+            table=name, table_id=table_id, version=version, rows=rows, added_rows=added_rows
+        )
+
+    def read_id(self, table_id: str, version: int, annotation: object = None) -> object:
+        """Version ``version`` of a table by id, in the shape ``annotation`` asks."""
+        from avalanche._frames import read_parquet_files
+
+        from ._schema import decode_schema
+
+        with self._read_registered() as connection:
+            row = connection.execute(
+                "SELECT name, definition, latest_version FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            if row is None:
+                raise TableNotFoundError(f"table {table_id} was dropped")
+            name, definition, latest = row
+            if version > latest:
+                raise TableVersionNotFoundError(
+                    f"table {name!r} has no version {version}; its latest is {latest}"
+                )
+            files = connection.execute(
+                "SELECT key, rows FROM table_files WHERE table_id = ? AND added_version <= ? "
+                "AND (retired_version IS NULL OR retired_version > ?) "
+                "ORDER BY added_version, key",
+                (table_id, version, version),
+            ).fetchall()
+        schema: pa.Schema = decode_schema(
+            TableDefinition.model_validate_json(definition).arrow_schema
+        )
+        folder = self.table_folder(table_id)
+        return read_parquet_files(
+            [folder / key for key, _ in files],
+            sum(rows for _, rows in files),
+            schema,
+            object if annotation is None else annotation,
+        )
+
+    def drop(self, name: str, *, force: bool = False) -> DroppedTable:
+        """Remove the table, its versions and files; refused while holds exist unless forced."""
+        with self._write() as connection:
+            row = connection.execute(
+                "SELECT id, latest_version, bytes, files FROM tables WHERE name = ?", (name,)
+            ).fetchone()
+            if row is None:
+                raise TableNotFoundError(f"no table named {name!r}")
+            table_id, versions, size, files = row
+            holders = tuple(
+                holder
+                for (holder,) in connection.execute(
+                    "SELECT DISTINCT holder FROM table_holds WHERE table_id = ? "
+                    "ORDER BY holder",
+                    (table_id,),
+                )
+            )
+            if holders and not force:
+                raise TableHeldError(
+                    f"table {name!r} is held by {len(holders)} run(s), whose reruns read the "
+                    "versions they hold; delete those runs first, or force the drop",
+                    holders,
+                )
+            (released,) = connection.execute(
+                "SELECT COUNT(*) FROM table_holds WHERE table_id = ?", (table_id,)
+            ).fetchone()
+            connection.execute("DELETE FROM tables WHERE id = ?", (table_id,))
+            name_file = self.root / "_names" / f"{name}.json"
+            if name_file.exists():
+                record = TableNameRecord.model_validate_json(name_file.read_bytes())
+                if record.table == table_id:
+                    name_file.unlink()
+        shutil.rmtree(self.table_folder(table_id), ignore_errors=True)
+        return DroppedTable(
+            name=name,
+            table_id=table_id,
+            versions=versions,
+            files=files,
+            bytes=size,
+            released_holds=released,
+        )
+
+    def release_holds(self, holder: str) -> int:
+        """Release every hold of ``holder`` (its run was deleted)."""
+        if not self.path.exists():
+            return 0
+        with self._write() as connection:
+            return connection.execute(
+                "DELETE FROM table_holds WHERE holder = ?", (holder,)
+            ).rowcount
+
+    # Connections ---------------------------------------------------------------------
+
+    @contextmanager
+    def _read(self) -> Iterator[sqlite3.Connection | None]:
+        """A consistent read transaction; ``None`` when no catalog exists yet."""
+        if not self.path.exists():
+            yield None
+            return
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            try:
+                yield connection
+            finally:
+                connection.execute("ROLLBACK")
+
+    @contextmanager
+    def _read_registered(self) -> Iterator[sqlite3.Connection]:
+        """A read transaction on a catalog a run already registered a table in."""
+        if not self.path.exists():
+            raise TableNotFoundError(f"no table catalog at {self.path}")
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            try:
+                yield connection
+            finally:
+                connection.execute("ROLLBACK")
+
+    @contextmanager
+    def _write(self) -> Iterator[sqlite3.Connection]:
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            try:
+                yield connection
+            except BaseException:
+                connection.execute("ROLLBACK")
+                raise
+            connection.execute("COMMIT")
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        connection = sqlite3.connect(
+            self.path, timeout=_BUSY_TIMEOUT_MS / 1000, isolation_level=None
+        )
+        try:
+            connection.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("PRAGMA synchronous = FULL")
+            connection.execute("PRAGMA foreign_keys = ON")
+            _migrate(connection)
+            yield connection
+        finally:
+            connection.close()
+
+
+_INFO_SELECT = (
+    "SELECT t.name, t.id, t.schema_sha256, t.definition, t.latest_version, t.rows, t.bytes, "
+    "t.files, (SELECT COUNT(*) FROM table_holds h WHERE h.table_id = t.id), t.created_at, "
+    "t.updated_at FROM tables t"
+)
+
+
+def _table_info(row: tuple[object, ...]) -> TableInfo:
+    name, table_id, digest, definition, latest, rows, size, files, holds, created, updated = row
+    if not isinstance(definition, str) or not isinstance(created, str):
+        raise TypeError("catalog row has the wrong shape")
+    if not isinstance(updated, str):
+        raise TypeError("catalog row has the wrong shape")
+    return TableInfo.model_validate(
+        {
+            "name": name,
+            "table_id": table_id,
+            "schema_sha256": digest,
+            "columns": TableDefinition.model_validate_json(definition).columns,
+            "latest_version": latest,
+            "rows": rows,
+            "bytes": size,
+            "files": files,
+            "holds": holds,
+            "created_at": datetime.fromisoformat(created),
+            "updated_at": datetime.fromisoformat(updated),
+        }
+    )
+
+
+def _table_id(connection: sqlite3.Connection | None, name: str) -> str:
+    row = (
+        None
+        if connection is None
+        else connection.execute("SELECT id FROM tables WHERE name = ?", (name,)).fetchone()
+    )
+    if row is None:
+        raise TableNotFoundError(f"no table named {name!r}")
+    return row[0]
+
+
+def _migrate(connection: sqlite3.Connection) -> None:
+    (version,) = connection.execute("PRAGMA user_version").fetchone()
+    if version == CATALOG_SCHEMA_VERSION:
+        return
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        (version,) = connection.execute("PRAGMA user_version").fetchone()
+        if version == 0:
+            for statement in _SCHEMA:
+                connection.execute(statement)
+            connection.execute(f"PRAGMA user_version = {CATALOG_SCHEMA_VERSION}")
+        elif version != CATALOG_SCHEMA_VERSION:
+            raise RuntimeError(
+                f"table catalog schema version {version} is not supported "
+                f"(this release reads version {CATALOG_SCHEMA_VERSION})"
+            )
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+    connection.execute("COMMIT")
+
+
+def write_file(target: Path, data: bytes, *, replace: bool = False) -> None:
+    """Write ``data`` to ``target`` durably: temporary file, fsync, then link or replace.
+
+    Linking is create-only (an existing ``target`` raises ``FileExistsError``);
+    ``replace`` overwrites it atomically.
+    """
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    temporary = target.parent / f".{target.name}.{uuid4().hex}.tmp"
+    try:
+        with temporary.open("xb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if replace:
+            os.replace(temporary, target)
+        else:
+            os.link(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)

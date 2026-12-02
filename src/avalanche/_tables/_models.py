@@ -1,0 +1,208 @@
+"""Table versions, commit records and catalog views: the JSON every host reads and writes."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+from typing import Literal, Self
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    NonNegativeInt,
+    field_serializer,
+    model_validator,
+)
+
+from ._errors import TableNameError
+
+TABLE_FORMAT_VERSION = 1
+TABLE_NAME_PATTERN = r"[a-z][a-z0-9_]{0,62}(\.[a-z][a-z0-9_]{0,62}){0,3}"
+TABLE_ID_PATTERN = r"tbl_[0-9a-f]{32}"
+WRITER_ID_PATTERN = r"w_[0-9a-f]{32}"
+DATA_KEY_PATTERN = r"data/w_[0-9a-f]{32}/[0-9]{6}-[0-9]{4}\.parquet"
+_SHA256 = r"[0-9a-f]{64}"
+_NAME = re.compile(TABLE_NAME_PATTERN)
+
+type CommitOp = Literal["append", "replace", "reset", "quarantine", "retry"]
+
+
+def check_table_name(name: str) -> str:
+    """``name`` if it is a valid table name; raises ``TableNameError`` otherwise."""
+    if not isinstance(name, str) or _NAME.fullmatch(name) is None:
+        raise TableNameError(
+            f"{name!r} is not a table name: use up to four dot-separated lowercase words "
+            "of letters, digits and '_' (each starting with a letter), e.g. 'exports.events'"
+        )
+    return name
+
+
+def data_key(writer_id: str, seq: int, part: int) -> str:
+    """Key of a data file, relative to ``tables/{table id}/``."""
+    return f"data/{writer_id}/{seq:06d}-{part:04d}.parquet"
+
+
+def commit_key(version: int) -> str:
+    """Key of a commit record, relative to ``tables/{table id}/``."""
+    return f"commits/{version:020d}.json"
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def format_timestamp(value: datetime) -> str:
+    """UTC RFC 3339 with microseconds and ``Z``, as every table record stores time."""
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def canonical_json(value: BaseModel) -> bytes:
+    return json.dumps(
+        value.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+
+
+class _Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class TableVersion(_Record):
+    """One exact version of a named table, as a step returns it."""
+
+    kind: Literal["table_version"] = "table_version"
+    table: str = Field(pattern=TABLE_NAME_PATTERN)
+    table_id: str = Field(pattern=TABLE_ID_PATTERN)
+    version: NonNegativeInt
+    rows: NonNegativeInt
+    """Rows in the table at this version."""
+    added_rows: NonNegativeInt
+    """Rows this version's commit added (0 for version 0)."""
+
+
+class CommitFile(_Record):
+    """One data file a commit adds."""
+
+    key: str = Field(pattern=DATA_KEY_PATTERN)
+    bytes: NonNegativeInt
+    rows: NonNegativeInt
+    sha256: str = Field(pattern=_SHA256)
+
+
+class CommitWriter(_Record):
+    """Who wrote a commit: the writer, its run and step, and its seq."""
+
+    id: str = Field(pattern=WRITER_ID_PATTERN)
+    run: str = Field(min_length=1)
+    step: str = Field(min_length=1)
+    unit: str | None = None
+    seq: NonNegativeInt
+
+
+class CommitRecord(_Record):
+    """A create-only commit: one table version and the files it adds or retires."""
+
+    table: str = Field(pattern=TABLE_ID_PATTERN)
+    version: int = Field(ge=1)
+    parent: NonNegativeInt
+    op: CommitOp
+    add: tuple[CommitFile, ...]
+    retire: tuple[str, ...] = ()
+    schema_sha256: str = Field(pattern=_SHA256)
+    consumes: dict[str, NonNegativeInt] = Field(default_factory=dict)
+    position: dict[str, JsonValue] | None = None
+    writer: CommitWriter
+    committed_at: datetime
+
+    @field_serializer("committed_at")
+    def _serialize_time(self, value: datetime) -> str:
+        return format_timestamp(value)
+
+    @model_validator(mode="after")
+    def parent_precedes(self) -> Self:
+        if self.parent != self.version - 1:
+            raise ValueError("a commit's parent must be the version before it")
+        return self
+
+    def canonical_bytes(self) -> bytes:
+        """The exact bytes stored for this commit; their sha256 is kept in the catalog."""
+        return canonical_json(self)
+
+    def digest(self) -> str:
+        return hashlib.sha256(self.canonical_bytes()).hexdigest()
+
+
+class TableColumn(_Record):
+    name: str
+    type: str
+    """The Arrow type, as Arrow prints it."""
+    nullable: bool
+
+
+class TableDefinition(_Record):
+    """``tables/{table id}/table.json``: what a table is."""
+
+    version: Literal[1] = TABLE_FORMAT_VERSION
+    id: str = Field(pattern=TABLE_ID_PATTERN)
+    name: str = Field(pattern=TABLE_NAME_PATTERN)
+    schema_sha256: str = Field(pattern=_SHA256)
+    columns: tuple[TableColumn, ...]
+    arrow_schema: str
+    """The Arrow IPC schema, base64."""
+    created_at: datetime
+
+    @field_serializer("created_at")
+    def _serialize_time(self, value: datetime) -> str:
+        return format_timestamp(value)
+
+
+class TableNameRecord(_Record):
+    """``tables/_names/{name}.json``: name to table id."""
+
+    name: str = Field(pattern=TABLE_NAME_PATTERN)
+    table: str = Field(pattern=TABLE_ID_PATTERN)
+    created_at: datetime
+
+    @field_serializer("created_at")
+    def _serialize_time(self, value: datetime) -> str:
+        return format_timestamp(value)
+
+
+class TableInfo(_Record):
+    """A table as the catalog lists it, at its latest version."""
+
+    name: str
+    table_id: str
+    schema_sha256: str
+    columns: tuple[TableColumn, ...]
+    latest_version: NonNegativeInt
+    rows: NonNegativeInt
+    bytes: NonNegativeInt
+    files: NonNegativeInt
+    holds: NonNegativeInt
+    created_at: datetime
+    updated_at: datetime
+    """The last commit's time, or the creation time before any commit."""
+
+
+class TableHold(_Record):
+    """A version a run (and its reruns) holds."""
+
+    holder: str
+    version: NonNegativeInt
+    pinned: bool
+    """Whether this is the version the holder's reads without a version get."""
+    first_run: str
+    held_at: datetime
+
+
+class DroppedTable(_Record):
+    name: str
+    table_id: str
+    versions: NonNegativeInt
+    files: NonNegativeInt
+    bytes: NonNegativeInt
+    released_holds: NonNegativeInt

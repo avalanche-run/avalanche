@@ -102,14 +102,37 @@ def get_current_run_context() -> RunContext | None:
     return _current_run_context.get()
 
 
+# Counters that start over with each step invocation (each attempt), so whatever
+# a step opens in order (table writers) gets the same ordinal in every attempt.
+_invocation_counters: ContextVar[dict[str, int] | None] = ContextVar(
+    "_invocation_counters",
+    default=None,
+)
+
+
+def next_invocation_ordinal(key: str) -> int:
+    """The next ordinal (0, 1, ...) for ``key`` in the step invocation running now.
+
+    Raises ``LookupError`` outside a step invocation.
+    """
+    counters = _invocation_counters.get()
+    if counters is None:
+        raise LookupError("no step invocation is running")
+    ordinal = counters.get(key, 0)
+    counters[key] = ordinal + 1
+    return ordinal
+
+
 def _run_with_context(context: RunContext, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
     """Execute a function with a RunContext available to framework helpers."""
     from runtime._async import resolve_awaitable
 
     token = _current_run_context.set(context)
+    counters_token = _invocation_counters.set({})
     try:
         return resolve_awaitable(fn(*args, **kwargs))
     finally:
+        _invocation_counters.reset(counters_token)
         _current_run_context.reset(token)
 
 

@@ -2295,7 +2295,12 @@ class Operator:
                         else rerun_assignment.model_dump_json(),
                         catalog_bindings,
                     ),
-                    kwargs={"frame_lake": str(self._frame_lake.root)},
+                    kwargs={
+                        "frame_lake": str(self._frame_lake.root),
+                        "table_holder": self._table_holder(
+                            run_id if rerun is None else rerun.run_id
+                        ),
+                    },
                     name=f"avalanche-run-{run_id}",
                     daemon=False,
                 )
@@ -2477,6 +2482,22 @@ class Operator:
                 (run_id,),
             ).fetchall()
         return {row[0]: row[1] for row in rows}
+
+    def _table_holder(self, run_id: str) -> str:
+        """Who holds the table versions ``run_id`` reads: the root of its rerun chain.
+
+        A machine state entry runs under the instance's own run id, which is never
+        a rerun, so the instance holds them. A rerun reads what its source read.
+        """
+        with self._lock:
+            holder = run_id
+            seen = {holder}
+            while (run := self._runs.get(holder)) is not None and run.rerun_of_run_id:
+                if run.rerun_of_run_id in seen:
+                    break
+                holder = run.rerun_of_run_id
+                seen.add(holder)
+            return holder
 
     def _prepare_rerun(
         self,
