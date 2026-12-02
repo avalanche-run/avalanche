@@ -7,7 +7,6 @@ import inspect
 import sys
 from collections.abc import Callable
 from functools import cached_property, wraps
-from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
@@ -15,9 +14,17 @@ from pydantic import BaseModel
 
 from avalanche.types import ParamContext, ParameterProvider
 
-from ._catalog import RegisteredTable, WriterCommit, write_file
 from ._errors import TableSchemaError, TableScopeError, TableWriterResumeError
-from ._models import CommitFile, CommitWriter, TableVersion, check_table_name, data_key
+from ._host import TableCatalog
+from ._models import (
+    CommitFile,
+    CommitWriter,
+    RegisteredTable,
+    TableVersion,
+    WriterCommit,
+    check_table_name,
+    data_key,
+)
 from ._schema import TableRows, TableSchema, arrow_schema_of, conform
 from ._scope import TableScope, require_table_scope
 
@@ -220,11 +227,9 @@ class TableWriter:
         seq = self._next_seq
         files: list[CommitFile] = []
         if data.num_rows:
-            folder = scope.catalog.table_folder(registered.id)
             for part, piece in enumerate(split_table(data)):
-                files.append(
-                    _write_data_file(folder, data_key(self.writer_id, seq, part), piece)
-                )
+                key = data_key(self.writer_id, seq, part)
+                files.append(_write_data_file(scope.catalog, registered.id, key, piece))
         self._version = scope.catalog.commit_append(
             registered.id,
             files,
@@ -298,14 +303,14 @@ class TableReadProvider(ParameterProvider):
         return call
 
 
-def _write_data_file(folder: Path, key: str, piece: pa.Table) -> CommitFile:
+def _write_data_file(
+    catalog: TableCatalog, table_id: str, key: str, piece: pa.Table
+) -> CommitFile:
     """Encode and store one data file; its bytes are freed before the next is encoded."""
     from avalanche._frames import parquet_bytes
 
     content = parquet_bytes(piece)
-    # Replaced, not linked: only a killed attempt of this writer can have left this
-    # uncommitted key, and committed seqs are never written again.
-    write_file(folder / key, content, replace=True)
+    catalog.put_data(table_id, key, content)
     return CommitFile(
         key=key,
         bytes=len(content),

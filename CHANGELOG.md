@@ -22,6 +22,11 @@
   frees the table's files. They read the table catalog beside the state database,
   with or without a running operator, and print JSON with `--json`. See
   [the CLI reference](docs/api/cli.md).
+- Internal: named tables reach their storage through one small catalog
+  interface that each host plugs in (the local operator's SQLite catalog
+  today), and the commit record every host stores is built by one shared
+  function. No change to how tables behave on the local operator; this is the
+  groundwork for running the same table code on a hosted runtime.
 - The web UI previews data frames. A finished step that returned a frame (alone
   or inside its result) shows the frame's rows, chunks and stored size, its
   column names and types, and its first 50 rows, in a flow run and in a machine

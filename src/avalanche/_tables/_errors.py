@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 
 class TableError(Exception):
     """Base of every named-table error."""
@@ -41,3 +43,15 @@ class SeqCommittedError(TableError):
 
 class TableScopeError(TableError, RuntimeError):
     """Tables used outside a run on the local operator."""
+
+
+class StorageLimitError(Exception):
+    """An org storage limit refused the write: ``limit`` is ``"storage"`` or ``"tables"``.
+
+    Hosted runtimes raise it at the org's cap (1 TB stored, 100 tables, both
+    raised on request); the local operator has no caps.
+    """
+
+    def __init__(self, message: str, limit: Literal["storage", "tables"]) -> None:
+        super().__init__(message)
+        self.limit = limit

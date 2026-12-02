@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal, Self
 
@@ -133,6 +134,52 @@ class CommitRecord(_Record):
 
     def digest(self) -> str:
         return hashlib.sha256(self.canonical_bytes()).hexdigest()
+
+    def is_write_of(self, writer: CommitWriter, files: tuple[CommitFile, ...]) -> bool:
+        """Whether this stored commit is the write ``writer`` asks for with ``files``.
+
+        A retry whose reply was lost finds its own commit this way and gets it
+        back instead of committing the same seq again.
+        """
+        return self.writer == writer and self.add == files
+
+
+def next_commit(
+    table_id: str,
+    latest: int,
+    schema_sha256: str,
+    files: tuple[CommitFile, ...],
+    writer: CommitWriter,
+) -> CommitRecord:
+    """The append commit that follows version ``latest``: the record every host stores."""
+    return CommitRecord(
+        table=table_id,
+        version=latest + 1,
+        parent=latest,
+        op="append",
+        add=files,
+        schema_sha256=schema_sha256,
+        writer=writer,
+        committed_at=utc_now(),
+    )
+
+
+@dataclass(frozen=True)
+class RegisteredTable:
+    """A table as a run uses it: its id, name and schema digest."""
+
+    id: str
+    name: str
+    schema_sha256: str
+
+
+@dataclass(frozen=True)
+class WriterCommit:
+    """A seq one writer committed, the rows it added and the version it made."""
+
+    seq: int
+    rows: int
+    version: int
 
 
 class TableColumn(_Record):

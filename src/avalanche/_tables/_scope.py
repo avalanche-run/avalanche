@@ -9,8 +9,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._catalog import LocalTableCatalog, RegisteredTable
 from ._errors import TableScopeError
+from ._host import TableCatalog
+from ._models import RegisteredTable
 from ._schema import columns_of, encode_schema
 
 if TYPE_CHECKING:
@@ -25,9 +26,10 @@ class TableScope:
     not a rerun), or the machine instance's run for a state entry's runs, so a run
     and its reruns read the same versions. ``entry`` is the machine state entry
     whose runs these are, if any; it keeps writers of different entries apart.
+    ``catalog`` is the host's: ``LocalTableCatalog`` on the local operator.
     """
 
-    catalog: LocalTableCatalog
+    catalog: TableCatalog
     holder: str
     run_id: str
     entry: int | None = None

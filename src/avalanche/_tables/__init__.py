@@ -7,15 +7,10 @@ read the version they first read (a hold). Locally the catalog is SQLite under
 ``lake/tables/`` beside ``state.db``.
 """
 
-from ._catalog import (
-    CATALOG_FILE_NAME,
-    TABLES_FOLDER_NAME,
-    LocalTableCatalog,
-    RegisteredTable,
-    WriterCommit,
-)
+from ._catalog import CATALOG_FILE_NAME, TABLES_FOLDER_NAME, LocalTableCatalog
 from ._errors import (
     SeqCommittedError,
+    StorageLimitError,
     TableError,
     TableHeldError,
     TableNameError,
@@ -25,16 +20,23 @@ from ._errors import (
     TableVersionNotFoundError,
     TableWriterResumeError,
 )
+from ._host import TABLE_LIMIT_PER_ORG, TableCatalog
 from ._models import (
     CommitFile,
     CommitRecord,
     CommitWriter,
     DroppedTable,
+    RegisteredTable,
     TableColumn,
     TableDefinition,
     TableHold,
     TableInfo,
+    TableNameRecord,
     TableVersion,
+    WriterCommit,
+    commit_key,
+    data_key,
+    next_commit,
 )
 from ._schema import TableRows, TableSchema
 from ._scope import TableScope, current_table_scope, require_table_scope, table_scope
@@ -43,6 +45,7 @@ from ._table import Table, TableRead, TableReadProvider, TableWriter
 __all__ = [
     "CATALOG_FILE_NAME",
     "TABLES_FOLDER_NAME",
+    "TABLE_LIMIT_PER_ORG",
     "CommitFile",
     "CommitRecord",
     "CommitWriter",
@@ -50,7 +53,9 @@ __all__ = [
     "LocalTableCatalog",
     "RegisteredTable",
     "SeqCommittedError",
+    "StorageLimitError",
     "Table",
+    "TableCatalog",
     "TableColumn",
     "TableDefinition",
     "TableError",
@@ -58,6 +63,7 @@ __all__ = [
     "TableHold",
     "TableInfo",
     "TableNameError",
+    "TableNameRecord",
     "TableNotFoundError",
     "TableRead",
     "TableReadProvider",
@@ -71,7 +77,10 @@ __all__ = [
     "TableWriter",
     "TableWriterResumeError",
     "WriterCommit",
+    "commit_key",
     "current_table_scope",
+    "data_key",
+    "next_commit",
     "require_table_scope",
     "table_scope",
 ]

@@ -15,7 +15,6 @@ import shutil
 import sqlite3
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -35,15 +34,18 @@ from ._models import (
     CommitRecord,
     CommitWriter,
     DroppedTable,
+    RegisteredTable,
     TableColumn,
     TableDefinition,
     TableHold,
     TableInfo,
     TableNameRecord,
     TableVersion,
+    WriterCommit,
     canonical_json,
     commit_key,
     format_timestamp,
+    next_commit,
     utc_now,
 )
 
@@ -108,24 +110,6 @@ _SCHEMA = (
     "CREATE UNIQUE INDEX table_holds_one_pin ON table_holds (holder, table_id) "
     "WHERE pinned = 1",
 )
-
-
-@dataclass(frozen=True)
-class RegisteredTable:
-    """A table as a run uses it: its id, name and schema digest."""
-
-    id: str
-    name: str
-    schema_sha256: str
-
-
-@dataclass(frozen=True)
-class WriterCommit:
-    """A seq one writer committed, the rows it added and the version it made."""
-
-    seq: int
-    rows: int
-    version: int
 
 
 class LocalTableCatalog:
@@ -272,10 +256,17 @@ class LocalTableCatalog:
             ).fetchall()
         return tuple(WriterCommit(seq, rows, version) for seq, rows, version in rows)
 
+    def put_data(self, table_id: str, key: str, content: bytes) -> None:
+        """Store one data file under the table's folder, durably."""
+        # Replaced, not linked: only a killed attempt of this writer can have left this
+        # uncommitted key, and committed seqs are never written again.
+        write_file(self.table_folder(table_id) / key, content, replace=True)
+
     def commit_append(
         self, table_id: str, files: Sequence[CommitFile], writer: CommitWriter
     ) -> TableVersion:
         """Commit ``files`` (already written) as the table's next version."""
+        files = tuple(files)
         with self._write() as connection:
             row = connection.execute(
                 "SELECT name, schema_sha256, latest_version, rows, bytes, files FROM tables "
@@ -285,26 +276,27 @@ class LocalTableCatalog:
             if row is None:
                 raise TableNotFoundError(f"table {table_id} was dropped")
             name, schema_sha256, latest, rows, size, file_count = row
-            if connection.execute(
-                "SELECT 1 FROM table_versions WHERE table_id = ? AND writer_id = ? "
-                "AND writer_seq = ?",
+            stored = connection.execute(
+                "SELECT record, rows, added_rows FROM table_versions WHERE table_id = ? "
+                "AND writer_id = ? AND writer_seq = ?",
                 (table_id, writer.id, writer.seq),
-            ).fetchone():
+            ).fetchone()
+            if stored is not None:
+                committed = CommitRecord.model_validate_json(stored[0])
+                if committed.is_write_of(writer, files):
+                    # This very write, committed by an attempt whose reply was lost.
+                    return TableVersion(
+                        table=name,
+                        table_id=table_id,
+                        version=committed.version,
+                        rows=stored[1],
+                        added_rows=stored[2],
+                    )
                 raise SeqCommittedError(
                     f"writer {writer.id} already committed seq {writer.seq} to table {name!r}"
                 )
-            version = latest + 1
-            now = utc_now()
-            record = CommitRecord(
-                table=table_id,
-                version=version,
-                parent=latest,
-                op="append",
-                add=tuple(files),
-                schema_sha256=schema_sha256,
-                writer=writer,
-                committed_at=now,
-            )
+            record = next_commit(table_id, latest, schema_sha256, files, writer)
+            version, now = record.version, record.committed_at
             data = record.canonical_bytes()
             # Replaced, not linked: a file a crash left before its COMMIT names a
             # version no row holds, and this transaction owns that version now.
