@@ -61,9 +61,13 @@ The parameter's annotation picks the shape:
 `ava.Chunks[T]` reads each chunk only when the loop reaches it, and can be
 iterated more than once; `len(rows)` is the number of chunks and `rows.rows`
 the number of rows. A loop holds the chunk it is on while the next one is
-read, so plan for about two chunks of memory (about 128 MiB of data each,
-plus decoding overhead), whatever the frame's size. A whole-frame parameter
-holds the whole frame.
+read, so plan for about two chunks of memory (about 128 MiB of data each),
+whatever the frame's size. A chunk is decoded one column of one row group at
+a time, so decoding itself adds only a few MiB. Measured on the local
+operator, a loop over a 300 MiB frame grows the step's process by about
+300 MiB, and over a 1 GiB frame by about 325 MiB; that includes about 30 MiB
+spent once, the first time a process reads a frame, to load the Parquet
+library. A whole-frame parameter holds the whole frame.
 
 ## Agent steps and machine states
 

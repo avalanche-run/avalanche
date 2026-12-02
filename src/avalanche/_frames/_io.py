@@ -265,8 +265,8 @@ def _fit(piece: pa.Table, target_bytes: int) -> Iterator[pa.Table]:
 
 
 def _parquet_bytes(piece: pa.Table) -> bytes:
-    # Row groups of about 16 MiB of Arrow data: a reader decodes one row group at a
-    # time, so it holds one compressed row group beside the chunk, not the whole file.
+    # Row groups of about 16 MiB of Arrow data: a reader decodes one column of one
+    # row group at a time, so it holds a few MiB beside the chunk, not the whole file.
     row_group_rows = max(1, ROW_GROUP_TARGET_BYTES * piece.num_rows // max(piece.nbytes, 1))
     sink = pa.BufferOutputStream()
     pq.write_table(piece, sink, compression="zstd", row_group_size=row_group_rows)
@@ -276,44 +276,59 @@ def _parquet_bytes(piece: pa.Table) -> bytes:
 def _read_chunk(
     ref: FrameRef, store: FrameStore, chunk: FrameChunk, element: _Element
 ) -> object:
-    # Decode batch by batch: peak memory stays near the decoded chunk itself
-    # (pl.read_parquet and pq.read_table hold the file and the result at once).
     with store.open_chunk(ref, chunk.key) as handle:
-        parquet = pq.ParquetFile(handle)
-        schema = parquet.schema_arrow
-        if element.kind == "polars":
-            frame = _polars_frame(parquet)
-            if element.validate is not None:
-                return element.validate.validate(frame)
-            return frame
-        batches = list(parquet.iter_batches(batch_size=_row_group_batch_rows(parquet)))
-    table = pa.Table.from_batches(batches, schema=schema)
+        table = _decode_table(pq.ParquetFile(handle))
+    if element.kind == "polars":
+        frame = pl.from_arrow(table, rechunk=False)
+        if not isinstance(frame, pl.DataFrame):
+            raise TypeError("a stored frame chunk must decode to a polars DataFrame")
+        if element.validate is not None:
+            return element.validate.validate(frame)
+        return frame
     if element.kind == "table":
         return table
     return _record_batch(table)
 
 
-def _row_group_batch_rows(parquet: pq.ParquetFile) -> int:
-    """One batch per row group (about 16 MiB): fewer, larger batches decode leaner."""
+def _decode_table(parquet: pq.ParquetFile) -> pa.Table:
+    """Decode one column of one row group at a time, on the calling thread.
+
+    The decoded columns are the chunk itself; besides them the reader holds one
+    column's compressed pages (a few MiB), not a whole row group or the file, so a
+    chunk read peaks near the chunk's own size. Arrays are kept as decoded (no
+    concatenation copy): the result's columns have one piece per row group.
+    """
+    schema = parquet.schema_arrow
     metadata = parquet.metadata
-    if metadata.num_row_groups == 0:
+    leaves = _leaf_columns(schema)
+    pieces: list[list[pa.Array]] = [[] for _ in leaves]
+    reader = parquet.reader
+    for group in range(metadata.num_row_groups):
+        for field, columns in enumerate(leaves):
+            part = reader.read_row_group(group, column_indices=columns, use_threads=False)
+            pieces[field].extend(part.column(0).chunks)
+    arrays = [
+        pa.chunked_array(chunks, type=schema.field(index).type)
+        for index, chunks in enumerate(pieces)
+    ]
+    return pa.Table.from_arrays(arrays, schema=schema)
+
+
+def _leaf_columns(schema: pa.Schema) -> list[list[int]]:
+    """The Parquet leaf column indices of each top-level field, in schema order."""
+    leaves: list[list[int]] = []
+    start = 0
+    for field in schema:
+        count = _leaf_count(field.type)
+        leaves.append(list(range(start, start + count)))
+        start += count
+    return leaves
+
+
+def _leaf_count(data_type: pa.DataType) -> int:
+    if data_type.num_fields == 0:
         return 1
-    return max(1, max(metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)))
-
-
-def _polars_frame(parquet: pq.ParquetFile) -> pl.DataFrame:
-    frames: list[pl.DataFrame] = []
-    for batch in parquet.iter_batches(batch_size=_row_group_batch_rows(parquet)):
-        frame = pl.from_arrow(batch, rechunk=False)
-        if not isinstance(frame, pl.DataFrame):
-            raise TypeError("a stored frame chunk must decode to a polars DataFrame")
-        frames.append(frame)
-    if not frames:
-        empty = pl.from_arrow(parquet.schema_arrow.empty_table())
-        if not isinstance(empty, pl.DataFrame):
-            raise TypeError("a stored frame chunk must decode to a polars DataFrame")
-        return empty
-    return pl.concat(frames, rechunk=False)
+    return sum(_leaf_count(data_type.field(i).type) for i in range(data_type.num_fields))
 
 
 def _concat(pieces: list[object], element: _Element) -> object:

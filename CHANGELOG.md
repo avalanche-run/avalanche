@@ -25,6 +25,14 @@
   owned by the state entry that produced it (its entry hook, reactions and exit
   hook alike), and only a reference travels as the state's data. Agent steps
   return and receive frames like any step.
+- Reading a frame uses less memory: each stored chunk is decoded one column of
+  one row group at a time on the step's own thread, instead of a whole row
+  group at a time across threads. Measured on the local operator with 128 MiB
+  chunks, a `ava.Chunks[pl.DataFrame]` loop grows memory by about 300 MiB
+  instead of about 335 MiB for a 300 MiB frame, and about 325 MiB instead of
+  345 to 375 MiB for a 1 GiB frame. A whole-frame read of a 300 MiB frame
+  saves about as much (about 345 MiB instead of 380 MiB). Stored frames and
+  their references are unchanged.
 
 ## 0.20.46
 
