@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed on Delta: when several writers commit to one named table at once, a
+  commit no longer fails with `table_store_unavailable`. On Google Cloud
+  Storage, a record that another request replaced mid-read made the read fail
+  (or read it as missing); reads now start over. The same fix covers other
+  records Delta rewrites, such as a project's source head and upload budget.
 - Internal, no behavior change yet: the SDK holds the one rule both hosts will
   use to clean up replaced table versions. A data file a later commit removes
   is deleted 7 days after that commit, and never while a run holds a version
