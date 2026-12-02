@@ -158,7 +158,7 @@ wheels = [
 
 [[package]]
 name = "avalanche-ai"
-version = "0.20.47"
+version = "0.20.48"
 source = { editable = "." }
 dependencies = [
     { name = "cloudpickle" },

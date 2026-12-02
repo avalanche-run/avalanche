@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.20.48
 
 - On Delta, machine states and agent steps return and receive data frames like
   workflow steps: a machine state entry's frames are stored under its

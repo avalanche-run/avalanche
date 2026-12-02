@@ -63,7 +63,7 @@ from .skips import StepSkipped, skip
 from .waits import decision, sleep, wait_for_event
 from .webhook import Webhook
 
-__version__ = "0.20.47"
+__version__ = "0.20.48"
 
 from .references import (
     LocalReferenceBinder,
