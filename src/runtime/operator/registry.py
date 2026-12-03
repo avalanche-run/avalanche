@@ -13,6 +13,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable
 
+from avalanche._dataflow import DataflowDefinitionError, DataflowSpec, check_table_owners
 from avalanche.classifier.models import ClassifierDeclaration
 from avalanche.dag import Workflow
 
@@ -165,6 +166,9 @@ def workflow_revision(info: WorkflowInfo) -> str:
     # Left out when empty, so a workflow without integrations keeps the revision
     # it had before integrations existed.
     fields.pop("integration_declarations")
+    # Left out when empty, so workflows keep the revision they had before data flows.
+    if not info.dataflow_spec_json:
+        fields.pop("dataflow_spec_json")
     if info.integration_declarations:
         fields["integration_declarations"] = {
             node_id: declaration.model_dump(mode="json")
@@ -244,6 +248,7 @@ def descriptor_to_info(descriptor: WorkflowDescriptor) -> WorkflowInfo:
     """Build a mutable public projection without mutating catalog metadata."""
     return WorkflowInfo(
         machine_spec_json=descriptor.machine_spec_json,
+        dataflow_spec_json=descriptor.dataflow_spec_json,
         name=descriptor.display_name,
         display_name=descriptor.display_name,
         workflow_id=descriptor.workflow_id,
@@ -575,6 +580,21 @@ class WorkflowRegistry:
                 )
                 break
             by_id[descriptor.workflow_id] = descriptor
+
+        try:
+            check_table_owners(
+                DataflowSpec.model_validate_json(item.dataflow_spec_json)
+                for item in descriptors
+                if item.dataflow_spec_json
+            )
+        except DataflowDefinitionError as exc:
+            candidate_diagnostics.append(
+                WorkflowDiscoveryDiagnostic(
+                    path=", ".join(str(root.target) for root in roots),
+                    kind="invalid_catalog",
+                    message=f"DataflowDefinitionError: {exc}",
+                )
+            )
 
         scan_targets = tuple(
             ScanTargetInfo(

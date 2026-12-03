@@ -970,6 +970,7 @@ class WorkflowInfo:
     node_machines: dict[str, MachineOpSpec] = field(default_factory=dict)
     node_runs: dict[str, RunOpSpec] = field(default_factory=dict)
     machine_spec_json: str = ""
+    dataflow_spec_json: str = ""
     key_fields: tuple[str, ...] = ()
     display_names: dict[str, str] = field(default_factory=dict)  # node_id -> display name
     node_slugs: dict[str, str] = field(default_factory=dict)  # node_id -> rerun address
@@ -1002,6 +1003,12 @@ class WorkflowInfo:
     input_schema_json: str = ""
     input_declaration_json: str = ""
     version: str = ""
+
+    @property
+    def kind(self) -> Literal["workflow", "machine", "dataflow"]:
+        if self.dataflow_spec_json:
+            return "dataflow"
+        return "machine" if self.machine_spec_json else "workflow"
 
     @property
     def selector(self) -> str:
@@ -1107,6 +1114,14 @@ class WorkflowDescriptor:
     webhook_enabled: bool = False
     input_schema_json: str = ""
     input_declaration_json: str = ""
+    # A data flow's DataflowSpec as JSON; empty for workflows and machines.
+    dataflow_spec_json: str = ""
+
+    @property
+    def kind(self) -> Literal["workflow", "machine", "dataflow"]:
+        if self.dataflow_spec_json:
+            return "dataflow"
+        return "machine" if self.machine_spec_json else "workflow"
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,7 @@ from typing import Any
 
 from croniter import croniter
 
+from avalanche._dataflow import DataflowWorkflow
 from avalanche.agent.declaration import AgentDeclaration
 from avalanche.classifier.models import ClassifierDeclaration
 from avalanche.dag import Workflow
@@ -703,6 +704,9 @@ def _descriptor_to_dict(
         "cron": workflow.cron,
         "webhook_path": workflow.webhook.path if workflow.webhook else None,
         "webhook_enabled": workflow.webhook is not None,
+        "dataflow_spec_json": workflow.dataflow_spec.model_dump_json()
+        if isinstance(workflow, DataflowWorkflow)
+        else "",
     }
 
 
@@ -760,6 +764,7 @@ def _descriptor_from_dict(item: dict[str, Any]) -> WorkflowDescriptor:
         cron=item["cron"],
         webhook_path=item.get("webhook_path"),
         webhook_enabled=item.get("webhook_enabled", False),
+        dataflow_spec_json=item["dataflow_spec_json"],
     )
 
 

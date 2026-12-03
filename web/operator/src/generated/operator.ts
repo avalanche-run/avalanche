@@ -587,6 +587,18 @@ export interface FlowInfoV2 {
     nodeSlugs: {
         [key: string]: string;
     };
+    /**
+     * "workflow", "machine" or "dataflow".
+     *
+     * @generated from protobuf field: string kind = 37
+     */
+    kind: string;
+    /**
+     * A data flow's DataflowSpec as JSON; empty for workflows and machines.
+     *
+     * @generated from protobuf field: string dataflow_spec_json = 38
+     */
+    dataflowSpecJson: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.DiscoveryDiagnosticV2
@@ -4174,7 +4186,9 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
             { no: 33, name: "node_runs_json", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 34, name: "key_fields", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 35, name: "integration_declarations_json", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
-            { no: 36, name: "node_slugs", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } }
+            { no: 36, name: "node_slugs", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
+            { no: 37, name: "kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 38, name: "dataflow_spec_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<FlowInfoV2>): FlowInfoV2 {
@@ -4205,6 +4219,8 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
         message.keyFields = [];
         message.integrationDeclarationsJson = {};
         message.nodeSlugs = {};
+        message.kind = "";
+        message.dataflowSpecJson = "";
         if (value !== undefined)
             reflectionMergePartial<FlowInfoV2>(this, message, value);
         return message;
@@ -4297,6 +4313,12 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
                     break;
                 case /* map<string, string> node_slugs */ 36:
                     this.binaryReadMap36(message.nodeSlugs, reader, options);
+                    break;
+                case /* string kind */ 37:
+                    message.kind = reader.string();
+                    break;
+                case /* string dataflow_spec_json */ 38:
+                    message.dataflowSpecJson = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4522,6 +4544,12 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
         /* map<string, string> node_slugs = 36; */
         for (let k of globalThis.Object.keys(message.nodeSlugs))
             writer.tag(36, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.nodeSlugs[k]).join();
+        /* string kind = 37; */
+        if (message.kind !== "")
+            writer.tag(37, WireType.LengthDelimited).string(message.kind);
+        /* string dataflow_spec_json = 38; */
+        if (message.dataflowSpecJson !== "")
+            writer.tag(38, WireType.LengthDelimited).string(message.dataflowSpecJson);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

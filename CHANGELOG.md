@@ -19,6 +19,16 @@
 
 ## 0.20.50
 
+- Internal, not exported yet: data flows (tables recomputed from other tables)
+  can be declared, and the local operator discovers them. Each discovered flow
+  is listed with `kind` set to `dataflow` and a spec naming its tables, the edges between them, the tables
+  it reads from outside, its schedule and `on_commit`. Discovery refuses an
+  agent or integration step used as a table, one table computed by two data
+  flows, a cycle between tables, and streaming tables (not yet). Refreshing a
+  data flow is not built yet; starting one is refused. Every listed flow now
+  carries `kind` (`workflow`, `machine` or `dataflow`). The operator's discovery
+  cache format changed, so the first start after upgrading rescans once.
+
 - Rollback note (Delta operators): this release adds fields to stored table writer
   records. Rolling back to 0.20.49 after tables were used on Delta needs those tables
   dropped first, because 0.20.49 refuses writer records with unknown fields.

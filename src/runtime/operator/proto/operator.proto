@@ -264,6 +264,10 @@ message FlowInfoV2 {
   map<string, string> integration_declarations_json = 35;
   // The slug of each node, by node ID: what RunRerunV2.start names.
   map<string, string> node_slugs = 36;
+  // "workflow", "machine" or "dataflow".
+  string kind = 37;
+  // A data flow's DataflowSpec as JSON; empty for workflows and machines.
+  string dataflow_spec_json = 38;
 }
 
 message DiscoveryDiagnosticV2 {

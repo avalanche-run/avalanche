@@ -2238,6 +2238,8 @@ class Operator:
             and workflow_revision(descriptor_to_info(descriptor)) != expected_version
         ):
             raise ValueError("Workflow version changed; reload the start form")
+        if descriptor.kind == "dataflow":
+            raise ValueError("Refreshing a data flow is not available yet")
         if (descriptor.machine_spec_json or descriptor.key_fields) and (
             _machine_state_entry is None and _key_claim is None and not _resume
         ):

@@ -27,7 +27,7 @@ from .source import iter_source_paths
 
 logger = logging.getLogger(__name__)
 
-_CACHE_SCHEMA_VERSION = 22
+_CACHE_SCHEMA_VERSION = 23
 
 
 class _CacheModel(BaseModel):
@@ -98,6 +98,7 @@ class _CachedDescriptor(_CacheModel):
     webhook_enabled: bool
     input_schema_json: str
     input_declaration_json: str
+    dataflow_spec_json: str
 
     @classmethod
     def from_domain(cls, descriptor: WorkflowDescriptor) -> _CachedDescriptor:
@@ -130,6 +131,7 @@ class _CachedDescriptor(_CacheModel):
             webhook_enabled=descriptor.webhook_enabled,
             input_schema_json=descriptor.input_schema_json,
             input_declaration_json=descriptor.input_declaration_json,
+            dataflow_spec_json=descriptor.dataflow_spec_json,
         )
 
     def to_domain(self) -> WorkflowDescriptor:
@@ -162,6 +164,7 @@ class _CachedDescriptor(_CacheModel):
             webhook_enabled=self.webhook_enabled,
             input_schema_json=self.input_schema_json,
             input_declaration_json=self.input_declaration_json,
+            dataflow_spec_json=self.dataflow_spec_json,
         )
 
 
@@ -223,7 +226,7 @@ class _SourceStamp(_CacheModel):
 
 
 class _CacheDocument(_CacheModel):
-    schema_version: Literal[22]
+    schema_version: Literal[23]
     environment: str
     roots: tuple[_CachedRoot, ...]
     watch_roots: tuple[str, ...]
