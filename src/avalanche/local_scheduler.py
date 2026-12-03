@@ -56,6 +56,11 @@ def run_local_schedule(
     attempts: dict[str, int] = dict.fromkeys(order, 0)
     failure: Exception | None = None
     cancelled = False
+    planned = dict(workflow.planned_skips())
+    # Contained failures: each failed step, and each step skipped because of one,
+    # maps to the slug of the failed step; the first failure ends the run at the end.
+    blocked: dict[str, str] = {}
+    contained: Exception | None = None
     last_idle_counts: tuple[int, int, int] | None = None
 
     def executor_slots() -> int:
@@ -185,7 +190,11 @@ def run_local_schedule(
                                 hooks.on_node_failure(node_id, exc)
                                 if node_id in show_decisions:
                                     hooks.on_node_failure(show_decisions[node_id], exc)
-                            if node_id in show_decisions or not maps.item_failed(node_id, exc):
+                            shown = node_id in show_decisions
+                            if workflow.contains_failures and not shown:
+                                blocked[node_id] = ref.node_slug
+                                contained = contained or exc
+                            elif shown or not maps.item_failed(node_id, exc):
                                 failure = exc
                                 break
                     else:
@@ -270,10 +279,20 @@ def run_local_schedule(
                     mapped = isinstance(node, WaitNode) and node.spec.map_max_items is not None
                     show_group_id = node.spec.show_node_id if mapped else None
                     if not all(
-                        parent in completed or parent in skipped
+                        parent in completed or parent in skipped or parent in blocked
                         for parent in dependencies.get(node_id, [])
                         if parent != show_group_id
                     ):
+                        continue
+                    failed_parents = [p for p in dependencies.get(node_id, []) if p in blocked]
+                    if failed_parents or node_id in planned:
+                        remaining.remove(node_id)
+                        if failed_parents:
+                            blocked[node_id] = blocked[failed_parents[0]]
+                            skip(node_id, workflow.failure_skip_reason(blocked[node_id]))
+                        else:
+                            skip(node_id, planned[node_id])
+                        progressed = True
                         continue
                     skipped_parents = [p for p in dependencies.get(node_id, []) if p in skipped]
                     if skipped_parents and (
@@ -370,3 +389,5 @@ def run_local_schedule(
     if cancelled:
         raise CancelledError()
     maps.raise_failures()
+    if contained is not None:
+        raise contained

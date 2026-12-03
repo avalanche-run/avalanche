@@ -58,8 +58,17 @@ def support():
   A manual refresh always works. Table commits happen only inside runs; on the
   local operator an input commit starts its refresh when the committing run
   ends (or at the next operator start, if it stopped first), not mid-run.
-- **Failures.** A refresh that fails leaves the last good version; the next
-  trigger recomputes. A refresh cannot be rerun: refresh again.
+- **Unchanged tables.** Each version records the input versions it was
+  computed from. A refresh skips a table whose inputs are the same versions as
+  its latest version's: the step shows "Unchanged" and nothing is committed.
+  Deciding costs one commit record read per table and reads no data. A
+  recomputed table whose input table was unchanged reads that table's version.
+- **Full refresh.** `--full` (`full=True` on the refresh request) recomputes
+  every table, changed inputs or not.
+- **Failures.** A table whose step fails keeps its last version, and every
+  table downstream of it is skipped (the step says which table failed). Other
+  branches still refresh, and the run ends failed. The next trigger
+  recomputes. A refresh cannot be rerun: refresh again.
 - On the local operator, a refresh in flight when the operator stops fails on
   restart, and a queued follow-up then starts.
 

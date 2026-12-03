@@ -131,3 +131,7 @@ class TableCatalog(Protocol):
     def read_id(self, table_id: str, version: int, annotation: object = None) -> object:
         """Version ``version`` of a table by id, in the shape ``annotation`` asks."""
         ...
+
+    def consumes_of(self, table_id: str, version: int) -> dict[str, int]:
+        """The input versions recorded by the commit of ``version`` (one record read)."""
+        ...

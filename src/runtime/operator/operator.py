@@ -36,7 +36,7 @@ from uuid import uuid4
 from pydantic import JsonValue
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
-from avalanche._dataflow import DataflowNotFoundError, DataflowSpec
+from avalanche._dataflow import DataflowNotFoundError, DataflowSpec, RefreshInput
 from avalanche._frames import (
     LAKE_FOLDER_NAME,
     FramePreview,
@@ -2600,6 +2600,7 @@ class Operator:
             name,
             TriggerKind.SCHEDULED if trigger == "schedule" else TriggerKind.MANUAL,
             run_id=run_id,
+            input=RefreshInput(full=full).model_dump(),
             _refresh=True,
         )
         with self._state_store.transaction() as connection:

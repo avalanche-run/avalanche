@@ -62,6 +62,7 @@ import {
 } from "./machineGraph";
 import { arcMatches, type GraphHighlight } from "./timelineEntries";
 import type { FlowInfoMsg, NodeSnapshotMsg, TriggerKind, WorkflowTopologyMsg } from "./model";
+import { skipLabel } from "./skipLabel";
 import {
   AgentDeclaration as AgentDeclarationSchema,
   type FieldDeclaration,
@@ -657,7 +658,7 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           className={`node-skip-reason pointer-events-none relative z-[3] line-clamp-2 font-mono text-run-status-skipped [overflow-wrap:anywhere] ${isCompact ? "text-sm" : "text-[9px]"}`}
           title={data.skipReason}
         >
-          Skipped: {data.skipReason}
+          {skipLabel(data.skipReason)}
         </span>
       )}
       {data.mapItems && <MapItemDots items={data.mapItems} />}

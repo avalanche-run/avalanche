@@ -643,6 +643,18 @@ class LocalTableCatalog:
             )
         return version
 
+    def consumes_of(self, table_id: str, version: int) -> dict[str, int]:
+        with self._read_registered() as connection:
+            row = connection.execute(
+                "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
+                (table_id, version),
+            ).fetchone()
+        if row is None:
+            raise TableVersionNotFoundError(
+                f"table {table_id} has no commit for version {version}"
+            )
+        return dict(decode_commit(table_id, version, row[0].encode()).consumes)
+
     def version_of(self, table_id: str, version: int) -> TableVersion:
         with self._read_registered() as connection:
             row = connection.execute(

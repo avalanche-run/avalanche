@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import inspect
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import update_wrapper, wraps
@@ -40,6 +40,7 @@ from ._tables._scope import require_table_scope
 from ._tables._table import TableRead, TableRef, check_read_version
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
 from .machine_spec import _valid_reaction_cron
+from .skips import SkippedValue
 from .step_interface import (
     decoration_namespace,
     resolve_step_signature,
@@ -131,8 +132,26 @@ class TableFunction:
         )
         self.reads = tuple(read.table.name for read in self.table_reads)
 
+        annotations = {name: p.annotation for name, p in signature.parameters.items()}
+        positional = [
+            parameter.annotation
+            for parameter in signature.parameters.values()
+            if parameter.kind
+            in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+
         @wraps(fn)
         def refresh_step(*args: object, **kwargs: object) -> object:
+            # An unchanged input table of this data flow arrives as a read of the
+            # version it kept (DataflowWorkflow.stand_in_skipped); read it here.
+            args = tuple(
+                value.load(positional[index]) if isinstance(value, TableRead) else value
+                for index, value in enumerate(args)
+            )
+            kwargs = {
+                name: value.load(annotations[name]) if isinstance(value, TableRead) else value
+                for name, value in kwargs.items()
+            }
             output = fn(*args, **kwargs)
             commit_output(self, output)
             return output
@@ -189,25 +208,125 @@ def table(
     return decorator(fn) if fn is not None else decorator
 
 
+class RefreshInput(BaseModel):
+    """What the host passes to one refresh run as its input."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    full: bool = False
+    """Recompute every table, even those whose inputs did not change."""
+
+
+def unchanged_reason(version: int) -> str:
+    """Why a step shows "unchanged": its table keeps ``version``, read from the same inputs."""
+    return f"unchanged: keeps version {version}, computed from the same input versions"
+
+
+def failed_upstream_reason(table: str) -> str:
+    """Why a table is skipped when ``table``, which it depends on, failed in this refresh."""
+    return f"upstream table {table!r} failed; this table keeps its last version"
+
+
+def plan_refresh(
+    spec: DataflowSpec,
+    latest: Mapping[str, int],
+    recorded: Mapping[str, Mapping[str, int]],
+    reads: Mapping[str, Mapping[str, int]],
+    *,
+    full: bool,
+) -> dict[str, int]:
+    """The tables a refresh leaves unchanged, each with the version it keeps.
+
+    ``latest`` is each table's latest version (absent or 0 before its first commit),
+    ``recorded`` the ``consumes`` of that version, ``reads`` the versions of tables
+    outside the data flow each table reads in this refresh (its pins). A table is
+    unchanged when every input table of the data flow is unchanged and its pins
+    equal what its latest version consumed. A full refresh recomputes every table.
+    """
+    if full:
+        return {}
+    unchanged: dict[str, int] = {}
+    for entry in spec.tables:  # dependency order: inputs are decided first
+        version = latest.get(entry.name, 0)
+        if version == 0 or any(name not in unchanged for name in entry.inputs):
+            continue
+        wanted = {**reads[entry.name], **{name: unchanged[name] for name in entry.inputs}}
+        if dict(recorded[entry.name]) == wanted:
+            unchanged[entry.name] = version
+    return unchanged
+
+
 class DataflowWorkflow(Workflow):
-    """The graph of a data flow: one step per table. Only a refresh runs it."""
+    """The graph of a data flow: one step per table. Only a refresh runs it.
+
+    A step that fails leaves its table at its last version and skips the tables
+    downstream of it; the other tables still refresh and the run ends failed.
+    """
 
     dataflow_spec: DataflowSpec
     table_functions: tuple[TableFunction, ...]
+    contains_failures = True
 
     def run(self, *args: object, **kwargs: object):  # type: ignore[override]
-        """Run one refresh; only the operator calls it, inside the refresh run's scope.
+        """Run one refresh; only the host calls it, inside the refresh run's scope.
 
-        Before the first step, it pins the latest version of every external input
-        for the refresh run, so every step reads the same versions.
+        Before the first step, it pins the version of every external input for the
+        refresh run, so every step reads the same versions, then decides which
+        tables are unchanged (``plan_refresh``). Its input is a ``RefreshInput``.
+        Cost before the first step, per table: one catalog lookup and, unless the
+        refresh is full, one read of its latest commit record; no data file is read.
         """
+        refresh = RefreshInput.model_validate(kwargs.pop("input", None) or {})
         scope = require_table_scope()
-        for function in self.table_functions:
-            for read in function.table_reads:
-                if read.version is None:
-                    registered = scope.registered(read.table)
-                    scope.catalog.hold(scope.holder, registered.id, scope.run_id, None)
+        catalog = scope.catalog
+        reads = {
+            function.name: {
+                read.table.name: catalog.hold(
+                    scope.holder, scope.registered(read.table).id, scope.run_id, read.version
+                )
+                for read in function.table_reads
+                if read.table.name not in function.inputs
+            }
+            for function in self.table_functions
+        }
+        latest: dict[str, int] = {}
+        recorded: dict[str, dict[str, int]] = {}
+        if not refresh.full:
+            for entry in self.dataflow_spec.tables:
+                try:
+                    info = catalog.table(entry.name)
+                except TableNotFoundError:
+                    continue
+                latest[entry.name] = info.latest_version
+                if info.latest_version:
+                    recorded[entry.name] = catalog.consumes_of(
+                        info.table_id, info.latest_version
+                    )
+        unchanged = plan_refresh(self.dataflow_spec, latest, recorded, reads, full=refresh.full)
+        by_name = {entry.name: entry.node_id for entry in self.dataflow_spec.tables}
+        self._planned = {by_name[name]: unchanged_reason(v) for name, v in unchanged.items()}
+        self._kept = {
+            self.node_slugs[by_name[name]]: TableRead(TableRef(name), version)
+            for name, version in unchanged.items()
+        }
+        self._table_of_slug = {
+            self.node_slugs[entry.node_id]: entry.name for entry in self.dataflow_spec.tables
+        }
         return super().run(*args, **kwargs)
+
+    def planned_skips(self) -> Mapping[str, str]:
+        return self._planned
+
+    def failure_skip_reason(self, failed_slug: str) -> str:
+        return failed_upstream_reason(self._table_of_slug[failed_slug])
+
+    def stand_in_skipped(
+        self, args: list[object], kwargs: dict[str, object]
+    ) -> tuple[list[object], dict[str, object]]:
+        def kept(value: object) -> object:
+            return self._kept[value.upstream_slug] if isinstance(value, SkippedValue) else value
+
+        return [kept(value) for value in args], {k: kept(v) for k, v in kwargs.items()}
 
 
 class Dataflow:

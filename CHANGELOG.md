@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+- A data-flow refresh skips each table whose inputs are the same versions its
+  latest version was computed from: the step shows "Unchanged" and nothing is
+  committed. `ava dataflow refresh --full` recomputes every table. A table
+  whose step fails keeps its last version and skips the tables downstream of
+  it; other tables still refresh and the run ends failed.
+
 - Internal: the rule that runs one data-flow refresh at a time, with at most one
   follow-up, is one shared module (`avalanche._dataflow_state`) that the local
   operator and Delta both apply. Local behavior is unchanged.
+
 - Data flows are public: `@ava.dataflow` and `@ava.table` (with `ava.Dataflow`,
   `ava.TableFunction`, `ava.DataflowDefinitionError`,
   `ava.DataflowNotFoundError` and `ava.TableOwnedError`) declare tables

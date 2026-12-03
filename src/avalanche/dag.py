@@ -2171,6 +2171,25 @@ class Workflow:
     Created by @workflow decorator. Provides run() method for execution.
     """
 
+    # A failed step ends the whole run, unless the workflow contains failures: then
+    # the steps that depend on it are skipped (``failure_skip_reason``), the other
+    # steps still run, and the run raises the first failure once nothing is left.
+    contains_failures: bool = False
+
+    def planned_skips(self) -> Mapping[str, str]:
+        """Steps the next run skips without calling them, each with its reason."""
+        return {}
+
+    def failure_skip_reason(self, failed_slug: str) -> str:
+        """Why a step is skipped when ``failed_slug``, which it depends on, failed."""
+        return f"Upstream step {failed_slug!r} failed"
+
+    def stand_in_skipped(
+        self, args: list[Any], kwargs: dict[str, Any]
+    ) -> tuple[list[Any], dict[str, Any]]:
+        """Replace skipped steps' outputs with values the workflow supplies itself."""
+        return args, kwargs
+
     def __init__(
         self,
         graph: DefaultDict[str, list[str]],
@@ -2818,7 +2837,7 @@ class Workflow:
                 resolved_args = implicit_args
                 resolved_kwargs.update(implicit_kwargs)
             resolved_args, resolved_kwargs = bind_skipped_inputs(
-                node_ref.node.fn, resolved_args, resolved_kwargs
+                node_ref.node.fn, *self.stand_in_skipped(resolved_args, resolved_kwargs)
             )
             # Frame arguments (in memory or stored references) arrive as each
             # parameter's annotation asks: whole, ava.Chunks[T] or pl.LazyFrame.

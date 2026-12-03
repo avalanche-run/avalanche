@@ -55,6 +55,7 @@ import { StepInterfacePanel } from "./StepInterfacePanel";
 import { MapRunIo } from "./MapRunIo";
 import { StepRunValues, useStepResult } from "./StepRunValues";
 import { decodeStepInterface } from "./stepInterface";
+import { skipLabel } from "./skipLabel";
 import { WorkflowInputInspector } from "./WorkflowInputInspector";
 import type { InputDraft } from "./useInputDraft";
 import { INPUT_NODE_ID } from "./workflowInput";
@@ -1019,7 +1020,7 @@ function AgentAndStepInspector({
                 className="node-skip-reason mt-2 mb-0 line-clamp-3 text-[9px] text-run-status-skipped [overflow-wrap:anywhere]"
                 title={node.skipReason}
               >
-                Skipped: {node.skipReason}
+                {skipLabel(node.skipReason)}
               </p>
             )}
             {run && onOpenDefinition && (
