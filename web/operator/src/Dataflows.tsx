@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 
 import type { DataflowInfo, OperatorApi } from "./api";
@@ -10,9 +10,16 @@ export function DataflowsScreen({
   api,
   onOpenRun,
   onClose,
+  triggerNote = (
+    <>
+      Schedule and on-commit triggers start disabled (<code>ava dataflow enable</code>).
+    </>
+  ),
   className = "",
 }: {
-  api: OperatorApi;
+  api: Pick<OperatorApi, "listDataflows" | "refreshDataflow">;
+  /** How the host turns triggers on; the local operator's default names `ava dataflow enable`. */
+  triggerNote?: ReactNode;
   onOpenRun: (runId: string, workflowId: string) => void;
   onClose: () => void;
   className?: string;
@@ -70,8 +77,7 @@ export function DataflowsScreen({
             </h1>
             <p className="m-0 mt-1 text-xs text-secondary">
               Each refresh recomputes a data flow&apos;s tables in one run. One refresh runs at
-              a time; a refresh asked for while one runs queues one follow-up. Schedule and
-              on-commit triggers start disabled (<code>ava dataflow enable</code>).
+              a time; a refresh asked for while one runs queues one follow-up. {triggerNote}
             </p>
           </div>
           <button

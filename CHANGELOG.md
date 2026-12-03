@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- operator-ui exports its Data flows list (`DataflowsScreen`) and the shared
+  run label `DATAFLOW_REFRESH_LABEL`, so another host (the Delta console) shows
+  the same screen and label. The screen takes the host's note on how triggers
+  are turned on.
+
 - A data-flow refresh skips each table whose inputs are the same versions its
   latest version was computed from: the step shows "Unchanged" and nothing is
   committed. `ava dataflow refresh --full` recomputes every table. A table

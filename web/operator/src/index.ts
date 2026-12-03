@@ -2,7 +2,10 @@ import "./style.css";
 
 export { capText } from "./capText";
 
-export { GrpcWebOperatorApi } from "./api";
+export { DATAFLOW_REFRESH_LABEL, GrpcWebOperatorApi } from "./api";
+export type { DataflowInfo, DataflowRefreshAnswer } from "./api";
+// The Data flows list with its Refresh buttons; hosts mount it over their own adapter.
+export { DataflowsScreen } from "./Dataflows";
 export type {
   AgentEventDescriptorPage,
   AgentEventPageRequest,

@@ -458,6 +458,9 @@ interface ProjectSummaryCursorChain {
   cursor: ProjectSummaryCursorV2 | undefined;
 }
 
+/** The run list label of a data-flow refresh run (kind `dataflow`), on every host. */
+export const DATAFLOW_REFRESH_LABEL = "data flow refresh";
+
 /** One data flow as the Data flows screen lists it. */
 export interface DataflowInfo {
   name: string;
@@ -2019,7 +2022,7 @@ function mapRunSummary(summary: RunSummaryV2): RunSummaryMsg {
     ...(summary.keyJson
       ? { label: runKeyLabel(parseRunKey(summary.keyJson)) }
       : summary.kind === "dataflow"
-        ? { label: "data flow refresh" }
+        ? { label: DATAFLOW_REFRESH_LABEL }
         : {}),
     ...(summary.readState === "expired" ? { expired: true } : {}),
     ...(summary.rerunOfRunId !== undefined ? { rerunOfRunId: summary.rerunOfRunId } : {}),
