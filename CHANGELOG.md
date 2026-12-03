@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The local operator deletes a replaced table version's data files 7 days after
+  it was replaced, unless a run still holds a version that lists them; it checks
+  at start and every 10 minutes, and `ava table cleanup` runs a sweep now. Only
+  data-flow tables (not yet public) are replaced, so appended tables keep every
+  file. Outside readers read every kept version. Rollback note: the catalog file
+  gains a column on first open, and an earlier release refuses it (catalog
+  schema version 4).
+
 - Internal groundwork for data flows (no public API yet): the local table catalog
   can replace a table's whole contents as its next version. Outside readers
   (deltalake, DuckDB, PyIceberg with the iceberg extra) read each version's own

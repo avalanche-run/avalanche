@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from avalanche._tables import CommitRecord, LocalTableCatalog, TableHold, TableInfo
 
-TABLE_HELP = "list, show and drop the operator's named tables"
+TABLE_HELP = "list, show, drop and clean up the operator's named tables"
 TABLE_DESCRIPTION = (
     "List, show and drop the named tables runs write on the local operator. The table "
     "catalog sits in lake/tables/ beside the state database and is read directly, so "
@@ -79,7 +79,22 @@ def add_table_commands(table: argparse.ArgumentParser) -> None:
     )
     drop.set_defaults(handler=_run_drop)
 
-    for command in (ls, show, drop):
+    cleanup = commands.add_parser(
+        "cleanup",
+        help="delete replaced table files kept 7 days that no held version lists",
+    )
+    cleanup.add_argument(
+        "--now",
+        type=_utc_instant,
+        metavar="ISO",
+        help=(
+            "dev loop only: sweep as if it were this UTC time (such as "
+            "2026-12-10T00:00:00Z), to fast-forward the 7-day wait"
+        ),
+    )
+    cleanup.set_defaults(handler=_run_cleanup)
+
+    for command in (ls, show, drop, cleanup):
         command.add_argument("--json", action="store_true", help="print JSON")
         add_state_db_argument(command)
 
@@ -162,6 +177,34 @@ def _run_drop(args: argparse.Namespace) -> int:
         return 0
 
     return _with_catalog(args, drop)
+
+
+def _run_cleanup(args: argparse.Namespace) -> int:
+    def cleanup(catalog: LocalTableCatalog) -> int:
+        from avalanche._tables._models import utc_now
+
+        cleaned = catalog.cleanup(utc_now() if args.now is None else args.now)
+        if args.json:
+            _print_json(cleaned.model_dump(mode="json"))
+            return 0
+        print(
+            f"Deleted {_plural(cleaned.files, 'replaced file')} "
+            f"({_plural(cleaned.bytes, 'byte')}); "
+            f"kept {_plural(cleaned.held, 'past-due file')} a held version lists."
+        )
+        return 0
+
+    return _with_catalog(args, cleanup)
+
+
+def _utc_instant(value: str) -> datetime:
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"{value!r} is not an ISO 8601 time") from exc
+    if instant.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"{value!r} needs a time zone, such as Z")
+    return instant
 
 
 def _with_catalog(args: argparse.Namespace, command: Callable[[LocalTableCatalog], int]) -> int:

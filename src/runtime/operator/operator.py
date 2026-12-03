@@ -25,7 +25,7 @@ from concurrent.futures import Future
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -281,6 +281,8 @@ logger = logging.getLogger(__name__)
 
 STREAM_HISTORY_CAPACITY = 1024
 _PROCESS_GROUP_POLL_INTERVAL_SECONDS = 0.02
+_TABLE_CLEANUP_INTERVAL_SECONDS = 600.0
+"""How often the operator deletes replaced table files that are due (``ava table cleanup``)."""
 DETAIL_PAGE_SIZE = 100
 MAX_DETAIL_PAGE_SIZE = 500
 _DESCRIPTOR_PAGE_ORDER_FORWARD = 0
@@ -753,6 +755,8 @@ class Operator:
             self._evaluation_workers = EvaluationWorkers(self._complete_evaluation)
             self._watcher_stop = threading.Event()
             self._watcher_ready = threading.Event()
+            self._table_cleanup_stop = threading.Event()
+            self._table_cleanup_thread: threading.Thread | None = None
             self._watcher_thread: threading.Thread | None = None
             self._fatal_error: Exception | None = None
             self._fatal_error_ready = threading.Event()
@@ -806,6 +810,7 @@ class Operator:
             self._start_notification_dispatcher()
             self._fail_interrupted_runs(interrupted_runs)
             self._tables.reap_uploads()
+            self._start_table_cleanup()
             self._machine_host = MachineHost(self)
             with self._state_store.transaction() as connection:
                 parked = RunCallsTable.parents(connection)
@@ -3132,6 +3137,7 @@ class Operator:
             handles = list(self._active_runs.items())
         if first_close:
             self._watcher_stop.set()
+            self._table_cleanup_stop.set()
             self._result_load_stop.set()
             self._scheduler.stop()
             if hasattr(self, "_machine_host"):
@@ -3140,6 +3146,8 @@ class Operator:
             self._logins.close()
             if self._watcher_thread is not None:
                 self._watcher_thread.join(timeout=2.0)
+            if self._table_cleanup_thread is not None:
+                self._table_cleanup_thread.join(timeout=2.0)
             self._evaluation_workers.close()
 
         # Stopping an operator is not a request to cancel its runs. In particular,
@@ -3269,6 +3277,32 @@ class Operator:
             self._notification_queue.put_nowait(None)
         if threading.current_thread() is not notification_thread:
             notification_thread.join(timeout=2.0)
+
+    def _start_table_cleanup(self) -> None:
+        self._table_cleanup_thread = threading.Thread(
+            target=self._table_cleanup_loop, name="avalanche-table-cleanup", daemon=True
+        )
+        self._table_cleanup_thread.start()
+
+    def _table_cleanup_loop(self) -> None:
+        """Sweep replaced table files now and every ten minutes until close.
+
+        A failed sweep is logged and the next one retries: every sweep decides from
+        the catalog rows alone, so nothing is lost by skipping one.
+        """
+        while True:
+            try:
+                cleaned = self._tables.cleanup(datetime.now(UTC))
+                if cleaned.files:
+                    logger.info(
+                        "Table cleanup deleted %d replaced files (%d bytes)",
+                        cleaned.files,
+                        cleaned.bytes,
+                    )
+            except Exception:
+                logger.exception("Table cleanup sweep failed; the next sweep retries")
+            if self._table_cleanup_stop.wait(_TABLE_CLEANUP_INTERVAL_SECONDS):
+                return
 
     def _start_watcher(self) -> None:
         self._watcher_thread = threading.Thread(

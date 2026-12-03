@@ -656,6 +656,17 @@ Output: `Dropped table NAME (tbl_...): N versions, F files, B bytes freed; relea
 uv run ava table drop exports.events
 ```
 
+### `ava table cleanup`
+
+Delete replaced versions' data files once they were replaced 7 days ago and no held version lists them; the operator runs the same sweep at start and every 10 minutes. Reads catalog rows only, never lists folders.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `--now ISO` | current time | Dev loop only: sweep as if it were this UTC time (e.g. `2026-12-10T00:00:00Z`). |
+| `--json` | off | Print `{"files", "bytes", "held"}`. |
+
+Output: `Deleted F replaced files (B bytes); kept H past-due files a held version lists.`
+
 ### `ava storage usage`
 
 Bytes the local operator keeps in `lake/`, summed from its records (frame index, table catalog), never by listing folders; works with or without a running operator. Kinds: `frames` (chunks once per run, plus manifests), `tables` (committed data files, Delta log entries, checkpoints, `table.json`), `other` (catalog, frame index, name records). Uncommitted data files, unfinished frame writes and Iceberg-extra metadata are not counted; run results, saved outputs and input files are in `ava state info`.

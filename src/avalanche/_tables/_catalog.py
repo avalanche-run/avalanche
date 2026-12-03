@@ -34,6 +34,7 @@ from uuid import uuid4
 from avalanche._frames import LAKE_FOLDER_NAME
 from avalanche._usage import TableUsage
 
+from ._cleanup import REPLACED_VERSION_RETENTION, retired_files_due
 from ._delta_log import (
     CHECKPOINT_INTERVAL,
     LAST_CHECKPOINT_KEY,
@@ -52,6 +53,7 @@ from ._errors import (
     TableVersionNotFoundError,
 )
 from ._models import (
+    CleanedFiles,
     CommitFile,
     CommitRecord,
     CommitWriter,
@@ -79,7 +81,7 @@ if TYPE_CHECKING:
 
 TABLES_FOLDER_NAME = "tables"
 CATALOG_FILE_NAME = "catalog.db"
-CATALOG_SCHEMA_VERSION = 3
+CATALOG_SCHEMA_VERSION = 4
 _BUSY_TIMEOUT_MS = 60_000
 
 _SCHEMA = (
@@ -231,9 +233,10 @@ class LocalTableCatalog:
                 return ()
             rows = connection.execute(
                 "SELECT t.id, t.name, t.latest_version, t.definition, t.append_only, "
-                "(SELECT COUNT(*) FROM table_files f WHERE f.table_id = t.id), "
+                "(SELECT COUNT(*) FROM table_files f WHERE f.table_id = t.id "
+                "AND f.deleted_at IS NULL), "
                 "(SELECT COALESCE(SUM(f.bytes), 0) FROM table_files f "
-                "WHERE f.table_id = t.id), "
+                "WHERE f.table_id = t.id AND f.deleted_at IS NULL), "
                 "(SELECT COALESCE(SUM(LENGTH(CAST(v.record AS BLOB))), 0) "
                 "FROM table_versions v WHERE v.table_id = t.id) FROM tables t ORDER BY t.name"
             ).fetchall()
@@ -727,6 +730,65 @@ class LocalTableCatalog:
             released_holds=released,
         )
 
+    def cleanup(self, now: datetime) -> CleanedFiles:
+        """Delete the replaced files ``retired_files_due`` allows at ``now``, by key.
+
+        Reads only retired, undeleted file rows whose replacing commit is
+        ``REPLACED_VERSION_RETENTION`` old (a partial index), so a sweep's work grows
+        with past-due retirements (and those a hold keeps), never with live files;
+        no folder is listed. Files are unlinked inside the write transaction, which
+        ``hold`` also takes, so no hold appears between the decision and the delete;
+        a crash before the commit leaves rows a later sweep unlinks again.
+        """
+        if not self.path.exists():
+            return CleanedFiles(files=0, bytes=0, held=0)
+        cutoff = format_timestamp(now - REPLACED_VERSION_RETENTION)
+        deleted = size = held_count = 0
+        with self._write() as connection:
+            retirements = connection.execute(
+                "SELECT DISTINCT f.table_id, f.retired_version, v.record FROM table_files f "
+                "JOIN table_versions v ON v.table_id = f.table_id "
+                "AND v.version = f.retired_version "
+                "WHERE f.retired_version IS NOT NULL AND f.deleted_at IS NULL "
+                "AND v.committed_at <= ? ORDER BY f.table_id, f.retired_version",
+                (cutoff,),
+            ).fetchall()
+            stamp = format_timestamp(utc_now())
+            for table_id, version, record in retirements:
+                files = connection.execute(
+                    "SELECT key, added_version, bytes, deleted_at FROM table_files "
+                    "WHERE table_id = ? AND retired_version = ?",
+                    (table_id, version),
+                ).fetchall()
+                holds = [
+                    held
+                    for (held,) in connection.execute(
+                        "SELECT DISTINCT version FROM table_holds WHERE table_id = ?",
+                        (table_id,),
+                    )
+                ]
+                due = set(
+                    retired_files_due(
+                        decode_commit(table_id, version, record.encode()),
+                        {key: added for key, added, _, _ in files},
+                        holds,
+                        now,
+                    )
+                )
+                pending = [(key, nbytes) for key, _, nbytes, gone in files if gone is None]
+                folder = self.table_folder(table_id)
+                for key, nbytes in pending:
+                    if key not in due:
+                        held_count += 1
+                        continue
+                    (folder / key).unlink(missing_ok=True)
+                    deleted, size = deleted + 1, size + nbytes
+                connection.executemany(
+                    "UPDATE table_files SET deleted_at = ? WHERE table_id = ? AND key = ?",
+                    [(stamp, table_id, key) for key, _ in pending if key in due],
+                )
+        return CleanedFiles(files=deleted, bytes=size, held=held_count)
+
     def release_holds(self, holder: str) -> int:
         """Release every hold of ``holder`` (its run was deleted)."""
         if not self.path.exists():
@@ -1009,6 +1071,15 @@ def _migrate(connection: sqlite3.Connection) -> None:
                 "ALTER TABLE tables ADD COLUMN append_only INTEGER NOT NULL DEFAULT 1"
             )
             connection.execute("ALTER TABLE table_versions ADD COLUMN definition TEXT")
+            version = 3
+        if version == 3:
+            # Cleanup marks a replaced file it deleted; the partial index holds only
+            # retired, undeleted files, so a sweep never scans a table's live files.
+            connection.execute("ALTER TABLE table_files ADD COLUMN deleted_at TEXT")
+            connection.execute(
+                "CREATE INDEX table_files_retired ON table_files (table_id, retired_version) "
+                "WHERE retired_version IS NOT NULL AND deleted_at IS NULL"
+            )
             connection.execute(f"PRAGMA user_version = {CATALOG_SCHEMA_VERSION}")
         elif version != CATALOG_SCHEMA_VERSION:
             raise RuntimeError(

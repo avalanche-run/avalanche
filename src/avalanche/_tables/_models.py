@@ -287,3 +287,11 @@ class DroppedTable(_Record):
     files: NonNegativeInt
     bytes: NonNegativeInt
     released_holds: NonNegativeInt
+
+
+class CleanedFiles(_Record):
+    """One cleanup sweep: replaced files deleted, and past-due files a hold keeps."""
+
+    files: NonNegativeInt
+    bytes: NonNegativeInt
+    held: NonNegativeInt
