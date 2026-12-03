@@ -7,7 +7,8 @@ description: >-
   user describes a process to automate with agents, or when looking up any
   Avalanche feature (map, retries, reruns, waits, approvals, webhooks,
   schedules, state machines, integrations, evaluations), the ava and delta
-  CLIs, the Python API, the local operator or Avalanche Cloud.
+  CLIs, the Python API, the local operator, Avalanche Cloud or its hosted
+  MCP connector.
 compatibility: >-
   Requires Python 3.13 and the avalanche-ai package. Agent and classifier
   steps need package extras and model provider keys; see
@@ -214,6 +215,7 @@ Run:
 | Tests in pytest; key-free runs on the operator | [testing.md](references/run/testing.md) |
 | Running the operator as a service | [self-hosting.md](references/run/self-hosting.md) |
 | Avalanche Cloud: deploy, runs, secrets, limits | [cloud.md](references/run/cloud.md) |
+| The hosted connector (MCP): run and deploy without a `delta` session | [connector.md](references/run/connector.md) |
 | Templates and share pages | [templates-and-sharing.md](references/run/templates-and-sharing.md) |
 
 Reference (complete lookup tables):

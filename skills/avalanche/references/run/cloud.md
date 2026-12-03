@@ -101,6 +101,18 @@ It prints the deployment ID and one line per flow: `- <flow-slug>: <workflow nam
 | `delta deployments rollback --flow SLUG [--yes]` | Point a flow at the newest deployment older than its current one. |
 | `delta clone PROJECT [DIR] [--deployment DPL]` | Fetch a project's deployed source into a new folder bound to it (one commit, no history). |
 
+### Change a deployed flow
+
+A deployment is immutable: to change a flow, deploy again.
+
+- With the repository and a `delta` session: edit, run it locally, then `uv run delta deploy`.
+- Without the code: `delta clone PROJECT` fetches the deployed source into a folder bound to
+  the project; edit there, then `delta deploy`.
+- Without a `delta` session: use the hosted connector, [connector.md](connector.md).
+
+`delta deploy` makes the new deployment current for its flows.
+`delta deployments rollback --flow SLUG` goes back.
+
 ### Variables and secrets
 
 A deployed step sees only the variables its flow declares. Declare names in `pyproject.toml`,
@@ -265,7 +277,8 @@ exclude-dependencies = ["litellm"]
 
 ## See also
 
-- [local.md](local.md), [self-hosting.md](self-hosting.md), [templates-and-sharing.md](templates-and-sharing.md).
+- [local.md](local.md), [self-hosting.md](self-hosting.md), [templates-and-sharing.md](templates-and-sharing.md),
+  [connector.md](connector.md).
 - [../reference/delta-cli.md](../reference/delta-cli.md), [../reference/project-layout.md](../reference/project-layout.md).
 - [../building-blocks/inputs-and-files.md](../building-blocks/inputs-and-files.md),
   [../connect/triggers.md](../connect/triggers.md), [../connect/integrations.md](../connect/integrations.md).

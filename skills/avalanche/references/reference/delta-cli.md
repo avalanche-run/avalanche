@@ -4,7 +4,7 @@ Every `delta` command, with every argument and default. `delta` deploys a workfl
 
 Related: [Avalanche Cloud](../run/cloud.md), [templates and sharing](../run/templates-and-sharing.md), [`ava` CLI](ava-cli.md) for the local operator, [integrations](../connect/integrations.md), [triggers](../connect/triggers.md).
 
-All 46 commands of the CLI are listed; none was left out as internal. `--execution-env`, `--s3-endpoint-url`, `--issuer-url`, `--client-id` and `--scopes` exist for non-default installations and are not needed on Avalanche Cloud.
+47 of the CLI's 51 commands are listed; `delta dataflow ls`, `show` and `refresh` and `delta template import` are not covered here yet. `--execution-env`, `--s3-endpoint-url`, `--issuer-url`, `--client-id` and `--scopes` exist for non-default installations and are not needed on Avalanche Cloud.
 
 ## Conventions
 
@@ -51,6 +51,7 @@ Names for run variables must be uppercase. Names starting with `DELTA_`, and int
 | `delta login` / `logout` / `auth status` / `auth whoami` | sign in and out |
 | `delta init` | bind a folder to a cloud project |
 | `delta deploy` | build and upload a deployment |
+| `delta build` | build a deploy bundle file without signing in |
 | `delta clone` | fetch a project's deployed source |
 | `delta projects list` / `rename` / `delete` | manage projects |
 | `delta flows list` / `get` | deployed flows |
@@ -208,6 +209,20 @@ Common options: `--org`, `--project`, `--api-url`, `--token`.
 ```bash
 delta deploy
 delta deploy --env-file .env --json
+```
+
+### `delta build [LOCAL_PATH]`
+
+Build one deploy bundle file (source, wheelhouse, build log and a manifest of sha256 checksums) without signing in or calling the Delta API. It does not deploy: the hosted connector's `bundle_deploy` does ([connector.md](../run/connector.md)). PyPI must be reachable (HTTPS or SOCKS proxy) and the project's Python environment installed. Refuses an `avalanche-ai` that `uv.lock` does not take from a registry: `avalanche_ai_not_from_registry`.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `LOCAL_PATH` | `.` | Project folder. |
+| `--out OUT` | required | Bundle ZIP to write. |
+| `--runtime-pins RUNTIME_PINS` | required | Runtime pins JSON, fetched beforehand (the hosted connector's `runtime_pins`, written byte for byte). |
+
+```bash
+delta build --out bundle.zip --runtime-pins pins.json
 ```
 
 ### `delta clone PROJECT [DIRECTORY]`
