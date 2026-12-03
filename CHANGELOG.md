@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Internal: the rule that runs one data-flow refresh at a time, with at most one
+  follow-up, is one shared module (`avalanche._dataflow_state`) that the local
+  operator and Delta both apply. Local behavior is unchanged.
 - Data flows are public: `@ava.dataflow` and `@ava.table` (with `ava.Dataflow`,
   `ava.TableFunction`, `ava.DataflowDefinitionError`,
   `ava.DataflowNotFoundError` and `ava.TableOwnedError`) declare tables

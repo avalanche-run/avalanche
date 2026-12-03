@@ -1,11 +1,9 @@
 """Data-flow refreshes on the local operator: one at a time, with at most one follow-up.
 
-Each data flow has one ``dataflows`` row: the refresh running now, whether another
-refresh follows it, and a generation. Every change reads the row, then writes it
-only if the generation is still the one it read (compare-and-swap), so any number
-of triggers during one refresh queue exactly one follow-up, and a trigger racing
-the end of a refresh is never lost. The refresh run is started only after the
-write that names it as running succeeded.
+Each data flow has one ``dataflows`` row holding its ``RefreshState``. The
+transitions are Avalanche's shared rule (``avalanche._dataflow_state``), which Delta
+uses too; this module only stores the row and writes a transition when the
+generation is still the one it read (compare-and-swap).
 """
 
 from __future__ import annotations
@@ -13,16 +11,29 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Literal
 from uuid import uuid4
 
 from avalanche._dataflow import DataflowSpec
+from avalanche._dataflow_state import (
+    RefreshAnswer,
+    RefreshState,
+    RefreshTrigger,
+    ended,
+    triggered,
+)
 
 from .state.store import OperatorStateStore
 
 logger = logging.getLogger(__name__)
 
-type RefreshTrigger = Literal["schedule", "commit", "manual", "follow_up"]
+__all__ = [
+    "DataflowRefreshes", "DataflowState", "RefreshAnswer", "RefreshRecord", "RefreshTrigger",
+    "table_owners",
+]
+
+
+def _new_run(_generation: int) -> str:
+    return f"run_{uuid4().hex[:8]}"
 
 
 def table_owners(spec_jsons: Iterable[str]) -> dict[str, str]:
@@ -32,14 +43,6 @@ def table_owners(spec_jsons: Iterable[str]) -> dict[str, str]:
         for spec in map(DataflowSpec.model_validate_json, spec_jsons)
         for entry in spec.tables
     }
-
-
-@dataclass(frozen=True)
-class RefreshAnswer:
-    """What a trigger did: started ``run_id``, or queued a follow-up of ``run_id``."""
-
-    run_id: str
-    queued_follow_up: bool
 
 
 @dataclass(frozen=True)
@@ -61,13 +64,6 @@ class DataflowState:
     running: str | None
     follow_up: bool
     refreshes: tuple[RefreshRecord, ...]
-
-
-@dataclass(frozen=True)
-class _Row:
-    running: str | None
-    follow_up: bool
-    generation: int
 
 
 class DataflowRefreshes:
@@ -98,15 +94,12 @@ class DataflowRefreshes:
     ) -> RefreshAnswer:
         """Start a refresh of ``name``, or queue one follow-up if one is running."""
         while True:
-            row = self._read(name)
-            if row.running is not None:
-                if self._swap(name, row.generation, row.running, follow_up=True):
-                    return RefreshAnswer(row.running, queued_follow_up=True)
-                continue
-            run_id = f"run_{uuid4().hex[:8]}"
-            if self._swap(name, row.generation, run_id, follow_up=False):
-                self._launch(name, run_id, trigger, full, cause)
-                return RefreshAnswer(run_id, queued_follow_up=False)
+            state = self._read(name)
+            after, answer = triggered(state, _new_run)
+            if self._swap(name, state.generation, after):
+                if not answer.queued_follow_up:
+                    self._launch(name, answer.run_id, trigger, full, cause)
+                return answer
 
     def ended(self, run_id: str) -> None:
         """``run_id`` ended: release its holds, clear it and start the follow-up, if any."""
@@ -120,10 +113,11 @@ class DataflowRefreshes:
         self._release(run_id)
         while True:
             state = self._read(name)
-            if state.running != run_id:
+            change = ended(state, run_id, _new_run)
+            if change is None:
                 return
-            follow_up = f"run_{uuid4().hex[:8]}" if state.follow_up else None
-            if self._swap(name, state.generation, follow_up, follow_up=False):
+            after, follow_up = change
+            if self._swap(name, state.generation, after):
                 if follow_up is not None:
                     self._launch(name, follow_up, "follow_up", False, None)
                 return
@@ -178,7 +172,7 @@ class DataflowRefreshes:
             self.ended(run_id)
             raise
 
-    def _read(self, name: str) -> _Row:
+    def _read(self, name: str) -> RefreshState:
         with self._store.transaction() as connection:
             connection.execute(
                 "INSERT OR IGNORE INTO dataflows (name, running, follow_up, generation) "
@@ -188,18 +182,16 @@ class DataflowRefreshes:
             running, follow_up, generation = connection.execute(
                 "SELECT running, follow_up, generation FROM dataflows WHERE name = ?", (name,)
             ).fetchone()
-        return _Row(running, bool(follow_up), generation)
+        return RefreshState(running=running, follow_up=bool(follow_up), generation=generation)
 
-    def _swap(
-        self, name: str, generation: int, running: str | None, *, follow_up: bool
-    ) -> bool:
-        """Write the row if its generation is still ``generation``; bump it."""
+    def _swap(self, name: str, generation: int, after: RefreshState) -> bool:
+        """Write ``after`` if the row's generation is still ``generation``."""
         with self._store.transaction() as connection:
             return (
                 connection.execute(
-                    "UPDATE dataflows SET running = ?, follow_up = ?, "
-                    "generation = generation + 1 WHERE name = ? AND generation = ?",
-                    (running, int(follow_up), name, generation),
+                    "UPDATE dataflows SET running = ?, follow_up = ?, generation = ? "
+                    "WHERE name = ? AND generation = ?",
+                    (after.running, int(after.follow_up), after.generation, name, generation),
                 ).rowcount
                 == 1
             )

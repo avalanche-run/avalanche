@@ -17,7 +17,6 @@ from ._models import (
     CommitWriter,
     RegisteredTable,
     TableColumn,
-    TableInfo,
     TableLayout,
     TableVersion,
     WriterCommit,
@@ -25,6 +24,19 @@ from ._models import (
 
 TABLE_LIMIT_PER_ORG = 100
 """Default number of named tables an org may hold on a host that caps them."""
+
+
+class TableHead(Protocol):
+    """What a step needs of a table found by name: its id, schema and latest version."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def table_id(self) -> str: ...
+    @property
+    def schema_sha256(self) -> str: ...
+    @property
+    def latest_version(self) -> int: ...
 
 
 class TableCatalog(Protocol):
@@ -56,7 +68,7 @@ class TableCatalog(Protocol):
         """
         ...
 
-    def table(self, name: str) -> TableInfo:
+    def table(self, name: str) -> TableHead:
         """The table named ``name`` at its latest version (``TableNotFoundError``).
 
         Data-flow tables are looked up by name: their schema is each version's own.
