@@ -53,6 +53,9 @@ service OperatorServiceV2 {
   // Refresh a data flow now. When a refresh is already running, queue one
   // follow-up refresh instead (any number of requests queue exactly one).
   rpc RefreshDataflow(RefreshDataflowRequestV2) returns (RefreshDataflowResponseV2);
+  // Every discovered data flow: its triggers, state, tables and last refreshes.
+  // Enable or disable its schedule and on_commit triggers with SetScheduleEnabled.
+  rpc ListDataflows(ListDataflowsRequestV2) returns (ListDataflowsResponseV2);
   // Save one file for a workflow input field and return the attachment that
   // StartRun and SetScheduleEnabled accept in input_files. Staged files live in
   // the operator's staging folder; ones no run or schedule used expire.
@@ -468,6 +471,40 @@ message RefreshDataflowRequestV2 {
 message RefreshDataflowResponseV2 {
   string run_id = 1; // the refresh started, or the running one a follow-up waits for
   bool queued_follow_up = 2;
+}
+
+message ListDataflowsRequestV2 {}
+
+message ListDataflowsResponseV2 {
+  repeated DataflowInfoV2 dataflows = 1;
+}
+
+message DataflowInfoV2 {
+  string name = 1;
+  string workflow_id = 2;
+  string schedule = 3; // five-field UTC cron; empty when it has none
+  bool on_commit = 4;
+  bool enabled = 5; // whether the schedule and on_commit triggers start refreshes
+  string running_run_id = 6; // empty when no refresh runs
+  bool follow_up = 7; // one more refresh starts when the running one ends
+  repeated DataflowTableInfoV2 tables = 8; // in dependency order
+  repeated DataflowRefreshInfoV2 refreshes = 9; // the last 10, newest first
+}
+
+message DataflowTableInfoV2 {
+  string name = 1;
+  repeated string inputs = 2; // tables of the same data flow
+  repeated string external_inputs = 3;
+  int64 latest_version = 4; // 0 before its first refresh
+}
+
+message DataflowRefreshInfoV2 {
+  string run_id = 1;
+  string trigger = 2; // schedule, commit, manual or follow_up
+  string status = 3;
+  bool full = 4;
+  string trigger_table = 5; // the input commit of a commit trigger
+  int64 trigger_version = 6;
 }
 
 message CancelRunRequestV2 {

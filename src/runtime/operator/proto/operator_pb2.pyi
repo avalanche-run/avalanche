@@ -728,6 +728,66 @@ class RefreshDataflowResponseV2(_message.Message):
     queued_follow_up: bool
     def __init__(self, run_id: _Optional[str] = ..., queued_follow_up: bool = ...) -> None: ...
 
+class ListDataflowsRequestV2(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListDataflowsResponseV2(_message.Message):
+    __slots__ = ("dataflows",)
+    DATAFLOWS_FIELD_NUMBER: _ClassVar[int]
+    dataflows: _containers.RepeatedCompositeFieldContainer[DataflowInfoV2]
+    def __init__(self, dataflows: _Optional[_Iterable[_Union[DataflowInfoV2, _Mapping]]] = ...) -> None: ...
+
+class DataflowInfoV2(_message.Message):
+    __slots__ = ("name", "workflow_id", "schedule", "on_commit", "enabled", "running_run_id", "follow_up", "tables", "refreshes")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    WORKFLOW_ID_FIELD_NUMBER: _ClassVar[int]
+    SCHEDULE_FIELD_NUMBER: _ClassVar[int]
+    ON_COMMIT_FIELD_NUMBER: _ClassVar[int]
+    ENABLED_FIELD_NUMBER: _ClassVar[int]
+    RUNNING_RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    FOLLOW_UP_FIELD_NUMBER: _ClassVar[int]
+    TABLES_FIELD_NUMBER: _ClassVar[int]
+    REFRESHES_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    workflow_id: str
+    schedule: str
+    on_commit: bool
+    enabled: bool
+    running_run_id: str
+    follow_up: bool
+    tables: _containers.RepeatedCompositeFieldContainer[DataflowTableInfoV2]
+    refreshes: _containers.RepeatedCompositeFieldContainer[DataflowRefreshInfoV2]
+    def __init__(self, name: _Optional[str] = ..., workflow_id: _Optional[str] = ..., schedule: _Optional[str] = ..., on_commit: bool = ..., enabled: bool = ..., running_run_id: _Optional[str] = ..., follow_up: bool = ..., tables: _Optional[_Iterable[_Union[DataflowTableInfoV2, _Mapping]]] = ..., refreshes: _Optional[_Iterable[_Union[DataflowRefreshInfoV2, _Mapping]]] = ...) -> None: ...
+
+class DataflowTableInfoV2(_message.Message):
+    __slots__ = ("name", "inputs", "external_inputs", "latest_version")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    INPUTS_FIELD_NUMBER: _ClassVar[int]
+    EXTERNAL_INPUTS_FIELD_NUMBER: _ClassVar[int]
+    LATEST_VERSION_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    inputs: _containers.RepeatedScalarFieldContainer[str]
+    external_inputs: _containers.RepeatedScalarFieldContainer[str]
+    latest_version: int
+    def __init__(self, name: _Optional[str] = ..., inputs: _Optional[_Iterable[str]] = ..., external_inputs: _Optional[_Iterable[str]] = ..., latest_version: _Optional[int] = ...) -> None: ...
+
+class DataflowRefreshInfoV2(_message.Message):
+    __slots__ = ("run_id", "trigger", "status", "full", "trigger_table", "trigger_version")
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    TRIGGER_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    FULL_FIELD_NUMBER: _ClassVar[int]
+    TRIGGER_TABLE_FIELD_NUMBER: _ClassVar[int]
+    TRIGGER_VERSION_FIELD_NUMBER: _ClassVar[int]
+    run_id: str
+    trigger: str
+    status: str
+    full: bool
+    trigger_table: str
+    trigger_version: int
+    def __init__(self, run_id: _Optional[str] = ..., trigger: _Optional[str] = ..., status: _Optional[str] = ..., full: bool = ..., trigger_table: _Optional[str] = ..., trigger_version: _Optional[int] = ...) -> None: ...
+
 class CancelRunRequestV2(_message.Message):
     __slots__ = ("run_id",)
     RUN_ID_FIELD_NUMBER: _ClassVar[int]

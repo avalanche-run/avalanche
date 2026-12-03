@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Internal, not exported yet: data-flow refreshes start on their own on the
+  local operator. A data flow's `schedule` triggers one refresh per matching
+  minute; with `on_commit=True`, each commit to a table it reads from outside
+  triggers one refresh, which records the input table and version. Its own table
+  commits trigger nothing, and nothing polls: the commit inserts a trigger row in
+  its own transaction from an index the operator keeps in the table catalog.
+  Both triggers start disabled. New commands: `ava dataflow ls`, `show`,
+  `refresh [--full] [--wait]`, `enable` and `disable`; `ava run list --kind`
+  filters by run type and labels refreshes "data flow refresh". The gRPC service
+  gains `ListDataflows`. Rollback note: the table catalog moves to schema
+  version 5 and the state database to version 23; an earlier release refuses
+  both.
+
 - Internal, not exported yet: workflows on the local operator read a data-flow
   table with `<table function>.read()` as a step parameter default. The run
   holds the version it read, so a rerun reads the same version after the data

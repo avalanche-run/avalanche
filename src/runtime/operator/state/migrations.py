@@ -698,6 +698,18 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=23,
+        name="data flow refresh causes",
+        statements=(
+            # A commit-triggered refresh records the input table and version that caused it.
+            "ALTER TABLE dataflow_refreshes ADD COLUMN trigger_table TEXT",
+            "ALTER TABLE dataflow_refreshes ADD COLUMN trigger_version INTEGER",
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

@@ -266,6 +266,7 @@ class Dataflow:
             nodes=context.node_instances.copy(),
             node_slugs=context.node_slugs.copy(),
             name=self.name,
+            cron=self.schedule,  # the operator's scheduler triggers a refresh on it
         )
         workflow.dataflow_spec = _spec(self, capture.tables, context.graph)
         workflow.table_functions = tuple(capture.tables.values())

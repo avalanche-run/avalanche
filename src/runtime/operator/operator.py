@@ -36,7 +36,7 @@ from uuid import uuid4
 from pydantic import JsonValue
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
-from avalanche._dataflow import DataflowNotFoundError
+from avalanche._dataflow import DataflowNotFoundError, DataflowSpec
 from avalanche._frames import (
     LAKE_FOLDER_NAME,
     FramePreview,
@@ -79,7 +79,13 @@ from avalanche.step_interface import StepInterface
 
 from ._signals import shutdown_cleanup
 from .catalog_connections import resolve_catalog_connections
-from .dataflows import DataflowRefreshes, RefreshAnswer, RefreshTrigger, table_owners
+from .dataflows import (
+    DataflowRefreshes,
+    DataflowState,
+    RefreshAnswer,
+    RefreshTrigger,
+    table_owners,
+)
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
     WorkflowDiscoveryError,
@@ -179,6 +185,7 @@ from .models import (
 )
 from .registry import (
     AmbiguousWorkflow,
+    UnknownWorkflow,
     WorkflowRegistry,
     descriptor_to_info,
     workflow_revision,
@@ -810,6 +817,7 @@ class Operator:
             raise
         try:
             self._scheduler.reconcile(self._registry.descriptors())
+            self._index_dataflow_inputs()
             if initial_view is not None:
                 self._reconcile_webhooks(initial_view.by_id.values())
             self._start_notification_dispatcher()
@@ -840,6 +848,7 @@ class Operator:
                     or self._runs[run_id].status in TERMINAL_RUN_STATUSES
                 )
             )
+            self._drain_dataflow_triggers()  # commits that landed while it was stopped
             if watch and self._workflow_paths:
                 self._start_watcher()
             if schedule and self._workflow_paths:
@@ -2175,6 +2184,8 @@ class Operator:
             )
             if input_files is not None:
                 input_files.keep()
+            if descriptor.kind == "dataflow":
+                self._index_dataflow_inputs()
             catalog = self._publish_catalog(self._registry.view)
         return next(
             info for info in catalog.workflows if info.workflow_id == descriptor.workflow_id
@@ -2187,7 +2198,7 @@ class Operator:
 
     def _scheduled_descriptor(self, selector: str) -> WorkflowDescriptor:
         descriptor = self._registry.resolve(selector)
-        if descriptor.cron is None:
+        if descriptor.cron is None and descriptor.kind != "dataflow":
             raise NoScheduleError(f"Workflow {descriptor.workflow_id} has no cron schedule")
         return descriptor
 
@@ -2524,8 +2535,66 @@ class Operator:
             raise DataflowNotFoundError(f"{name} is not a data flow")
         return self._dataflows.trigger(descriptor.display_name, "manual", full=full)
 
+    def table_versions(self) -> dict[str, int]:
+        """The latest version of every named table."""
+        return {info.name: info.latest_version for info in self._tables.tables()}
+
+    def list_dataflows(self) -> list[tuple[WorkflowDescriptor, bool, DataflowState]]:
+        """Every data flow: its descriptor, whether its triggers are on, its state."""
+        return [
+            (
+                descriptor,
+                self._scheduler.is_enabled(descriptor.workflow_id),
+                self._dataflows.state(descriptor.display_name),
+            )
+            for descriptor in self._registry.descriptors()
+            if descriptor.kind == "dataflow"
+        ]
+
+    def trigger_dataflow(
+        self,
+        descriptor: WorkflowDescriptor,
+        trigger: RefreshTrigger,
+        cause: tuple[str, int] | None = None,
+    ) -> RefreshAnswer:
+        """A schedule tick or an input commit: refresh, or queue the one follow-up."""
+        return self._dataflows.trigger(descriptor.display_name, trigger, cause=cause)
+
+    def _index_dataflow_inputs(self) -> None:
+        """Write the on_commit index: each enabled on_commit data flow's outside inputs.
+
+        Commits to those tables insert trigger rows in their own transaction; a
+        disabled data flow is absent, so its inputs' commits insert none.
+        """
+        inputs: dict[str, tuple[str, ...]] = {}
+        for descriptor in self._registry.descriptors():
+            if descriptor.kind != "dataflow":
+                continue
+            spec = DataflowSpec.model_validate_json(descriptor.dataflow_spec_json)
+            if spec.on_commit and self._scheduler.is_enabled(descriptor.workflow_id):
+                inputs[descriptor.display_name] = spec.external_inputs
+        self._tables.set_dataflow_inputs(inputs)
+
+    def _drain_dataflow_triggers(self) -> None:
+        """Fire one commit trigger per trigger row the catalog's commits inserted."""
+        for name, table, version in self._tables.take_dataflow_triggers():
+            try:
+                descriptor = self._registry.resolve(name)
+            except (UnknownWorkflow, AmbiguousWorkflow):
+                logger.warning("Data flow %s is gone; commit trigger dropped", name)
+                continue
+            if descriptor.kind == "dataflow" and self._scheduler.is_enabled(
+                descriptor.workflow_id
+            ):
+                self.trigger_dataflow(descriptor, "commit", (table, version))
+
     def _start_refresh(
-        self, name: str, run_id: str, trigger: RefreshTrigger, full: bool
+        self,
+        name: str,
+        run_id: str,
+        trigger: RefreshTrigger,
+        full: bool,
+        cause: tuple[str, int] | None,
     ) -> None:
         self.start_run(
             name,
@@ -2535,9 +2604,9 @@ class Operator:
         )
         with self._state_store.transaction() as connection:
             connection.execute(
-                "INSERT INTO dataflow_refreshes (run_id, dataflow, trigger, full_refresh) "
-                "VALUES (?, ?, ?, ?)",
-                (run_id, name, trigger, int(full)),
+                "INSERT INTO dataflow_refreshes (run_id, dataflow, trigger, full_refresh, "
+                "trigger_table, trigger_version) VALUES (?, ?, ?, ?, ?, ?)",
+                (run_id, name, trigger, int(full), *(cause or (None, None))),
             )
 
     def _refresh_ended(self, run_id: str) -> None:
@@ -3468,6 +3537,7 @@ class Operator:
             try:
                 self._scheduler.reconcile(view.by_id.values())
                 self._reconcile_webhooks(view.by_id.values())
+                self._index_dataflow_inputs()
             except (NonRetryableError, OSError) as exc:
                 self._registry.restore_view(view, previous)
                 if isinstance(exc, OSError):
@@ -3706,6 +3776,9 @@ class Operator:
                 ):
                     self._machine_host.queue.put(handle.state_entry_finished)
                 self._refresh_ended(run_id)
+                if not self._closed:
+                    # The run's commits may have inserted on_commit trigger rows.
+                    self._drain_dataflow_triggers()
 
     def _apply_event(
         self,

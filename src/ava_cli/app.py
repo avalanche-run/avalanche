@@ -25,6 +25,11 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from ava_cli.dataflow_commands import (
+    DATAFLOW_DESCRIPTION,
+    DATAFLOW_HELP,
+    add_dataflow_commands,
+)
 from ava_cli.state_commands import STATE_DESCRIPTION, STATE_HELP, add_state_commands
 from ava_cli.storage_commands import STORAGE_DESCRIPTION, STORAGE_HELP, add_storage_commands
 from ava_cli.table_commands import TABLE_DESCRIPTION, TABLE_HELP, add_table_commands
@@ -468,6 +473,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     table = subcommands.add_parser("table", help=TABLE_HELP, description=TABLE_DESCRIPTION)
     add_table_commands(table)
+
+    dataflow = subcommands.add_parser(
+        "dataflow", help=DATAFLOW_HELP, description=DATAFLOW_DESCRIPTION
+    )
+    add_dataflow_commands(dataflow)
 
     storage = subcommands.add_parser(
         "storage", help=STORAGE_HELP, description=STORAGE_DESCRIPTION

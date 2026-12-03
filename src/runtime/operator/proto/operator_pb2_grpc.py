@@ -131,6 +131,11 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.RefreshDataflowRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.RefreshDataflowResponseV2.FromString,
                 _registered_method=True)
+        self.ListDataflows = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/ListDataflows',
+                request_serializer=operator__pb2.ListDataflowsRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.ListDataflowsResponseV2.FromString,
+                _registered_method=True)
         self.StageInputFile = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/StageInputFile',
                 request_serializer=operator__pb2.StageInputFileRequestV2.SerializeToString,
@@ -335,6 +340,14 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListDataflows(self, request, context):
+        """Every discovered data flow: its triggers, state, tables and last refreshes.
+        Enable or disable its schedule and on_commit triggers with SetScheduleEnabled.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def StageInputFile(self, request, context):
         """Save one file for a workflow input field and return the attachment that
         StartRun and SetScheduleEnabled accept in input_files. Staged files live in
@@ -508,6 +521,11 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.RefreshDataflow,
                     request_deserializer=operator__pb2.RefreshDataflowRequestV2.FromString,
                     response_serializer=operator__pb2.RefreshDataflowResponseV2.SerializeToString,
+            ),
+            'ListDataflows': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListDataflows,
+                    request_deserializer=operator__pb2.ListDataflowsRequestV2.FromString,
+                    response_serializer=operator__pb2.ListDataflowsResponseV2.SerializeToString,
             ),
             'StageInputFile': grpc.unary_unary_rpc_method_handler(
                     servicer.StageInputFile,
@@ -1046,6 +1064,33 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/RefreshDataflow',
             operator__pb2.RefreshDataflowRequestV2.SerializeToString,
             operator__pb2.RefreshDataflowResponseV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListDataflows(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/ListDataflows',
+            operator__pb2.ListDataflowsRequestV2.SerializeToString,
+            operator__pb2.ListDataflowsResponseV2.FromString,
             options,
             channel_credentials,
             insecure,

@@ -34,6 +34,9 @@ def run_command(argv: list[str]) -> int:
             parser.add_argument("--key", action="append", metavar="FIELD=JSON")
         else:
             parser.add_argument("--flow", default="")
+            parser.add_argument(
+                "--kind", choices=("flow", "machine", "dataflow"), help="only runs of this type"
+            )
         if argv[1] == "retry":
             parser.add_argument("--entry", action="store_true", required=True)
     if not machine and argv[1] == "history":
@@ -122,6 +125,8 @@ def run_command(argv: list[str]) -> int:
                     if not page.HasField("next_page"):
                         break
                     request.continuation.CopyFrom(page.next_page)
+                if args.kind is not None:
+                    runs = [run for run in runs if run.kind == args.kind]
                 if args.json:
                     rows = []
                     for run in runs:
@@ -142,7 +147,9 @@ def run_command(argv: list[str]) -> int:
 
                     print("TYPE\tRUN\tDEFINITION\tSTATUS\tNOTE")
                     for run in runs:
-                        note = run.error_message
+                        note = run.error_message or (
+                            "data flow refresh" if run.kind == "dataflow" else ""
+                        )
                         if run.status == "waiting" and run.HasField("waiting_on"):
                             waits = run.waiting_on
                             note = waiting_on_label(

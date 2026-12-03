@@ -22,7 +22,7 @@ import grpc
 from pydantic_core import to_jsonable_python
 from ulid import ULID
 
-from avalanche._dataflow import DataflowNotFoundError
+from avalanche._dataflow import DataflowNotFoundError, DataflowSpec
 from avalanche._frames import MAX_PREVIEW_ROWS, FrameRef
 from avalanche.integrations.providers import (
     ProviderNotInstalledError,
@@ -1366,6 +1366,44 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         return pb.RefreshDataflowResponseV2(
             run_id=answer.run_id, queued_follow_up=answer.queued_follow_up
         )
+
+    def ListDataflows(self, request, context):  # noqa: N802
+        response = pb.ListDataflowsResponseV2()
+        latest = self._op.table_versions()
+        for descriptor, enabled, state in self._op.list_dataflows():
+            spec = DataflowSpec.model_validate_json(descriptor.dataflow_spec_json)
+            response.dataflows.append(
+                pb.DataflowInfoV2(
+                    name=descriptor.display_name,
+                    workflow_id=descriptor.workflow_id,
+                    schedule=spec.schedule or "",
+                    on_commit=spec.on_commit,
+                    enabled=enabled,
+                    running_run_id=state.running or "",
+                    follow_up=state.follow_up,
+                    tables=[
+                        pb.DataflowTableInfoV2(
+                            name=entry.name,
+                            inputs=entry.inputs,
+                            external_inputs=entry.external_inputs,
+                            latest_version=latest.get(entry.name, 0),
+                        )
+                        for entry in spec.tables
+                    ],
+                    refreshes=[
+                        pb.DataflowRefreshInfoV2(
+                            run_id=record.run_id,
+                            trigger=record.trigger,
+                            status=record.status,
+                            full=record.full,
+                            trigger_table=record.trigger_table or "",
+                            trigger_version=record.trigger_version or 0,
+                        )
+                        for record in state.refreshes
+                    ],
+                )
+            )
+        return response
 
     def StageInputFile(self, request, context):  # noqa: N802
         if not request.workflow_selector:

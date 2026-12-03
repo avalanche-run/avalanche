@@ -161,11 +161,15 @@ class Scheduler:
                             self._state.save_last_triggered(descriptor.workflow_id, current_ts)
                             self._last_triggered[descriptor.workflow_id] = current_ts
                             run_input = deepcopy(self._inputs.get(descriptor.workflow_id))
-                        self._operator.start_run(
-                            descriptor.workflow_id,
-                            triggered_by=TriggerKind.SCHEDULED,
-                            input=run_input,
-                        )
+                        if descriptor.kind == "dataflow":
+                            # A tick during a refresh queues its one follow-up.
+                            self._operator.trigger_dataflow(descriptor, "schedule")
+                        else:
+                            self._operator.start_run(
+                                descriptor.workflow_id,
+                                triggered_by=TriggerKind.SCHEDULED,
+                                input=run_input,
+                            )
                         # Clients learn the new last and next run times.
                         self._operator.publish_schedule_state()
                     logger.info(

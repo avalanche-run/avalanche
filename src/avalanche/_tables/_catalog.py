@@ -81,7 +81,7 @@ if TYPE_CHECKING:
 
 TABLES_FOLDER_NAME = "tables"
 CATALOG_FILE_NAME = "catalog.db"
-CATALOG_SCHEMA_VERSION = 4
+CATALOG_SCHEMA_VERSION = 5
 _BUSY_TIMEOUT_MS = 60_000
 
 _SCHEMA = (
@@ -509,6 +509,13 @@ class LocalTableCatalog:
                 "schema_sha256 = ?, updated_at = ? WHERE id = ?",
                 (version, rows, size, file_count, schema_sha256, stamp, table_id),
             )
+            # on_commit: one trigger row per enabled data flow reading this table, in
+            # this transaction (one indexed lookup; usually no row).
+            connection.execute(
+                "INSERT INTO dataflow_triggers (dataflow, table_name, version) "
+                "SELECT dataflow, table_name, ? FROM dataflow_inputs WHERE table_name = ?",
+                (version, name),
+            )
             iceberg = iceberg_enabled()
             if iceberg:
                 from ._iceberg import write_version
@@ -789,6 +796,28 @@ class LocalTableCatalog:
                     [(stamp, table_id, key) for key, _ in pending if key in due],
                 )
         return CleanedFiles(files=deleted, bytes=size, held=held_count)
+
+    def set_dataflow_inputs(self, inputs: Mapping[str, Sequence[str]]) -> None:
+        """Replace the on_commit index: data flow -> the outside tables it reads.
+
+        Only enabled on_commit data flows belong in it; from this transaction on, a
+        commit to one of their tables inserts one trigger row per data flow.
+        """
+        if not inputs and not self.path.exists():
+            return  # no catalog yet: nothing can commit, nothing to index
+        with self._write() as connection:
+            connection.execute("DELETE FROM dataflow_inputs")
+            connection.executemany(
+                "INSERT INTO dataflow_inputs (table_name, dataflow) VALUES (?, ?)",
+                [(table, flow) for flow, tables in inputs.items() for table in tables],
+            )
+
+    def take_dataflow_triggers(self) -> list[tuple[str, str, int]]:
+        """Remove and return the pending (data flow, table, version) trigger rows."""
+        with self._write() as connection:
+            return connection.execute(
+                "DELETE FROM dataflow_triggers RETURNING dataflow, table_name, version"
+            ).fetchall()
 
     def release_holds(self, holder: str) -> int:
         """Release every hold of ``holder`` (its run was deleted)."""
@@ -1080,6 +1109,19 @@ def _migrate(connection: sqlite3.Connection) -> None:
             connection.execute(
                 "CREATE INDEX table_files_retired ON table_files (table_id, retired_version) "
                 "WHERE retired_version IS NOT NULL AND deleted_at IS NULL"
+            )
+            version = 4
+        if version == 4:
+            # on_commit data flows: which enabled data flows read each table (the
+            # operator writes it), and the trigger rows a commit inserts in its own
+            # transaction for the operator to drain.
+            connection.execute(
+                "CREATE TABLE dataflow_inputs (table_name TEXT NOT NULL, "
+                "dataflow TEXT NOT NULL, PRIMARY KEY (table_name, dataflow)) WITHOUT ROWID"
+            )
+            connection.execute(
+                "CREATE TABLE dataflow_triggers (id INTEGER PRIMARY KEY, "
+                "dataflow TEXT NOT NULL, table_name TEXT NOT NULL, version INTEGER NOT NULL)"
             )
             connection.execute(f"PRAGMA user_version = {CATALOG_SCHEMA_VERSION}")
         elif version != CATALOG_SCHEMA_VERSION:

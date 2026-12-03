@@ -43,6 +43,27 @@ class RefreshAnswer:
 
 
 @dataclass(frozen=True)
+class RefreshRecord:
+    """One past or running refresh of a data flow."""
+
+    run_id: str
+    trigger: RefreshTrigger
+    status: str
+    full: bool
+    trigger_table: str | None
+    trigger_version: int | None
+
+
+@dataclass(frozen=True)
+class DataflowState:
+    """A data flow's refresh state and its last refreshes, newest first."""
+
+    running: str | None
+    follow_up: bool
+    refreshes: tuple[RefreshRecord, ...]
+
+
+@dataclass(frozen=True)
 class _Row:
     running: str | None
     follow_up: bool
@@ -52,14 +73,15 @@ class _Row:
 class DataflowRefreshes:
     """The refresh state of every data flow, kept in the operator's ``state.db``.
 
-    ``start(name, run_id, trigger, full)`` starts the refresh run; ``release(run_id)``
+    ``start(name, run_id, trigger, full, cause)`` starts the refresh run (``cause`` is
+    the input table and version of a ``commit`` trigger); ``release(run_id)``
     releases the table versions a finished refresh held.
     """
 
     def __init__(
         self,
         store: OperatorStateStore,
-        start: Callable[[str, str, RefreshTrigger, bool], None],
+        start: Callable[[str, str, RefreshTrigger, bool, tuple[str, int] | None], None],
         release: Callable[[str], None],
     ) -> None:
         self._store = store
@@ -67,7 +89,12 @@ class DataflowRefreshes:
         self._release = release
 
     def trigger(
-        self, name: str, trigger: RefreshTrigger, *, full: bool = False
+        self,
+        name: str,
+        trigger: RefreshTrigger,
+        *,
+        full: bool = False,
+        cause: tuple[str, int] | None = None,
     ) -> RefreshAnswer:
         """Start a refresh of ``name``, or queue one follow-up if one is running."""
         while True:
@@ -78,7 +105,7 @@ class DataflowRefreshes:
                 continue
             run_id = f"run_{uuid4().hex[:8]}"
             if self._swap(name, row.generation, run_id, follow_up=False):
-                self._launch(name, run_id, trigger, full)
+                self._launch(name, run_id, trigger, full, cause)
                 return RefreshAnswer(run_id, queued_follow_up=False)
 
     def ended(self, run_id: str) -> None:
@@ -98,7 +125,7 @@ class DataflowRefreshes:
             follow_up = f"run_{uuid4().hex[:8]}" if state.follow_up else None
             if self._swap(name, state.generation, follow_up, follow_up=False):
                 if follow_up is not None:
-                    self._launch(name, follow_up, "follow_up", False)
+                    self._launch(name, follow_up, "follow_up", False, None)
                 return
 
     def repair(self, has_ended: Callable[[str], bool]) -> None:
@@ -115,9 +142,37 @@ class DataflowRefreshes:
                 logger.info("Repairing data-flow state left by refresh %s", run_id)
                 self.ended(run_id)
 
-    def _launch(self, name: str, run_id: str, trigger: RefreshTrigger, full: bool) -> None:
+    def state(self, name: str, *, last: int = 10) -> DataflowState:
+        """The refresh running now, the queued follow-up and the last refreshes."""
+        with self._store.transaction() as connection:
+            row = connection.execute(
+                "SELECT running, follow_up FROM dataflows WHERE name = ?", (name,)
+            ).fetchone()
+            records = connection.execute(
+                "SELECT d.run_id, d.trigger, r.status, d.full_refresh, d.trigger_table, "
+                "d.trigger_version FROM dataflow_refreshes d JOIN runs r USING (run_id) "
+                "WHERE d.dataflow = ? ORDER BY d.rowid DESC LIMIT ?",
+                (name, last),
+            ).fetchall()
+        return DataflowState(
+            running=None if row is None else row[0],
+            follow_up=False if row is None else bool(row[1]),
+            refreshes=tuple(
+                RefreshRecord(run_id, trigger, status, bool(full), table, version)
+                for run_id, trigger, status, full, table, version in records
+            ),
+        )
+
+    def _launch(
+        self,
+        name: str,
+        run_id: str,
+        trigger: RefreshTrigger,
+        full: bool,
+        cause: tuple[str, int] | None,
+    ) -> None:
         try:
-            self._start(name, run_id, trigger, full)
+            self._start(name, run_id, trigger, full, cause)
         except BaseException:
             # The run never existed: free the data flow for the next trigger.
             self.ended(run_id)
