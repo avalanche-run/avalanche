@@ -48,6 +48,18 @@ class ParentMovedError(TableError):
     """
 
 
+class TableOwnedError(TableError):
+    """An append or writer on a data-flow table: only its data flow's refresh writes it."""
+
+    def __init__(self, table: str, dataflow: str) -> None:
+        super().__init__(
+            f"table {table!r} is computed by data flow {dataflow!r}; only its refresh "
+            "writes it (read it with .read(), or write another table)"
+        )
+        self.table = table
+        self.dataflow = dataflow
+
+
 class TableScopeError(TableError, RuntimeError):
     """Tables used outside a run on the local operator."""
 

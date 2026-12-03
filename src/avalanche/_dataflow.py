@@ -37,7 +37,7 @@ from ._tables._schema import (
     encode_schema,
 )
 from ._tables._scope import require_table_scope
-from ._tables._table import TableRead
+from ._tables._table import TableRead, TableRef, check_read_version
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
 from .machine_spec import _valid_reaction_cron
 from .step_interface import (
@@ -142,6 +142,11 @@ class TableFunction:
             NodeType.STEP,
             step_interface=step_interface_for_function(fn, namespace),
         )
+
+    def read(self, *, version: int | None = None) -> TableRead:
+        """This table as a step parameter default, as ``Table.read()`` (M2 holds)."""
+        check_read_version(version)
+        return TableRead(TableRef(self.name), version)
 
     def __call__(self, *upstream: NodeFuture) -> NodeFuture:
         capture = _capture.get()

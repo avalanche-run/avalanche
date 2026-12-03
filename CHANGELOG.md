@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Internal, not exported yet: workflows on the local operator read a data-flow
+  table with `<table function>.read()` as a step parameter default. The run
+  holds the version it read, so a rerun reads the same version after the data
+  flow commits a newer one. An `append` or `writer` on a data-flow table from
+  anywhere but its data flow's refresh raises `TableOwnedError`, which names the
+  data flow, and writes nothing.
+
 - Internal, not exported yet: the local operator refreshes data flows. A
   refresh is one run of kind `dataflow` with one step per table; it pins the
   latest version of every table it reads from outside before its first step,

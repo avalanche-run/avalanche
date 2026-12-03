@@ -17,6 +17,7 @@ from ._models import (
     CommitWriter,
     RegisteredTable,
     TableColumn,
+    TableInfo,
     TableLayout,
     TableVersion,
     WriterCommit,
@@ -52,6 +53,13 @@ class TableCatalog(Protocol):
         ``arrow_schema`` is the base64 Arrow IPC schema reads return;
         ``delta_schema`` the Delta Lake ``schemaString`` version 0's log entry
         carries (``_schema.delta_layout``).
+        """
+        ...
+
+    def table(self, name: str) -> TableInfo:
+        """The table named ``name`` at its latest version (``TableNotFoundError``).
+
+        Data-flow tables are looked up by name: their schema is each version's own.
         """
         ...
 

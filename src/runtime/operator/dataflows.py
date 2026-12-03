@@ -11,16 +11,27 @@ write that names it as running succeeded.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
 from uuid import uuid4
+
+from avalanche._dataflow import DataflowSpec
 
 from .state.store import OperatorStateStore
 
 logger = logging.getLogger(__name__)
 
 type RefreshTrigger = Literal["schedule", "commit", "manual", "follow_up"]
+
+
+def table_owners(spec_jsons: Iterable[str]) -> dict[str, str]:
+    """Each data-flow table and the data flow that computes it (from discovery)."""
+    return {
+        entry.name: spec.name
+        for spec in map(DataflowSpec.model_validate_json, spec_jsons)
+        for entry in spec.tables
+    }
 
 
 @dataclass(frozen=True)

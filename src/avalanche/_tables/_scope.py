@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._errors import TableScopeError
+from ._errors import TableNotFoundError, TableScopeError
 from ._host import TableCatalog
 from ._models import RegisteredTable
 from ._schema import columns_of, encode_schema
 
 if TYPE_CHECKING:
-    from ._table import Table
+    from ._table import Table, TableRef
 
 
 @dataclass(frozen=True)
@@ -27,21 +27,42 @@ class TableScope:
     and its reruns read the same versions. ``entry`` is the machine state entry
     whose runs these are, if any; it keeps writers of different entries apart.
     ``catalog`` is the host's: ``LocalTableCatalog`` on the local operator.
+    ``owners`` maps each data-flow table to its data flow: only that data flow's
+    refresh writes it, so appends and writers on it raise ``TableOwnedError``.
     """
 
     catalog: TableCatalog
     holder: str
     run_id: str
     entry: int | None = None
+    owners: Mapping[str, str] = field(default_factory=dict)
     _registered: dict[str, RegisteredTable] = field(
         default_factory=dict, compare=False, repr=False
     )
     _lock: threading.Lock = field(default_factory=threading.Lock, compare=False, repr=False)
 
-    def registered(self, table: Table) -> RegisteredTable:
-        """``table`` in the catalog, registered at version 0 on first use."""
+    def registered(self, table: Table | TableRef) -> RegisteredTable:
+        """``table`` in the catalog, registered at version 0 on first use.
+
+        A ``TableRef`` (a data-flow table read by name) is never registered here:
+        its data flow's first refresh creates it.
+        """
         with self._lock:
             known = self._registered.get(table.name)
+        if table.schema_sha256 is None:
+            if known is not None:
+                return known
+            try:
+                info = self.catalog.table(table.name)
+            except TableNotFoundError:
+                raise TableNotFoundError(
+                    f"table {table.name!r} has no version yet: its data flow has not "
+                    "refreshed it"
+                ) from None
+            found = RegisteredTable(info.table_id, info.name, info.schema_sha256)
+            with self._lock:
+                self._registered[table.name] = found
+            return found
         if known is not None and known.schema_sha256 == table.schema_sha256:
             return known
         schema = table.arrow_schema

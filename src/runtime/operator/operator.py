@@ -79,7 +79,7 @@ from avalanche.step_interface import StepInterface
 
 from ._signals import shutdown_cleanup
 from .catalog_connections import resolve_catalog_connections
-from .dataflows import DataflowRefreshes, RefreshAnswer, RefreshTrigger
+from .dataflows import DataflowRefreshes, RefreshAnswer, RefreshTrigger, table_owners
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
     WorkflowDiscoveryError,
@@ -2335,6 +2335,11 @@ class Operator:
                         "frame_lake": str(self._frame_lake.root),
                         "table_holder": self._table_holder(
                             run_id if rerun is None else rerun.run_id
+                        ),
+                        "table_owners": table_owners(
+                            item.dataflow_spec_json
+                            for item in self._registry.descriptors()
+                            if item.dataflow_spec_json
                         ),
                     },
                     name=f"avalanche-run-{run_id}",

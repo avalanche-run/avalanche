@@ -14,7 +14,12 @@ from pydantic import BaseModel
 
 from avalanche.types import ParamContext, ParameterProvider
 
-from ._errors import TableSchemaError, TableScopeError, TableWriterResumeError
+from ._errors import (
+    TableOwnedError,
+    TableSchemaError,
+    TableScopeError,
+    TableWriterResumeError,
+)
 from ._host import TableCatalog
 from ._models import (
     CommitFile,
@@ -100,10 +105,7 @@ class Table:
 
     def read(self, *, version: int | None = None) -> TableRead:
         """This table as a step parameter default: the held version, or exactly ``version``."""
-        if version is not None and (
-            isinstance(version, bool) or not isinstance(version, int) or version < 0
-        ):
-            raise ValueError("version must be a version number (0 or more)")
+        check_read_version(version)
         return TableRead(self, version)
 
     def __repr__(self) -> str:
@@ -148,6 +150,9 @@ class TableWriter:
         context = get_current_run_context()
         if context is None or context.node_id is None:
             raise TableScopeError("tables are written from inside a step")
+        owner = scope.owners.get(self.table.name)
+        if owner is not None:
+            raise TableOwnedError(self.table.name, owner)
         registered = scope.registered(self.table)
         ordinal = next_invocation_ordinal(f"table-writer:{registered.id}")
         self.writer_id = _writer_id(scope, context.node_id, registered.id, ordinal)
@@ -243,6 +248,29 @@ class TableWriter:
         self._next_seq += 1
 
 
+class TableRef:
+    """A data-flow table read by name; each version carries its own schema.
+
+    ``TableFunction.read()`` reads through it: the data flow, not the reader,
+    decides the schema, and it may change from one ``replace`` to the next.
+    """
+
+    schema_sha256: None = None
+
+    def __init__(self, name: str) -> None:
+        self.name = check_table_name(name)
+
+    def __repr__(self) -> str:
+        return f"TableRef({self.name!r})"
+
+
+def check_read_version(version: int | None) -> None:
+    if version is not None and (
+        isinstance(version, bool) or not isinstance(version, int) or version < 0
+    ):
+        raise ValueError("version must be a version number (0 or more)")
+
+
 class TableRead:
     """A table read at the run's held version, or exactly ``version``.
 
@@ -251,7 +279,7 @@ class TableRead:
     ``ava.Chunks[T]`` or ``pl.LazyFrame`` (unannotated: ``pl.DataFrame``).
     """
 
-    def __init__(self, table: Table, version: int | None) -> None:
+    def __init__(self, table: Table | TableRef, version: int | None) -> None:
         self.table = table
         self.version = version
 

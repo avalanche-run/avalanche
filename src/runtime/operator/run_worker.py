@@ -119,6 +119,7 @@ def run_worker(
     *,
     frame_lake: str,
     table_holder: str,
+    table_owners: dict[str, str],
 ) -> None:
     """Detach exactly one inode-bound bundle capability and close it on exit.
 
@@ -130,7 +131,8 @@ def run_worker(
 
     Named tables live in the catalog under the same folder; ``table_holder`` (the
     root of the run's rerun chain, or the machine instance) holds the versions
-    the run reads, so its reruns read them too.
+    the run reads, so its reruns read them too. ``table_owners`` names the data
+    flow of each data-flow table, which only that data flow's refresh writes.
     """
     bundle_descriptor: int | None = None
     store: RecordedFrameStore | None = None
@@ -159,6 +161,7 @@ def run_worker(
             holder=table_holder,
             run_id=run_id,
             entry=None if machine_state_entry is None else machine_state_entry.entry,
+            owners=table_owners,
         )
         with scope, table_scope(tables):
             _run_worker(
