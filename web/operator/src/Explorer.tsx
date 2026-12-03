@@ -1,6 +1,6 @@
 import { capText } from "./capText";
 import { memo, useEffect, useState } from "react";
-import { Clock, Folder, PanelLeft, Plug, X } from "lucide-react";
+import { Clock, Folder, PanelLeft, Plug, Table2, X } from "lucide-react";
 
 import { integrationAccountState } from "./integrationAccounts";
 import { useIntegrationsView } from "./integrationsView";
@@ -22,6 +22,10 @@ interface ExplorerProps {
   integrationsSelected?: boolean;
   /** Adds the Integrations entry when the workflows declare any. */
   onOpenIntegrations?: () => void;
+  /** The data flows screen is showing. */
+  dataflowsSelected?: boolean;
+  /** Adds the Data flows entry (hosts that list data flows). */
+  onOpenDataflows?: () => void;
 }
 
 /** The sidebar's entry to the integrations screen, with what still needs an account. */
@@ -191,6 +195,8 @@ function ExplorerView({
   expanded = true,
   integrationsSelected = false,
   onOpenIntegrations,
+  dataflowsSelected = false,
+  onOpenDataflows,
 }: ExplorerProps) {
   const [dismissedDiagnosticKey, setDismissedDiagnosticKey] = useState<string>();
   const visibleDiagnostics =
@@ -315,6 +321,30 @@ function ExplorerView({
           selected={integrationsSelected}
           onOpen={onOpenIntegrations}
         />
+      )}
+      {catalog && onOpenDataflows && (
+        <section className="shrink-0 border-t border-line p-2" aria-label="Data flows">
+          <button
+            type="button"
+            className={`tree-select flex h-12 w-full min-w-0 cursor-pointer items-center gap-2 rounded-none border-0 p-0 text-left text-sm transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-primary ${
+              dataflowsSelected
+                ? "active font-medium text-sidebar-primary"
+                : "bg-transparent text-muted hover:text-ink"
+            }`}
+            aria-label={contentVisible ? undefined : "Data flows"}
+            aria-current={dataflowsSelected ? "page" : undefined}
+            title="Data flows"
+            onClick={onOpenDataflows}
+          >
+            <span
+              aria-hidden="true"
+              className="relative grid size-8 shrink-0 place-items-center rounded border border-icon-line"
+            >
+              {capText(<Table2 className="size-4" />)}
+            </span>
+            {contentVisible && <span className="block truncate leading-5">Data flows</span>}
+          </button>
+        </section>
       )}
       {onTogglePin && (
         <footer className="flex h-12 shrink-0 items-center justify-start bg-panel px-2 max-[700px]:hidden">

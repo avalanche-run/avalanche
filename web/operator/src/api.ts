@@ -397,6 +397,13 @@ export interface OperatorApi {
     inputFiles?: InputFileAttachment[],
   ): Promise<FlowInfoMsg>;
   /**
+   * Every data flow: its triggers, refresh state and last refreshes. Optional: a
+   * host without it shows no Data flows screen.
+   */
+  listDataflows?(signal?: AbortSignal): Promise<DataflowInfo[]>;
+  /** Refresh a data flow now, or queue its one follow-up when a refresh runs. */
+  refreshDataflow?(name: string, full?: boolean): Promise<DataflowRefreshAnswer>;
+  /**
    * Store a file picked for a run input field so a later run or schedule can use
    * it. Optional: a host without it shows file fields as not editable.
    */
@@ -449,6 +456,27 @@ interface CatalogPageBaseline {
 interface ProjectSummaryCursorChain {
   initialized: boolean;
   cursor: ProjectSummaryCursorV2 | undefined;
+}
+
+/** One data flow as the Data flows screen lists it. */
+export interface DataflowInfo {
+  name: string;
+  workflowId: string;
+  schedule?: string;
+  onCommit: boolean;
+  /** Whether the schedule and on_commit triggers start refreshes. */
+  enabled: boolean;
+  runningRunId?: string;
+  followUp: boolean;
+  tables: { name: string; latestVersion: number }[];
+  /** The last refreshes, newest first. */
+  refreshes: { runId: string; trigger: string; status: string }[];
+}
+
+export interface DataflowRefreshAnswer {
+  /** The refresh started, or the running one the queued follow-up waits for. */
+  runId: string;
+  queuedFollowUp: boolean;
 }
 
 export class GrpcWebOperatorApi implements OperatorApi {
@@ -896,6 +924,36 @@ export class GrpcWebOperatorApi implements OperatorApi {
       inputFiles: inputFiles.map(fileAttachmentV2),
     }).response;
     return mapFlowInfo(flow);
+  }
+
+  async listDataflows(signal?: AbortSignal): Promise<DataflowInfo[]> {
+    const { dataflows } = await this.client.listDataflows(
+      {},
+      signal ? { abort: signal } : undefined,
+    ).response;
+    return dataflows.map((flow) => ({
+      name: flow.name,
+      workflowId: flow.workflowId,
+      ...(flow.schedule ? { schedule: flow.schedule } : {}),
+      onCommit: flow.onCommit,
+      enabled: flow.enabled,
+      ...(flow.runningRunId ? { runningRunId: flow.runningRunId } : {}),
+      followUp: flow.followUp,
+      tables: flow.tables.map((table) => ({
+        name: table.name,
+        latestVersion: Number(table.latestVersion),
+      })),
+      refreshes: flow.refreshes.map((refresh) => ({
+        runId: refresh.runId,
+        trigger: refresh.trigger,
+        status: refresh.status,
+      })),
+    }));
+  }
+
+  async refreshDataflow(name: string, full = false): Promise<DataflowRefreshAnswer> {
+    const answer = await this.client.refreshDataflow({ name, full }).response;
+    return { runId: answer.runId, queuedFollowUp: answer.queuedFollowUp };
   }
 
   /** Upload the file to the operator's staging folder. */
@@ -1958,7 +2016,11 @@ function mapRunSummary(summary: RunSummaryV2): RunSummaryMsg {
     createdSequence: summary.createdSequence,
     revision: summary.revision,
     triggeredAt: summary.triggeredAt,
-    ...(summary.keyJson ? { label: runKeyLabel(parseRunKey(summary.keyJson)) } : {}),
+    ...(summary.keyJson
+      ? { label: runKeyLabel(parseRunKey(summary.keyJson)) }
+      : summary.kind === "dataflow"
+        ? { label: "data flow refresh" }
+        : {}),
     ...(summary.readState === "expired" ? { expired: true } : {}),
     ...(summary.rerunOfRunId !== undefined ? { rerunOfRunId: summary.rerunOfRunId } : {}),
     ...(summary.skips
@@ -2028,6 +2090,7 @@ function fileAttachmentV2(attachment: InputFileAttachment): FileAttachmentV2 {
 
 function mapFlowInfo(flow: FlowInfoV2): FlowInfoMsg {
   return {
+    ...(flow.dataflowSpecJson ? { dataflow: true } : {}),
     name: flow.workflowSelector,
     filePath: flow.filePath,
     nodeIds: flow.nodeIds,

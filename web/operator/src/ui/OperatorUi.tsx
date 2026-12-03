@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useState } from "react";
 import { LoaderCircle, PanelLeft } from "lucide-react";
 
+import { DataflowsScreen } from "../Dataflows";
 import { Explorer } from "../Explorer";
 import { IntegrationsScreen } from "../Integrations";
 import { IntegrationsProvider } from "../integrationsView";
@@ -39,9 +40,17 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
   const [integrations, setIntegrations] = useState<{ focusName?: string }>();
   const openIntegrations = useCallback((focusName?: string) => {
     setIntegrations({ focusName });
+    setDataflows(false);
     setExplorerOpen(false);
   }, []);
   const closeIntegrations = useCallback(() => setIntegrations(undefined), []);
+  // The data flows screen, like integrations, takes the workspace's place.
+  const [dataflows, setDataflows] = useState(false);
+  const openDataflows = useCallback(() => {
+    setIntegrations(undefined);
+    setDataflows(true);
+    setExplorerOpen(false);
+  }, []);
   const [explorerPinned, setExplorerPinned] = useExplorerPinned();
   const [explorerHovered, setExplorerHovered] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(EXPLORER_DEFAULT_WIDTH);
@@ -72,6 +81,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
       if (next.workflowId !== selection?.workflowId) void selectRun(undefined);
       setSelection(next);
       setIntegrations(undefined);
+      setDataflows(false);
       setExplorerOpen(false);
     },
     [selectRun, selection?.workflowId, setSelection],
@@ -80,6 +90,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
     (runId: string | undefined) => {
       if (!workflow) return;
       setIntegrations(undefined);
+      setDataflows(false);
       setSelection(
         runId
           ? { kind: "run", workflowId: workflow.workflowId, runId }
@@ -160,7 +171,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
             >
               <bdi dir="ltr">
                 <span>{workflow?.rootAlias || presentation.rootLabel}</span>
-                {workflow && !integrations && (
+                {workflow && !integrations && !dataflows && (
                   <>
                     <i>/</i>
                     <button
@@ -182,7 +193,13 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
                     <strong>Integrations</strong>
                   </>
                 )}
-                {!integrations && selection?.kind === "run" && (
+                {dataflows && !integrations && (
+                  <>
+                    <i>/</i>
+                    <strong>Data flows</strong>
+                  </>
+                )}
+                {!integrations && !dataflows && selection?.kind === "run" && (
                   <>
                     <i>/</i>
                     {/* A keyed run (machine or flow) reads by its key label first. */}
@@ -233,6 +250,8 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
               onHoverEnd={closeExplorerPreview}
               integrationsSelected={integrations !== undefined}
               onOpenIntegrations={openIntegrations}
+              dataflowsSelected={dataflows && !integrations}
+              onOpenDataflows={api.listDataflows ? openDataflows : undefined}
             />
             {explorerPinned && (
               <WorkspaceDivider
@@ -253,24 +272,34 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
                 className="col-start-3 max-[700px]:col-start-1"
               />
             )}
-            {!integrations && (workflow || state.catalog.workflows.length === 0) && (
-              <WorkflowWorkspaceSurface
+            {dataflows && !integrations && (
+              <DataflowsScreen
                 api={api}
-                state={state}
-                workflowId={selection?.workflowId}
-                workflow={workflow}
-                selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
-                onSelectRun={selectWorkflowRun}
                 onOpenRun={openRun}
-                selectRun={selectRun}
-                startRun={startRun}
-                cancelRun={cancelRun}
-                setScheduleEnabled={setScheduleEnabled}
-                workflowReloadDescription={presentation.workflowReloadDescription}
-                definitionLabel={presentation.definitionLabel}
+                onClose={() => setDataflows(false)}
                 className="col-start-3 max-[700px]:col-start-1"
               />
             )}
+            {!integrations &&
+              !dataflows &&
+              (workflow || state.catalog.workflows.length === 0) && (
+                <WorkflowWorkspaceSurface
+                  api={api}
+                  state={state}
+                  workflowId={selection?.workflowId}
+                  workflow={workflow}
+                  selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
+                  onSelectRun={selectWorkflowRun}
+                  onOpenRun={openRun}
+                  selectRun={selectRun}
+                  startRun={startRun}
+                  cancelRun={cancelRun}
+                  setScheduleEnabled={setScheduleEnabled}
+                  workflowReloadDescription={presentation.workflowReloadDescription}
+                  definitionLabel={presentation.definitionLabel}
+                  className="col-start-3 max-[700px]:col-start-1"
+                />
+              )}
           </main>
         </div>
       </div>

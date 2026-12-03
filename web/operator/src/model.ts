@@ -91,6 +91,8 @@ export const DiscoveryDiagnosticMsg = {
 };
 
 export interface FlowInfoMsg {
+  /** A data flow: it runs only as a refresh. */
+  dataflow?: boolean;
   /** Parsed machine_spec_json supplied by a machine-capable host. */
   machineSpec?: import("./machine").MachineSpec;
   mapSpecs: Record<string, MapSpecMsg>;

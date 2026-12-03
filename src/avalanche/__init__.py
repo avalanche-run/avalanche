@@ -8,12 +8,21 @@ from pydantic import BaseModel
 # Execution engines
 from runtime.executor import Executor, LocalExecutor, get_default_executor
 
+from ._dataflow import (
+    Dataflow,
+    DataflowDefinitionError,
+    DataflowNotFoundError,
+    TableFunction,
+    dataflow,
+    table,
+)
 from ._frames import Chunks, LazyFrameReturnError
 from ._tables import (
     Table,
     TableError,
     TableNameError,
     TableNotFoundError,
+    TableOwnedError,
     TableSchemaError,
     TableScopeError,
     TableVersion,
@@ -217,4 +226,12 @@ __all__ = [
     "TableScopeError",
     "TableVersionNotFoundError",
     "TableWriterResumeError",
+    "TableOwnedError",
+    # Data flows (recomputed tables)
+    "dataflow",
+    "table",
+    "Dataflow",
+    "TableFunction",
+    "DataflowDefinitionError",
+    "DataflowNotFoundError",
 ]

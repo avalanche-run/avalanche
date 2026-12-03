@@ -427,11 +427,15 @@ export function WorkflowWorkspaceSurface({
       inputFiles?: InputFileAttachment[],
     ) => {
       const generation = navigationGeneration.current;
-      const runId = await startRun(workflowSelector, input, inputFiles);
+      // A data flow runs only as a refresh: Run asks for one (or queues its follow-up).
+      const runId =
+        workflow?.dataflow && api.refreshDataflow
+          ? (await api.refreshDataflow(workflowSelector)).runId
+          : await startRun(workflowSelector, input, inputFiles);
       if (navigationGeneration.current === generation) selectWorkflowRun(runId, true);
       return runId;
     },
-    [selectWorkflowRun, startRun],
+    [api, selectWorkflowRun, startRun, workflow?.dataflow],
   );
   const closePanel = useCallback(() => setInspectedNode(undefined), []);
   // Keeps the inspected node while leaving the run for the current definition.

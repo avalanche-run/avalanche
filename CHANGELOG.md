@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Data flows are public: `@ava.dataflow` and `@ava.table` (with `ava.Dataflow`,
+  `ava.TableFunction`, `ava.DataflowDefinitionError`,
+  `ava.DataflowNotFoundError` and `ava.TableOwnedError`) declare tables
+  recomputed from other tables, refreshed on the local operator by schedule,
+  input commit or `ava dataflow refresh`. The operator UI labels refresh runs
+  "data flow refresh", gains a Data flows screen with a Refresh button per data
+  flow, and its Run button on a data flow asks for a refresh. See
+  `docs/api/dataflows.md`.
+
 - Internal, not exported yet: data-flow refreshes start on their own on the
   local operator. A data flow's `schedule` triggers one refresh per matching
   minute; with `on_commit=True`, each commit to a table it reads from outside
