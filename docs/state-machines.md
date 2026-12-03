@@ -85,9 +85,7 @@ fast as the host can save them. The machine is refused when it is loaded, with
 the state's name, wherever the deadline leads; give it a positive delay. A
 state with an entry hook keeps zero-second deadlines.
 
-The local operator and `machine.test()` run these states. Delta does not run a
-state with no entry hook yet and refuses the deployment
-(`machine_feature_unavailable`).
+The local operator, `machine.test()` and Delta run these states.
 
 ## Work on a timer while the machine stays in a state
 
@@ -218,7 +216,8 @@ the Nth state entry. Read its result, or one of its steps, with
 `ava run result RUN_ID --entry N --reaction M [--node NAME]`; see
 [reading outputs](#read-run-state-entry-and-step-outputs).
 
-The local operator, `machine.test()` and Delta run reactions to an event.
+The local operator, `machine.test()` and Delta run reactions, timed or to an
+event.
 
 ## The exit hook
 
