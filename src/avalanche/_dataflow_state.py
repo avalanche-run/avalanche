@@ -32,6 +32,9 @@ class RefreshState(BaseModel):
     # The generation of the write that started ``running``: a host that derives a
     # refresh run's identity from (data flow, generation) re-derives it from this.
     started: int | None = None
+    # Whether ``running`` is a full refresh: a host that creates the refresh run
+    # again under the same identity (Delta's lost-reply replay) sends this input.
+    running_full: bool = False
     # Reserved for follow-ups with backoff; always None until then.
     follow_up_not_before: datetime | None = None
 
@@ -45,11 +48,12 @@ class RefreshAnswer:
 
 
 def triggered(
-    state: RefreshState, new_run: Callable[[int], str]
+    state: RefreshState, new_run: Callable[[int], str], *, full: bool = False
 ) -> tuple[RefreshState, RefreshAnswer]:
     """The state after a trigger: a new running refresh, or the follow-up queued.
 
-    ``new_run(generation)`` names the refresh run the written state starts.
+    ``new_run(generation)`` names the refresh run the written state starts; ``full``
+    is recorded for it. A trigger that only queues a follow-up queues a normal one.
     """
     generation = state.generation + 1
     if state.running is not None:
@@ -59,7 +63,7 @@ def triggered(
     started = state.model_copy(
         update={
             "running": run_id, "follow_up": False, "generation": generation,
-            "started": generation,
+            "started": generation, "running_full": full,
         }
     )
     return started, RefreshAnswer(run_id, queued_follow_up=False)
@@ -80,6 +84,7 @@ def ended(
         update={
             "running": follow_up, "follow_up": False, "generation": generation,
             "started": None if follow_up is None else generation,
+            "running_full": False,  # a follow-up is a normal refresh
         }
     )
     return after, follow_up

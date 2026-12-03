@@ -95,7 +95,7 @@ class DataflowRefreshes:
         """Start a refresh of ``name``, or queue one follow-up if one is running."""
         while True:
             state = self._read(name)
-            after, answer = triggered(state, _new_run)
+            after, answer = triggered(state, _new_run, full=full)
             if self._swap(name, state.generation, after):
                 if not answer.queued_follow_up:
                     self._launch(name, answer.run_id, trigger, full, cause)
