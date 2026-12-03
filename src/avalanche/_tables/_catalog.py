@@ -311,6 +311,7 @@ class LocalTableCatalog:
                 arrow_schema=arrow_schema,
                 delta_schema=delta_schema,
                 created_at=now,
+                append_only=append_only,
             )
             definition_bytes = canonical_json(definition)
             write_file(self.table_folder(table_id) / "table.json", definition_bytes)

@@ -14,7 +14,9 @@ from pydantic import (
     Field,
     JsonValue,
     NonNegativeInt,
+    SerializerFunctionWrapHandler,
     field_serializer,
+    model_serializer,
     model_validator,
 )
 
@@ -232,10 +234,21 @@ class TableDefinition(_Record):
     delta_schema: str
     """The Delta Lake ``schemaString`` of the table (types files store, see ``_schema``)."""
     created_at: datetime
+    append_only: bool = True
+    """``False`` for a data-flow table, which replace commits rewrite. Written only
+    when false, so an append-only table's ``table.json`` keeps its bytes (and
+    definitions written before the field read as append-only)."""
 
     @field_serializer("created_at")
     def _serialize_time(self, value: datetime) -> str:
         return format_timestamp(value)
+
+    @model_serializer(mode="wrap")
+    def _append_only_when_false(self, handler: SerializerFunctionWrapHandler):
+        data = handler(self)
+        if data.get("append_only") is True:
+            del data["append_only"]
+        return data
 
 
 class TableNameRecord(_Record):
