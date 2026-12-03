@@ -40,6 +40,7 @@ from pyiceberg.manifest import (
     write_manifest_list,
 )
 from pyiceberg.partitioning import UNPARTITIONED_PARTITION_SPEC
+from pyiceberg.schema import Schema, assign_fresh_schema_ids
 from pyiceberg.serializers import FromInputFile
 from pyiceberg.table import TableProperties
 from pyiceberg.table.metadata import TableMetadata, new_table_metadata
@@ -53,7 +54,10 @@ from pyiceberg.table.snapshots import (
 )
 from pyiceberg.table.sorting import UNSORTED_SORT_ORDER
 from pyiceberg.table.update import (
+    AddSchemaUpdate,
     AddSnapshotUpdate,
+    SetCurrentSchemaUpdate,
+    SetPropertiesUpdate,
     SetSnapshotRefUpdate,
     update_table_metadata,
 )
@@ -66,6 +70,7 @@ from ._schema import decode_schema, delta_layout
 METADATA_FOLDER_NAME = "metadata"
 VERSION_HINT_NAME = "version-hint.text"
 _AVRO_COMPRESSION = TableProperties.WRITE_AVRO_COMPRESSION_DEFAULT
+_SCHEMA_PROPERTY = "avalanche.schema-sha256"
 
 
 def metadata_path(table_folder: Path, version: int) -> Path:
@@ -89,12 +94,14 @@ def write_version(
     definition: TableDefinition,
     record: CommitRecord,
     record_of: Callable[[int], CommitRecord],
+    definition_of: Callable[[int], TableDefinition],
 ) -> None:
     """Write the metadata of the version ``record`` commits, inside its transaction.
 
     Earlier versions with no metadata yet (committed before the extra was
     installed) are written first, from ``record_of(version)``: their entries in
-    the table's Delta log.
+    the table's Delta log. ``definition_of(version)`` is the table's schema at
+    a version (a replace may change it).
     """
     folder = _absolute(table_folder)
     io = load_file_io(location=str(folder))
@@ -108,8 +115,8 @@ def write_version(
     else:
         metadata = FromInputFile.table_metadata(io.new_input(str(metadata_path(folder, known))))
     for version in range(known + 1, record.version):
-        metadata = _append(io, folder, metadata, record_of(version))
-    _append(io, folder, metadata, record)
+        metadata = _append(io, folder, metadata, record_of(version), definition_of(version))
+    _append(io, folder, metadata, record, definition_of(record.version))
 
 
 def write_version_hint(table_folder: Path, version: int) -> None:
@@ -121,28 +128,19 @@ def write_version_hint(table_folder: Path, version: int) -> None:
     )
 
 
-def _initial_metadata(folder: Path, definition: TableDefinition) -> TableMetadata:
+def _iceberg_schema(definition: TableDefinition) -> Schema:
     # The types the data files store (the Delta storage types), not the declared ones.
     _, arrow_schema = delta_layout(decode_schema(definition.arrow_schema), definition.name)
     try:
-        schema = _pyarrow_to_schema_without_ids(arrow_schema)
+        return assign_fresh_schema_ids(_pyarrow_to_schema_without_ids(arrow_schema))
     except (UnsupportedPyArrowTypeException, TypeError, ValueError) as exc:
         raise TableSchemaError(
             f"table {definition.name!r}: the iceberg extra writes Iceberg metadata for every "
             f"table, and Iceberg cannot express this schema: {exc}"
         ) from exc
-    metadata = new_table_metadata(
-        schema=schema,
-        partition_spec=UNPARTITIONED_PARTITION_SPEC,
-        sort_order=UNSORTED_SORT_ORDER,
-        location=str(folder),
-        properties={
-            "avalanche.table": definition.name,
-            "avalanche.table-id": definition.id,
-        },
-        # The table id is "tbl_" + 32 hex digits: the same identity, as a UUID.
-        table_uuid=UUID(hex=definition.id.removeprefix("tbl_")),
-    )
+
+
+def _with_name_mapping(metadata: TableMetadata) -> TableMetadata:
     # Data files carry no Iceberg field ids; readers match their columns by name.
     return metadata.model_copy(
         update={
@@ -156,15 +154,61 @@ def _initial_metadata(folder: Path, definition: TableDefinition) -> TableMetadat
     )
 
 
+def _initial_metadata(folder: Path, definition: TableDefinition) -> TableMetadata:
+    schema = _iceberg_schema(definition)
+    metadata = new_table_metadata(
+        schema=schema,
+        partition_spec=UNPARTITIONED_PARTITION_SPEC,
+        sort_order=UNSORTED_SORT_ORDER,
+        location=str(folder),
+        properties={
+            "avalanche.table": definition.name,
+            "avalanche.table-id": definition.id,
+            _SCHEMA_PROPERTY: definition.schema_sha256,
+        },
+        # The table id is "tbl_" + 32 hex digits: the same identity, as a UUID.
+        table_uuid=UUID(hex=definition.id.removeprefix("tbl_")),
+    )
+    return _with_name_mapping(metadata)
+
+
 def _append(
-    io: FileIO, folder: Path, metadata: TableMetadata, record: CommitRecord
+    io: FileIO,
+    folder: Path,
+    metadata: TableMetadata,
+    record: CommitRecord,
+    definition: TableDefinition,
 ) -> TableMetadata:
-    """Add the snapshot of ``record`` (snapshot id = version) and write its files."""
+    """Add the snapshot of ``record`` (snapshot id = version) and write its files.
+
+    A replace is an ``overwrite`` snapshot: its manifest list names only the
+    files it adds, and its summary counts the parent's files as deleted. A
+    replace that changes the schema first makes the new schema current.
+    """
     version = record.version
+    replace = record.op == "replace"
+    if replace and definition.schema_sha256 != metadata.properties.get(_SCHEMA_PROPERTY):
+        schema_id = max(known.schema_id for known in metadata.schemas) + 1
+        new_schema = _iceberg_schema(definition).model_copy(update={"schema_id": schema_id})
+        metadata = _with_name_mapping(
+            update_table_metadata(
+                metadata,
+                (
+                    AddSchemaUpdate(schema_=new_schema),
+                    SetCurrentSchemaUpdate(schema_id=schema_id),
+                    SetPropertiesUpdate(updates={_SCHEMA_PROPERTY: definition.schema_sha256}),
+                ),
+            )
+        )
     schema, spec = metadata.schema(), metadata.spec()
     parent = metadata.current_snapshot()
     manifests: list[ManifestFile] = [] if parent is None else parent.manifests(io)
     summary = SnapshotSummaryCollector()
+    if replace:
+        for manifest in manifests:
+            for entry in manifest.fetch_manifest_entry(io, discard_deleted=True):
+                summary.remove_file(entry.data_file, schema=schema, partition_spec=spec)
+        manifests = []
     if record.add:
         with _durable(io, folder / METADATA_FOLDER_NAME / f"v{version}-m0.avro") as output:
             with write_manifest(
@@ -207,7 +251,7 @@ def _append(
         manifest_list=str(manifest_list),
         summary=update_snapshot_summaries(
             Summary(
-                operation=Operation.APPEND,
+                operation=Operation.OVERWRITE if replace else Operation.APPEND,
                 **summary.build(),
                 **{
                     "avalanche.version": str(version),

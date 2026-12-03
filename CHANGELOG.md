@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Internal groundwork for data flows (no public API yet): the local table catalog
+  can replace a table's whole contents as its next version. Outside readers
+  (deltalake, DuckDB, PyIceberg with the iceberg extra) read each version's own
+  rows and schema. Existing tables and appends are unchanged; the local catalog
+  file gains two columns on first open. Rollback note: an earlier release
+  refuses a catalog this release has opened (catalog schema version 3).
+
 ## 0.20.50
 
 - Rollback note (Delta operators): this release adds fields to stored table writer

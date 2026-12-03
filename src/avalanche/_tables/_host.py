@@ -9,7 +9,7 @@ opens the run's ``TableScope``.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Protocol
 
 from ._models import (
@@ -17,6 +17,7 @@ from ._models import (
     CommitWriter,
     RegisteredTable,
     TableColumn,
+    TableLayout,
     TableVersion,
     WriterCommit,
 )
@@ -40,8 +41,13 @@ class TableCatalog(Protocol):
         columns: tuple[TableColumn, ...],
         arrow_schema: str,
         delta_schema: str,
+        *,
+        append_only: bool = True,
     ) -> RegisteredTable:
         """The table named ``name``, registered now at version 0 if it is new.
+
+        ``append_only=False`` registers a data-flow table, which replace commits
+        rewrite (its log has no ``delta.appendOnly``).
 
         ``arrow_schema`` is the base64 Arrow IPC schema reads return;
         ``delta_schema`` the Delta Lake ``schemaString`` version 0's log entry
@@ -69,6 +75,28 @@ class TableCatalog(Protocol):
 
         A (writer, seq) already committed raises ``SeqCommittedError``, unless
         it is this very write (same files), which returns its version.
+        """
+        ...
+
+    def commit_replace(
+        self,
+        table_id: str,
+        parent: int,
+        files: Sequence[CommitFile],
+        consumes: Mapping[str, int],
+        writer: CommitWriter,
+        schema: TableLayout | None = None,
+    ) -> TableVersion:
+        """Commit ``files`` (already stored) as the table's whole next version.
+
+        The commit retires every live file of ``parent``. It never retries on a
+        newer parent: if ``parent`` is not the latest version it raises
+        ``ParentMovedError``, unless this very write (same writer, seq and
+        files) is already committed, which returns its version. ``consumes``
+        records the input versions the files were computed from. ``schema``
+        (``None`` keeps the parent's) gives the files' schema; when it differs
+        from the parent's, the commit changes the table's schema from this
+        version on, and earlier versions keep theirs.
         """
         ...
 

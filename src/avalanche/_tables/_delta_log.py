@@ -3,7 +3,8 @@
 Each version ``v`` is ``_delta_log/{v:020d}.json`` under the table's folder: one
 compact JSON action per line. Version 0 holds ``commitInfo``, ``protocol`` and
 ``metaData``; an append holds ``commitInfo``, one ``txn`` (writer id, seq) and
-one ``add`` per data file. Our own fields ride in ``commitInfo.avalanche``, so
+one ``add`` per data file; a replace also holds one ``remove`` per retired file.
+Our own fields ride in ``commitInfo.avalanche``, so
 outside Delta readers (deltalake, DuckDB, Spark) read the table as is.
 
 Standard library only (plus the record models), so a host without pyarrow can
@@ -14,6 +15,7 @@ write and read the log; checkpoints, which are Parquet, live in
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -44,8 +46,12 @@ def checkpoint_key(version: int) -> str:
     return f"_delta_log/{version:020d}.checkpoint.parquet"
 
 
-def encode_create(definition: TableDefinition) -> bytes:
-    """Version 0 of a table: its protocol and metadata, no rows."""
+def encode_create(definition: TableDefinition, *, append_only: bool = True) -> bytes:
+    """Version 0 of a table: its protocol and metadata, no rows.
+
+    Data-flow tables, which replace commits rewrite, are created without
+    ``delta.appendOnly`` (``append_only=False``).
+    """
     millis = _millis(definition.created_at)
     return _lines(
         {
@@ -56,18 +62,22 @@ def encode_create(definition: TableDefinition) -> bytes:
             }
         },
         {"protocol": protocol_of(definition.delta_schema)},
-        {
-            "metaData": {
-                "configuration": {"delta.appendOnly": "true"},
-                "createdTime": millis,
-                "format": {"options": {}, "provider": "parquet"},
-                "id": str(UUID(hex=definition.id.removeprefix("tbl_"))),
-                "name": definition.name,
-                "partitionColumns": [],
-                "schemaString": definition.delta_schema,
-            }
-        },
+        _metadata(definition, append_only),
     )
+
+
+def _metadata(definition: TableDefinition, append_only: bool) -> Action:
+    return {
+        "metaData": {
+            "configuration": {"delta.appendOnly": "true"} if append_only else {},
+            "createdTime": _millis(definition.created_at),
+            "format": {"options": {}, "provider": "parquet"},
+            "id": str(UUID(hex=definition.id.removeprefix("tbl_"))),
+            "name": definition.name,
+            "partitionColumns": [],
+            "schemaString": definition.delta_schema,
+        }
+    }
 
 
 def protocol_of(delta_schema: str) -> Action:
@@ -82,10 +92,27 @@ def protocol_of(delta_schema: str) -> Action:
     }
 
 
-def encode_commit(record: CommitRecord) -> bytes:
-    """The log entry of an append: ``commitInfo``, ``txn``, then one ``add`` per file."""
-    if record.op != "append" or record.retire:
-        raise ValueError(f"only appends are written as log entries, not {record.op!r}")
+def encode_commit(
+    record: CommitRecord,
+    retired_bytes: Mapping[str, int] | None = None,
+    schema_change: tuple[TableDefinition, TableDefinition] | None = None,
+) -> bytes:
+    """The log entry of an append or a replace: ``commitInfo``, ``txn``, then the files.
+
+    An append adds files. A replace first removes every retired file
+    (``retired_bytes`` gives each one's size, as Delta's ``remove`` carries it),
+    then adds the new ones: an ``Overwrite`` write, not a blind append. A
+    replace that changes the schema, ``schema_change`` = (parent's definition,
+    new definition), also carries a ``metaData`` action (data-flow tables are
+    never append-only), plus a ``protocol`` action when the new schema first
+    needs timestamp_ntz.
+    """
+    replace = record.op == "replace"
+    if not replace and (record.op != "append" or record.retire):
+        raise ValueError(f"only appends and replaces are log entries, not {record.op!r}")
+    sizes = dict(retired_bytes or {})
+    if set(sizes) != set(record.retire):
+        raise ValueError("retired_bytes must give the size of exactly the retired files")
     millis = _millis(record.committed_at)
     actions: list[Action] = [
         {
@@ -99,9 +126,9 @@ def encode_commit(record: CommitRecord) -> bytes:
                     "schema_sha256": record.schema_sha256,
                     "writer": record.writer.model_dump(mode="json"),
                 },
-                "isBlindAppend": True,
+                "isBlindAppend": not replace,
                 "operation": "WRITE",
-                "operationParameters": {"mode": "Append"},
+                "operationParameters": {"mode": "Overwrite" if replace else "Append"},
                 "timestamp": millis,
             }
         },
@@ -113,6 +140,25 @@ def encode_commit(record: CommitRecord) -> bytes:
             }
         },
     ]
+    if schema_change is not None:
+        if not replace:
+            raise ValueError("only a replace commit changes a table's schema")
+        old, new = schema_change
+        protocol = protocol_of(new.delta_schema)
+        if protocol != protocol_of(old.delta_schema) and protocol["minReaderVersion"] == 3:
+            actions.append({"protocol": protocol})
+        actions.append(_metadata(new, append_only=False))
+    actions.extend(
+        {
+            "remove": {
+                "dataChange": True,
+                "deletionTimestamp": millis,
+                "path": key,
+                "size": sizes[key],
+            }
+        }
+        for key in record.retire
+    )
     actions.extend(
         {
             "add": {
@@ -131,7 +177,7 @@ def encode_commit(record: CommitRecord) -> bytes:
 
 
 def decode_commit(table_id: str, version: int, data: bytes) -> CommitRecord:
-    """The record an append's log entry holds (the inverse of ``encode_commit``)."""
+    """The record a log entry holds (the inverse of ``encode_commit``)."""
     actions = parse_actions(data)
     info = _CommitInfo.model_validate(actions[0].get("commitInfo")).avalanche
     files = [_Add.model_validate(action["add"]) for action in actions[1:] if "add" in action]
@@ -148,6 +194,11 @@ def decode_commit(table_id: str, version: int, data: bytes) -> CommitRecord:
                 sha256=added.tags.sha256,
             )
             for added in files
+        ),
+        retire=tuple(
+            _Remove.model_validate(action["remove"]).path
+            for action in actions[1:]
+            if "remove" in action
         ),
         schema_sha256=info.schema_sha256,
         consumes=info.consumes,
@@ -185,6 +236,10 @@ class _Add(_Lenient):
     size: NonNegativeInt
     stats: str
     tags: _Tags
+
+
+class _Remove(_Lenient):
+    path: str
 
 
 class _Stats(_Lenient):

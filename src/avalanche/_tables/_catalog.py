@@ -22,7 +22,7 @@ import json
 import os
 import shutil
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from functools import cache
@@ -43,6 +43,7 @@ from ._delta_log import (
     encode_create,
 )
 from ._errors import (
+    ParentMovedError,
     SeqCommittedError,
     TableError,
     TableHeldError,
@@ -60,6 +61,7 @@ from ._models import (
     TableDefinition,
     TableHold,
     TableInfo,
+    TableLayout,
     TableNameRecord,
     TableVersion,
     WriterCommit,
@@ -67,6 +69,7 @@ from ._models import (
     commit_key,
     format_timestamp,
     next_commit,
+    replace_commit,
     utc_now,
 )
 from ._uploads import SeqState, reap_seq
@@ -76,7 +79,7 @@ if TYPE_CHECKING:
 
 TABLES_FOLDER_NAME = "tables"
 CATALOG_FILE_NAME = "catalog.db"
-CATALOG_SCHEMA_VERSION = 2
+CATALOG_SCHEMA_VERSION = 3
 _BUSY_TIMEOUT_MS = 60_000
 
 _SCHEMA = (
@@ -227,7 +230,7 @@ class LocalTableCatalog:
             if connection is None:
                 return ()
             rows = connection.execute(
-                "SELECT t.id, t.name, t.latest_version, t.definition, "
+                "SELECT t.id, t.name, t.latest_version, t.definition, t.append_only, "
                 "(SELECT COUNT(*) FROM table_files f WHERE f.table_id = t.id), "
                 "(SELECT COALESCE(SUM(f.bytes), 0) FROM table_files f "
                 "WHERE f.table_id = t.id), "
@@ -235,7 +238,8 @@ class LocalTableCatalog:
                 "FROM table_versions v WHERE v.table_id = t.id) FROM tables t ORDER BY t.name"
             ).fetchall()
         usage = []
-        for table_id, name, latest, definition, files, data_bytes, commit_bytes in rows:
+        for row in rows:
+            table_id, name, latest, definition, append_only, files, data_bytes, log = row
             parsed = TableDefinition.model_validate_json(definition)
             folder = self.table_folder(table_id)
             checkpoint_keys = [
@@ -254,8 +258,8 @@ class LocalTableCatalog:
                     versions=latest,
                     files=files,
                     data_bytes=data_bytes,
-                    log_bytes=len(encode_create(parsed))
-                    + commit_bytes
+                    log_bytes=len(encode_create(parsed, append_only=bool(append_only)))
+                    + log
                     + sum(_size(folder / key) for key in checkpoint_keys),
                     definition_bytes=len(definition.encode("utf-8")),
                     name_record_bytes=len(canonical_json(name_record)),
@@ -278,6 +282,8 @@ class LocalTableCatalog:
         columns: tuple[TableColumn, ...],
         arrow_schema: str,
         delta_schema: str,
+        *,
+        append_only: bool = True,
     ) -> RegisteredTable:
         """The table named ``name``, registered now at version 0 if it is new."""
         with self._write() as connection:
@@ -313,14 +319,22 @@ class LocalTableCatalog:
             stamp = format_timestamp(now)
             connection.execute(
                 "INSERT INTO tables (id, name, schema_sha256, definition, created_at, "
-                "updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                (table_id, name, schema_sha256, definition_bytes.decode("utf-8"), stamp, stamp),
+                "updated_at, append_only) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    table_id,
+                    name,
+                    schema_sha256,
+                    definition_bytes.decode("utf-8"),
+                    stamp,
+                    stamp,
+                    int(append_only),
+                ),
             )
             if iceberg_enabled():
                 from ._iceberg import write_registration
 
                 write_registration(self.table_folder(table_id), definition)
-        self._publish_log(table_id, 0, encode_create(definition))
+        self._publish_log(table_id, 0, encode_create(definition, append_only=append_only))
         return RegisteredTable(table_id, name, schema_sha256)
 
     def writer_commits(self, table_id: str, writer_id: str) -> tuple[WriterCommit, ...]:
@@ -358,16 +372,38 @@ class LocalTableCatalog:
         self, table_id: str, files: Sequence[CommitFile], writer: CommitWriter
     ) -> TableVersion:
         """Commit ``files`` (already written) as the table's next version."""
-        files = tuple(files)
+        return self._commit(table_id, tuple(files), writer)
+
+    def commit_replace(
+        self,
+        table_id: str,
+        parent: int,
+        files: Sequence[CommitFile],
+        consumes: Mapping[str, int],
+        writer: CommitWriter,
+        schema: TableLayout | None = None,
+    ) -> TableVersion:
+        """Commit ``files`` as the whole next version; every live file of ``parent`` retires."""
+        return self._commit(
+            table_id, tuple(files), writer, replace=(parent, dict(consumes), schema)
+        )
+
+    def _commit(
+        self,
+        table_id: str,
+        files: tuple[CommitFile, ...],
+        writer: CommitWriter,
+        replace: tuple[int, dict[str, int], TableLayout | None] | None = None,
+    ) -> TableVersion:
         with self._write() as connection:
             row = connection.execute(
-                "SELECT name, schema_sha256, latest_version, rows, bytes, files, definition "
-                "FROM tables WHERE id = ?",
+                "SELECT name, schema_sha256, latest_version, rows, bytes, files, definition, "
+                "append_only FROM tables WHERE id = ?",
                 (table_id,),
             ).fetchone()
             if row is None:
                 raise TableNotFoundError(f"table {table_id} was dropped")
-            name, schema_sha256, latest, rows, size, file_count, definition = row
+            name, schema_sha256, latest, rows, size, file_count, definition, append_only = row
             stored = connection.execute(
                 "SELECT version, record, rows, added_rows FROM table_versions "
                 "WHERE table_id = ? AND writer_id = ? AND writer_seq = ?",
@@ -387,26 +423,68 @@ class LocalTableCatalog:
                 raise SeqCommittedError(
                     f"writer {writer.id} already committed seq {writer.seq} to table {name!r}"
                 )
+            if replace is not None and append_only:
+                raise TableError(
+                    f"table {name!r} is append-only; only data-flow tables are replaced"
+                )
+            if replace is not None and replace[0] != latest:
+                raise ParentMovedError(
+                    f"table {name!r} moved: its latest version is {latest}, not {replace[0]}"
+                )
             if self._upload_state(connection, table_id, writer.id, writer.seq).expired:
                 raise TableError("upload_expired: files were deleted; the step may retry")
             parsed = TableDefinition.model_validate_json(definition)
-            self._restore_log(connection, table_id, latest, parsed)
-            record = next_commit(table_id, latest, schema_sha256, files, writer)
-            version, now = record.version, record.committed_at
-            data = encode_commit(record)
+            self._restore_log(connection, table_id, latest, parsed, bool(append_only))
             added_rows = sum(file.rows for file in files)
             added_bytes = sum(file.bytes for file in files)
-            stamp = format_timestamp(now)
+            changed: TableDefinition | None = None
+            if replace is None:
+                record = next_commit(table_id, latest, schema_sha256, files, writer)
+                data = encode_commit(record)
+                rows, size = rows + added_rows, size + added_bytes
+                file_count += len(files)
+            else:
+                _, consumes, layout = replace
+                current = _definition_at(connection, table_id, latest, parsed)
+                if layout is not None and layout.schema_sha256 != current.schema_sha256:
+                    changed = current.model_copy(update=vars(layout))
+                    schema_sha256 = changed.schema_sha256
+                live = connection.execute(
+                    "SELECT key, bytes FROM table_files WHERE table_id = ? "
+                    "AND retired_version IS NULL ORDER BY added_version, key",
+                    (table_id,),
+                ).fetchall()
+                record = replace_commit(
+                    table_id,
+                    latest,
+                    schema_sha256,
+                    files,
+                    tuple(key for key, _ in live),
+                    consumes,
+                    writer,
+                )
+                data = encode_commit(
+                    record, dict(live), None if changed is None else (current, changed)
+                )
+                connection.execute(
+                    "UPDATE table_files SET retired_version = ? WHERE table_id = ? "
+                    "AND retired_version IS NULL",
+                    (record.version, table_id),
+                )
+                rows, size, file_count = added_rows, added_bytes, len(files)
+            version, stamp = record.version, format_timestamp(record.committed_at)
             connection.execute(
                 "INSERT INTO table_versions (table_id, version, op, added_rows, added_bytes, "
                 "rows, writer_id, writer_run, writer_step, writer_seq, committed_at, "
-                "commit_sha256, record) VALUES (?, ?, 'append', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "commit_sha256, record, definition) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     table_id,
                     version,
+                    record.op,
                     added_rows,
                     added_bytes,
-                    rows + added_rows,
+                    rows,
                     writer.id,
                     writer.run,
                     writer.step,
@@ -414,6 +492,7 @@ class LocalTableCatalog:
                     stamp,
                     hashlib.sha256(data).hexdigest(),
                     data.decode("utf-8"),
+                    None if changed is None else canonical_json(changed).decode("utf-8"),
                 ),
             )
             connection.executemany(
@@ -423,15 +502,8 @@ class LocalTableCatalog:
             )
             connection.execute(
                 "UPDATE tables SET latest_version = ?, rows = ?, bytes = ?, files = ?, "
-                "updated_at = ? WHERE id = ?",
-                (
-                    version,
-                    rows + added_rows,
-                    size + added_bytes,
-                    file_count + len(files),
-                    stamp,
-                    table_id,
-                ),
+                "schema_sha256 = ?, updated_at = ? WHERE id = ?",
+                (version, rows, size, file_count, schema_sha256, stamp, table_id),
             )
             iceberg = iceberg_enabled()
             if iceberg:
@@ -442,6 +514,7 @@ class LocalTableCatalog:
                     parsed,
                     record,
                     lambda earlier: self.logged_commit(table_id, earlier),
+                    lambda at: _definition_at(connection, table_id, at, parsed),
                 )
         self._publish_log(table_id, version, data)
         if version % CHECKPOINT_INTERVAL == 0:
@@ -449,11 +522,7 @@ class LocalTableCatalog:
         if iceberg:
             self._publish_iceberg_hint(table_id)
         return TableVersion(
-            table=name,
-            table_id=table_id,
-            version=version,
-            rows=rows + added_rows,
-            added_rows=added_rows,
+            table=name, table_id=table_id, version=version, rows=rows, added_rows=added_rows
         )
 
     def logged_commit(self, table_id: str, version: int) -> CommitRecord:
@@ -485,12 +554,13 @@ class LocalTableCatalog:
         table_id: str,
         latest: int,
         definition: TableDefinition,
+        append_only: bool,
     ) -> None:
         """Re-create the entry of ``latest`` if its committer died before creating it."""
         if (self.table_folder(table_id) / commit_key(latest)).exists():
             return
         if latest == 0:
-            data = encode_create(definition)
+            data = encode_create(definition, append_only=append_only)
         else:
             (record,) = connection.execute(
                 "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
@@ -593,6 +663,9 @@ class LocalTableCatalog:
             if row is None:
                 raise TableNotFoundError(f"table {table_id} was dropped")
             name, definition, latest = row
+            parsed = _definition_at(
+                connection, table_id, version, TableDefinition.model_validate_json(definition)
+            )
             if version > latest:
                 raise TableVersionNotFoundError(
                     f"table {name!r} has no version {version}; its latest is {latest}"
@@ -603,9 +676,7 @@ class LocalTableCatalog:
                 "ORDER BY added_version, key",
                 (table_id, version, version),
             ).fetchall()
-        schema: pa.Schema = decode_schema(
-            TableDefinition.model_validate_json(definition).arrow_schema
-        )
+        schema: pa.Schema = decode_schema(parsed.arrow_schema)
         folder = self.table_folder(table_id)
         return read_parquet_files(
             [folder / key for key, _ in files],
@@ -718,14 +789,22 @@ class LocalTableCatalog:
     ) -> None:
         with self._write() as connection:
             state = self._upload_state(connection, table_id, writer_id, seq)
-            committed = connection.execute(
-                "SELECT 1 FROM table_versions WHERE table_id = ? AND writer_id = ? "
-                "AND writer_seq = ?", (table_id, writer_id, seq),
-            ).fetchone() is not None
-            claimed = connection.execute(
-                "SELECT 1 FROM table_writers WHERE table_id = ? AND writer_id = ? "
-                "AND ended = 0 LIMIT 1", (table_id, writer_id),
-            ).fetchone() is not None
+            committed = (
+                connection.execute(
+                    "SELECT 1 FROM table_versions WHERE table_id = ? AND writer_id = ? "
+                    "AND writer_seq = ?",
+                    (table_id, writer_id, seq),
+                ).fetchone()
+                is not None
+            )
+            claimed = (
+                connection.execute(
+                    "SELECT 1 FROM table_writers WHERE table_id = ? AND writer_id = ? "
+                    "AND ended = 0 LIMIT 1",
+                    (table_id, writer_id),
+                ).fetchone()
+                is not None
+            )
             outcome, state = reap_seq(
                 state.model_copy(update={"committed": committed, "claimed": claimed}), owner
             )
@@ -821,14 +900,29 @@ class LocalTableCatalog:
 
 
 _INFO_SELECT = (
-    "SELECT t.name, t.id, t.schema_sha256, t.definition, t.latest_version, t.rows, t.bytes, "
+    "SELECT t.name, t.id, t.schema_sha256, COALESCE((SELECT v.definition FROM table_versions v "
+    "WHERE v.table_id = t.id AND v.definition IS NOT NULL ORDER BY v.version DESC LIMIT 1), "
+    "t.definition), t.latest_version, t.rows, t.bytes, "
     "t.files, (SELECT COUNT(*) FROM table_holds h WHERE h.table_id = t.id), t.created_at, "
-    "t.updated_at FROM tables t"
+    "t.updated_at, t.append_only FROM tables t"
 )
 
 
 def _table_info(row: tuple[object, ...]) -> TableInfo:
-    name, table_id, digest, definition, latest, rows, size, files, holds, created, updated = row
+    (
+        name,
+        table_id,
+        digest,
+        definition,
+        latest,
+        rows,
+        size,
+        files,
+        holds,
+        created,
+        updated,
+        append_only,
+    ) = row
     if not isinstance(definition, str) or not isinstance(created, str):
         raise TypeError("catalog row has the wrong shape")
     if not isinstance(updated, str):
@@ -846,8 +940,21 @@ def _table_info(row: tuple[object, ...]) -> TableInfo:
             "holds": holds,
             "created_at": datetime.fromisoformat(created),
             "updated_at": datetime.fromisoformat(updated),
+            "append_only": append_only,
         }
     )
+
+
+def _definition_at(
+    connection: sqlite3.Connection, table_id: str, version: int, registered: TableDefinition
+) -> TableDefinition:
+    """The definition at ``version``: the last replace that changed it, else ``registered``."""
+    row = connection.execute(
+        "SELECT definition FROM table_versions WHERE table_id = ? AND version <= ? "
+        "AND definition IS NOT NULL ORDER BY version DESC LIMIT 1",
+        (table_id, version),
+    ).fetchone()
+    return registered if row is None else TableDefinition.model_validate_json(row[0])
 
 
 def _table_id(connection: sqlite3.Connection | None, name: str) -> str:
@@ -895,6 +1002,13 @@ def _migrate(connection: sqlite3.Connection) -> None:
                 "ON DELETE CASCADE, writer_id TEXT NOT NULL, seq INTEGER NOT NULL, "
                 "state TEXT NOT NULL, PRIMARY KEY (table_id, writer_id, seq))"
             )
+            version = 2
+        if version == 2:
+            # Data-flow tables (replaced, never append-only) and a replace's new schema.
+            connection.execute(
+                "ALTER TABLE tables ADD COLUMN append_only INTEGER NOT NULL DEFAULT 1"
+            )
+            connection.execute("ALTER TABLE table_versions ADD COLUMN definition TEXT")
             connection.execute(f"PRAGMA user_version = {CATALOG_SCHEMA_VERSION}")
         elif version != CATALOG_SCHEMA_VERSION:
             raise RuntimeError(

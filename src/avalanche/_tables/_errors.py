@@ -41,6 +41,13 @@ class SeqCommittedError(TableError):
     """A commit for a (writer, seq) that is already committed."""
 
 
+class ParentMovedError(TableError):
+    """A replace commit whose parent is no longer the table's latest version.
+
+    Replaced tables have one writer, so a replace never retries on a newer parent.
+    """
+
+
 class TableScopeError(TableError, RuntimeError):
     """Tables used outside a run on the local operator."""
 

@@ -160,6 +160,30 @@ def next_commit(
     )
 
 
+def replace_commit(
+    table_id: str,
+    parent: int,
+    schema_sha256: str,
+    files: tuple[CommitFile, ...],
+    retire: tuple[str, ...],
+    consumes: dict[str, int],
+    writer: CommitWriter,
+) -> CommitRecord:
+    """The replace commit on ``parent``: retires ``retire`` (all live files), adds ``files``."""
+    return CommitRecord(
+        table=table_id,
+        version=parent + 1,
+        parent=parent,
+        op="replace",
+        add=files,
+        retire=retire,
+        schema_sha256=schema_sha256,
+        consumes=consumes,
+        writer=writer,
+        committed_at=utc_now(),
+    )
+
+
 @dataclass(frozen=True)
 class RegisteredTable:
     """A table as a run uses it: its id, name and schema digest."""
@@ -167,6 +191,16 @@ class RegisteredTable:
     id: str
     name: str
     schema_sha256: str
+
+
+@dataclass(frozen=True)
+class TableLayout:
+    """A schema as a table version stores it: digest, columns, Arrow and Delta schemas."""
+
+    schema_sha256: str
+    columns: tuple[TableColumn, ...]
+    arrow_schema: str
+    delta_schema: str
 
 
 @dataclass(frozen=True)
@@ -231,6 +265,8 @@ class TableInfo(_Record):
     created_at: datetime
     updated_at: datetime
     """The last commit's time, or the creation time before any commit."""
+    append_only: bool = True
+    """Whether commits only append (``delta.appendOnly``); data-flow tables are replaced."""
 
 
 class TableHold(_Record):
