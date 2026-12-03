@@ -712,6 +712,22 @@ class StartRunResponseV2(_message.Message):
     key_json: str
     def __init__(self, run_id: _Optional[str] = ..., read_state: _Optional[str] = ..., key_json: _Optional[str] = ...) -> None: ...
 
+class RefreshDataflowRequestV2(_message.Message):
+    __slots__ = ("name", "full")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    FULL_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    full: bool
+    def __init__(self, name: _Optional[str] = ..., full: bool = ...) -> None: ...
+
+class RefreshDataflowResponseV2(_message.Message):
+    __slots__ = ("run_id", "queued_follow_up")
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    QUEUED_FOLLOW_UP_FIELD_NUMBER: _ClassVar[int]
+    run_id: str
+    queued_follow_up: bool
+    def __init__(self, run_id: _Optional[str] = ..., queued_follow_up: bool = ...) -> None: ...
+
 class CancelRunRequestV2(_message.Message):
     __slots__ = ("run_id",)
     RUN_ID_FIELD_NUMBER: _ClassVar[int]

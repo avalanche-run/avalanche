@@ -3,22 +3,40 @@
 Each ``@table`` function computes one named table from its inputs: other tables of
 the same data flow (positional calls in the ``@dataflow`` body) and tables outside it
 (``<Table>.read()`` parameter defaults). A data flow is discovered like a workflow;
-its descriptor carries a ``DataflowSpec``. Refreshing a data flow is not built yet.
+its descriptor carries a ``DataflowSpec``; the operator runs each refresh.
 """
 
 from __future__ import annotations
 
+import hashlib
 import inspect
+import sys
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from functools import update_wrapper
+from functools import update_wrapper, wraps
 from typing import Literal, overload
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ._tables._models import TABLE_NAME_PATTERN, check_table_name
-from ._tables._schema import TableSchema
+from ._tables._errors import TableNotFoundError, TableSchemaError, TableScopeError
+from ._tables._models import (
+    TABLE_NAME_PATTERN,
+    CommitFile,
+    CommitWriter,
+    TableLayout,
+    check_table_name,
+    data_key,
+)
+from ._tables._schema import (
+    TableSchema,
+    arrow_schema_of,
+    columns_of,
+    conform,
+    delta_layout,
+    encode_schema,
+)
+from ._tables._scope import require_table_scope
 from ._tables._table import TableRead
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
 from .machine_spec import _valid_reaction_cron
@@ -33,6 +51,10 @@ type TableKind = Literal["table", "streaming_table"]
 
 class DataflowDefinitionError(ValueError):
     """A data flow or one of its tables is declared in a way that cannot run."""
+
+
+class DataflowNotFoundError(LookupError):
+    """No data flow has the given name."""
 
 
 class DataflowTableSpec(BaseModel):
@@ -101,15 +123,24 @@ class TableFunction:
         self.schema = schema
         self.kind: TableKind = kind
         fn.__signature__ = signature  # type: ignore[attr-defined]
-        self.node = Node(
-            fn,
-            NodeType.STEP,
-            step_interface=step_interface_for_function(fn, namespace),
-        )
-        self.reads = tuple(
-            parameter.default.table.name
+        self.inputs: tuple[str, ...] = ()  # tables of the same data flow; set by _build
+        self.table_reads = tuple(
+            parameter.default
             for parameter in signature.parameters.values()
             if isinstance(parameter.default, TableRead)
+        )
+        self.reads = tuple(read.table.name for read in self.table_reads)
+
+        @wraps(fn)
+        def refresh_step(*args: object, **kwargs: object) -> object:
+            output = fn(*args, **kwargs)
+            commit_output(self, output)
+            return output
+
+        self.node = Node(
+            refresh_step,
+            NodeType.STEP,
+            step_interface=step_interface_for_function(fn, namespace),
         )
 
     def __call__(self, *upstream: NodeFuture) -> NodeFuture:
@@ -157,9 +188,21 @@ class DataflowWorkflow(Workflow):
     """The graph of a data flow: one step per table. Only a refresh runs it."""
 
     dataflow_spec: DataflowSpec
+    table_functions: tuple[TableFunction, ...]
 
     def run(self, *args: object, **kwargs: object):  # type: ignore[override]
-        raise DataflowDefinitionError("refreshing a data flow is not available yet")
+        """Run one refresh; only the operator calls it, inside the refresh run's scope.
+
+        Before the first step, it pins the latest version of every external input
+        for the refresh run, so every step reads the same versions.
+        """
+        scope = require_table_scope()
+        for function in self.table_functions:
+            for read in function.table_reads:
+                if read.version is None:
+                    registered = scope.registered(read.table)
+                    scope.catalog.hold(scope.holder, registered.id, scope.run_id, None)
+        return super().run(*args, **kwargs)
 
 
 class Dataflow:
@@ -220,6 +263,9 @@ class Dataflow:
             name=self.name,
         )
         workflow.dataflow_spec = _spec(self, capture.tables, context.graph)
+        workflow.table_functions = tuple(capture.tables.values())
+        for entry in workflow.dataflow_spec.tables:
+            capture.tables[entry.node_id].inputs = entry.inputs
         return workflow
 
 
@@ -280,6 +326,92 @@ def _dependency_order(flow: str, inputs: dict[str, list[str]]) -> tuple[str, ...
         for sources in remaining.values():
             sources.difference_update(ready)
     return tuple(order)
+
+
+def commit_output(function: TableFunction, output: object) -> None:
+    """Commit a refresh step's output as the next version of ``function``'s table.
+
+    One ``replace`` commit: it retires every file of the latest version and records
+    in ``consumes`` the version of each input it read (external inputs at the
+    refresh's pins, tables of the data flow at their version from this refresh).
+    """
+    import pyarrow as pa
+
+    from avalanche._frames import parquet_bytes, schema_digest, split_table
+    from avalanche.runtime.context import get_current_run_context
+
+    scope = require_table_scope()
+    context = get_current_run_context()
+    if context is None or context.node_id is None:
+        raise TableScopeError("a data-flow table is committed from inside its refresh step")
+    polars = sys.modules.get("polars")
+    if function.schema is not None:
+        schema = arrow_schema_of(function.schema)
+    elif isinstance(output, (pa.Table, pa.RecordBatch)):
+        schema = output.schema
+    elif polars is not None and isinstance(output, polars.DataFrame):
+        schema = output.to_arrow().schema
+    elif isinstance(output, (list, tuple)) and output and isinstance(output[0], BaseModel):
+        schema = arrow_schema_of(type(output[0]))
+    else:
+        raise TableSchemaError(
+            f"table {function.name!r}: return a pl.DataFrame, pa.Table, pa.RecordBatch or "
+            f"a non-empty list of models (or give a schema), not {type(output).__name__}"
+        )
+    data = conform(output, schema, function.name)
+    delta_schema, storage = delta_layout(schema, function.name)
+    layout = TableLayout(
+        schema_digest(schema), columns_of(schema), encode_schema(schema), delta_schema
+    )
+    catalog = scope.catalog
+    try:
+        info = catalog.table(function.name)
+        table_id, parent = info.table_id, info.latest_version
+    except TableNotFoundError:
+        registered = catalog.register(
+            function.name,
+            layout.schema_sha256,
+            layout.columns,
+            layout.arrow_schema,
+            layout.delta_schema,
+            append_only=False,
+        )
+        table_id, parent = registered.id, 0
+    consumes = {
+        read.table.name: catalog.hold(
+            scope.holder, scope.registered(read.table).id, scope.run_id, read.version
+        )
+        for read in function.table_reads
+        if read.table.name not in function.inputs
+    }
+    consumes.update({name: catalog.table(name).latest_version for name in function.inputs})
+    identity = "\0".join((scope.run_id, context.node_id, table_id))
+    writer_id = "w_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+    if catalog.writer_commits(table_id, writer_id):
+        return  # this step's commit landed in an attempt whose reply was lost
+    if not data.schema.equals(storage):
+        data = data.cast(storage)
+    files = []
+    for part, piece in enumerate(split_table(data) if data.num_rows else ()):
+        key = data_key(writer_id, 0, part)
+        content = parquet_bytes(piece)
+        catalog.put_data(table_id, key, content)
+        files.append(
+            CommitFile(
+                key=key,
+                bytes=len(content),
+                rows=piece.num_rows,
+                sha256=hashlib.sha256(content).hexdigest(),
+            )
+        )
+    catalog.commit_replace(
+        table_id,
+        parent,
+        files,
+        consumes,
+        CommitWriter(id=writer_id, run=scope.run_id, step=context.node_id, seq=0),
+        layout,
+    )
 
 
 def check_table_owners(specs: Iterable[DataflowSpec]) -> None:

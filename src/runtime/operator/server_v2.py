@@ -22,6 +22,7 @@ import grpc
 from pydantic_core import to_jsonable_python
 from ulid import ULID
 
+from avalanche._dataflow import DataflowNotFoundError
 from avalanche._frames import MAX_PREVIEW_ROWS, FrameRef
 from avalanche.integrations.providers import (
     ProviderNotInstalledError,
@@ -879,7 +880,8 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
                         setattr(message, name, row[name])
             message.key_json = row["key"] or ""
             message.read_state = row["read_state"]
-            message.kind = "machine" if row["is_machine"] else "flow"
+            if row["is_machine"]:
+                message.kind = "machine"  # otherwise the run's own: "flow" or "dataflow"
             messages.append(message)
         return messages
 
@@ -1351,6 +1353,19 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         except ValueError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         return workflow_info_to_v2(info)
+
+    def RefreshDataflow(self, request, context):  # noqa: N802
+        if not request.name:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "name is required")
+        try:
+            answer = self._op.refresh_dataflow(request.name, full=request.full)
+        except AmbiguousWorkflow as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, _ambiguous_detail(exc))
+        except (UnknownWorkflow, DataflowNotFoundError) as exc:
+            context.abort(grpc.StatusCode.NOT_FOUND, exc.args[0])
+        return pb.RefreshDataflowResponseV2(
+            run_id=answer.run_id, queued_follow_up=answer.queued_follow_up
+        )
 
     def StageInputFile(self, request, context):  # noqa: N802
         if not request.workflow_selector:

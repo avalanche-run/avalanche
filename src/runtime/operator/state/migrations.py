@@ -667,6 +667,37 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=22,
+        name="data flow refreshes",
+        statements=(
+            # One row per data flow: the refresh running now, whether one more refresh
+            # follows it, and the generation every change compares and bumps.
+            # follow_up_not_before is reserved for follow-ups with a backoff (always null).
+            """
+            CREATE TABLE dataflows (
+                name TEXT PRIMARY KEY,
+                running TEXT,
+                follow_up INTEGER NOT NULL CHECK (follow_up IN (0, 1)),
+                generation INTEGER NOT NULL CHECK (generation >= 0),
+                follow_up_not_before REAL
+            ) STRICT
+            """,
+            # Each refresh run, its data flow and what started it.
+            """
+            CREATE TABLE dataflow_refreshes (
+                run_id TEXT PRIMARY KEY REFERENCES runs (run_id) ON DELETE CASCADE,
+                dataflow TEXT NOT NULL,
+                trigger TEXT NOT NULL CHECK (trigger IN
+                    ('schedule', 'commit', 'manual', 'follow_up')),
+                full_refresh INTEGER NOT NULL CHECK (full_refresh IN (0, 1))
+            ) STRICT
+            """,
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

@@ -36,6 +36,7 @@ from uuid import uuid4
 from pydantic import JsonValue
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
+from avalanche._dataflow import DataflowNotFoundError
 from avalanche._frames import (
     LAKE_FOLDER_NAME,
     FramePreview,
@@ -78,6 +79,7 @@ from avalanche.step_interface import StepInterface
 
 from ._signals import shutdown_cleanup
 from .catalog_connections import resolve_catalog_connections
+from .dataflows import DataflowRefreshes, RefreshAnswer, RefreshTrigger
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
     WorkflowDiscoveryError,
@@ -771,6 +773,9 @@ class Operator:
             self._step_outputs = StepOutputStore(self._state_store)
             self._frame_lake = FrameLake(self._state_store.path)
             self._tables = LocalTableCatalog(self._frame_lake.root)
+            self._dataflows = DataflowRefreshes(
+                self._state_store, self._start_refresh, self._tables.release_holds
+            )
             self._notification_stop_enqueued = False
             self._notification_shutdown_thread: threading.Thread | None = None
             self._notification_queue: queue.Queue[_RunNotifications | None] = queue.Queue()
@@ -829,6 +834,12 @@ class Operator:
                     _resume=True,
                     _machine_state_entry=machine,
                 )
+            self._dataflows.repair(
+                lambda run_id: (
+                    run_id not in self._runs
+                    or self._runs[run_id].status in TERMINAL_RUN_STATUSES
+                )
+            )
             if watch and self._workflow_paths:
                 self._start_watcher()
             if schedule and self._workflow_paths:
@@ -2193,6 +2204,7 @@ class Operator:
         _machine_state_entry: InstanceRecord | None = None,
         _key_claim: list[JsonValue] | None = None,
         _resume: bool = False,
+        _refresh: bool = False,
         rerun: Rerun | None = None,
     ) -> str:
         """Publish a requesting run, then prepare it asynchronously.
@@ -2238,8 +2250,8 @@ class Operator:
             and workflow_revision(descriptor_to_info(descriptor)) != expected_version
         ):
             raise ValueError("Workflow version changed; reload the start form")
-        if descriptor.kind == "dataflow":
-            raise ValueError("Refreshing a data flow is not available yet")
+        if (descriptor.kind == "dataflow") != _refresh:
+            raise ValueError(f"{flow_name}: a data flow runs only as a refresh, and only it")
         if (descriptor.machine_spec_json or descriptor.key_fields) and (
             _machine_state_entry is None and _key_claim is None and not _resume
         ):
@@ -2410,6 +2422,7 @@ class Operator:
                         workflow_id=descriptor.workflow_id,
                         workflow_display_name=descriptor.display_name,
                         rerun_of_run_id=None if rerun is None else rerun.run_id,
+                        kind="dataflow" if _refresh else "flow",
                     )
                 )
                 self._runs[run_id] = run
@@ -2498,6 +2511,37 @@ class Operator:
                 accounts_parent.close()
             _close_event_queue(event_queue)
             raise
+
+    def refresh_dataflow(self, name: str, *, full: bool = False) -> RefreshAnswer:
+        """Refresh data flow ``name`` now, or queue one follow-up if a refresh runs."""
+        descriptor = self._registry.resolve(name)
+        if descriptor.kind != "dataflow":
+            raise DataflowNotFoundError(f"{name} is not a data flow")
+        return self._dataflows.trigger(descriptor.display_name, "manual", full=full)
+
+    def _start_refresh(
+        self, name: str, run_id: str, trigger: RefreshTrigger, full: bool
+    ) -> None:
+        self.start_run(
+            name,
+            TriggerKind.SCHEDULED if trigger == "schedule" else TriggerKind.MANUAL,
+            run_id=run_id,
+            _refresh=True,
+        )
+        with self._state_store.transaction() as connection:
+            connection.execute(
+                "INSERT INTO dataflow_refreshes (run_id, dataflow, trigger, full_refresh) "
+                "VALUES (?, ?, ?, ?)",
+                (run_id, name, trigger, int(full)),
+            )
+
+    def _refresh_ended(self, run_id: str) -> None:
+        """A run ended: if it was a refresh, free its data flow and start the follow-up."""
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is None or run.kind != "dataflow" or self._closed:
+                return
+        self._dataflows.ended(run_id)
 
     def _resume_results(self, run_id: str) -> dict[str, str]:
         with self._state_store.transaction() as connection:
@@ -2938,6 +2982,7 @@ class Operator:
         _close_event_queue(handle.event_queue)
         if notifications is not None:
             self._wait_for_notifications(notifications)
+        self._refresh_ended(run_id)
         if isinstance(handle, _MachineRunHandle):
             self._machine_host.queue.put(handle.finished("failed"))
 
@@ -3655,6 +3700,7 @@ class Operator:
                     and not self._closed
                 ):
                     self._machine_host.queue.put(handle.state_entry_finished)
+                self._refresh_ended(run_id)
 
     def _apply_event(
         self,

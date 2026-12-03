@@ -50,6 +50,9 @@ service OperatorServiceV2 {
   // its runs start with. The state is kept in operator memory only and resets to
   // the startup default (disabled, default input) on restart.
   rpc SetScheduleEnabled(SetScheduleEnabledRequestV2) returns (FlowInfoV2);
+  // Refresh a data flow now. When a refresh is already running, queue one
+  // follow-up refresh instead (any number of requests queue exactly one).
+  rpc RefreshDataflow(RefreshDataflowRequestV2) returns (RefreshDataflowResponseV2);
   // Save one file for a workflow input field and return the attachment that
   // StartRun and SetScheduleEnabled accept in input_files. Staged files live in
   // the operator's staging folder; ones no run or schedule used expire.
@@ -455,6 +458,16 @@ message StartRunResponseV2 {
   string run_id = 1;
   string read_state = 2; // retained | expired
   string key_json = 3; // absent for unkeyed runs
+}
+
+message RefreshDataflowRequestV2 {
+  string name = 1;
+  bool full = 2; // recompute every table, even those whose inputs did not change
+}
+
+message RefreshDataflowResponseV2 {
+  string run_id = 1; // the refresh started, or the running one a follow-up waits for
+  bool queued_follow_up = 2;
 }
 
 message CancelRunRequestV2 {

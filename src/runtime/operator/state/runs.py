@@ -135,6 +135,7 @@ class _RunRow(BaseModel):
     revision: PositiveInt
     activity_sequence: NonNegativeInt
     is_machine: int
+    is_dataflow: int
     open_waits: str
     running_outside_wait: NonNegativeInt
     error_code: str | None
@@ -408,7 +409,9 @@ class RunsTable:
         runs = []
         for row in connection.execute(
             f"SELECT run_id, {', '.join(_STATE_COLUMNS)}, process_group, process_started, "
-            "process_booted, machine_json IS NOT NULL AS is_machine "
+            "process_booted, machine_json IS NOT NULL AS is_machine, "
+            "EXISTS (SELECT 1 FROM dataflow_refreshes d WHERE d.run_id = runs.run_id) "
+            "AS is_dataflow "
             f"FROM {_RUNS} ORDER BY created_sequence, run_id"
         ):
             run_row = row_model(_RunRow, row, table=_RUNS)
@@ -528,7 +531,7 @@ def _loaded_run(row: _RunRow, node_rows: Collection[_NodeRow]) -> LoadedRun:
         run_id=row.run_id,
         flow_name=row.flow_name,
         status=row.status,
-        kind="machine" if row.is_machine else "flow",
+        kind="machine" if row.is_machine else "dataflow" if row.is_dataflow else "flow",
         open_waits=json_value(_OPEN_WAITS, row.open_waits, table=_RUNS, column="open_waits"),
         running_outside_wait=row.running_outside_wait,
         error_code=row.error_code,

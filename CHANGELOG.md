@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Internal, not exported yet: the local operator refreshes data flows. A
+  refresh is one run of kind `dataflow` with one step per table; it pins the
+  latest version of every table it reads from outside before its first step,
+  and each step writes its table as a replace commit that records the input
+  versions it read. One refresh runs at a time per data flow: a refresh asked
+  for while one runs queues exactly one follow-up, however many requests arrive.
+  The operator's gRPC service gains `RefreshDataflow`. A refresh in flight when
+  the operator stops fails on restart, and a queued follow-up then starts.
+  Rollback note: the state database gains two tables (state schema version 22),
+  which an earlier release refuses.
+
 - The local operator deletes a replaced table version's data files 7 days after
   it was replaced, unless a run still holds a version that lists them; it checks
   at start and every 10 minutes, and `ava table cleanup` runs a sweep now. Only

@@ -1099,6 +1099,32 @@ export interface StartRunResponseV2 {
     keyJson: string; // absent for unkeyed runs
 }
 /**
+ * @generated from protobuf message avalanche.operator.RefreshDataflowRequestV2
+ */
+export interface RefreshDataflowRequestV2 {
+    /**
+     * @generated from protobuf field: string name = 1
+     */
+    name: string;
+    /**
+     * @generated from protobuf field: bool full = 2
+     */
+    full: boolean; // recompute every table, even those whose inputs did not change
+}
+/**
+ * @generated from protobuf message avalanche.operator.RefreshDataflowResponseV2
+ */
+export interface RefreshDataflowResponseV2 {
+    /**
+     * @generated from protobuf field: string run_id = 1
+     */
+    runId: string; // the refresh started, or the running one a follow-up waits for
+    /**
+     * @generated from protobuf field: bool queued_follow_up = 2
+     */
+    queuedFollowUp: boolean;
+}
+/**
  * @generated from protobuf message avalanche.operator.CancelRunRequestV2
  */
 export interface CancelRunRequestV2 {
@@ -6041,6 +6067,116 @@ class StartRunResponseV2$Type extends MessageType<StartRunResponseV2> {
  */
 export const StartRunResponseV2 = new StartRunResponseV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class RefreshDataflowRequestV2$Type extends MessageType<RefreshDataflowRequestV2> {
+    constructor() {
+        super("avalanche.operator.RefreshDataflowRequestV2", [
+            { no: 1, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "full", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RefreshDataflowRequestV2>): RefreshDataflowRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.name = "";
+        message.full = false;
+        if (value !== undefined)
+            reflectionMergePartial<RefreshDataflowRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RefreshDataflowRequestV2): RefreshDataflowRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string name */ 1:
+                    message.name = reader.string();
+                    break;
+                case /* bool full */ 2:
+                    message.full = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RefreshDataflowRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string name = 1; */
+        if (message.name !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.name);
+        /* bool full = 2; */
+        if (message.full !== false)
+            writer.tag(2, WireType.Varint).bool(message.full);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.RefreshDataflowRequestV2
+ */
+export const RefreshDataflowRequestV2 = new RefreshDataflowRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RefreshDataflowResponseV2$Type extends MessageType<RefreshDataflowResponseV2> {
+    constructor() {
+        super("avalanche.operator.RefreshDataflowResponseV2", [
+            { no: 1, name: "run_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "queued_follow_up", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RefreshDataflowResponseV2>): RefreshDataflowResponseV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.runId = "";
+        message.queuedFollowUp = false;
+        if (value !== undefined)
+            reflectionMergePartial<RefreshDataflowResponseV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RefreshDataflowResponseV2): RefreshDataflowResponseV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string run_id */ 1:
+                    message.runId = reader.string();
+                    break;
+                case /* bool queued_follow_up */ 2:
+                    message.queuedFollowUp = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RefreshDataflowResponseV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string run_id = 1; */
+        if (message.runId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.runId);
+        /* bool queued_follow_up = 2; */
+        if (message.queuedFollowUp !== false)
+            writer.tag(2, WireType.Varint).bool(message.queuedFollowUp);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.RefreshDataflowResponseV2
+ */
+export const RefreshDataflowResponseV2 = new RefreshDataflowResponseV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class CancelRunRequestV2$Type extends MessageType<CancelRunRequestV2> {
     constructor() {
         super("avalanche.operator.CancelRunRequestV2", [
@@ -10234,6 +10370,7 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "DisconnectIntegration", options: {}, I: DisconnectIntegrationRequestV2, O: IntegrationStatusV2 },
     { name: "GetIntegrationIcon", options: {}, I: GetIntegrationIconRequestV2, O: IntegrationIconV2 },
     { name: "SetScheduleEnabled", options: {}, I: SetScheduleEnabledRequestV2, O: FlowInfoV2 },
+    { name: "RefreshDataflow", options: {}, I: RefreshDataflowRequestV2, O: RefreshDataflowResponseV2 },
     { name: "StageInputFile", options: {}, I: StageInputFileRequestV2, O: FileAttachmentV2 },
     { name: "StageInputWorkspace", clientStreaming: true, options: {}, I: StageInputWorkspaceRequestV2, O: StagedInputWorkspaceV2 },
     { name: "ListRunSummaries", options: {}, I: ListRunSummariesRequestV2, O: RunSummaryPageV2 },
