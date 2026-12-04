@@ -42,6 +42,7 @@ from ..models import (
     WorkflowTopology,
 )
 from ..run_processes import RunProcess
+from ..run_topology import child_label
 from ..step_io import StepIo
 from .errors import StateRowError
 from .rows import json_column, json_value, row_model
@@ -565,6 +566,9 @@ def _loaded_run(row: _RunRow, node_rows: Collection[_NodeRow]) -> LoadedRun:
             node_type=node.node_type,
             map_parent=node.map_parent,
             map_index=node.map_index,
+            label=None
+            if node.map_parent is None or node.map_index is None
+            else child_label(run.topology, node.map_parent, node.map_index),
             reused_from_run_id=node.reused_from_run_id,
             skip_reason=node.skip_reason,
             # The three columns are written together, from a step's first retry on.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import signal
 import socket
@@ -25,6 +26,7 @@ from runtime.operator.input_files import InputFileStaging, StagedInputFile
 from runtime.operator.models import (
     NodeState,
     NodeStatus,
+    NodeStatusChanged,
     RunInput,
     RunState,
     RunStatus,
@@ -144,6 +146,19 @@ def edit(item):
 @ava.workflow
 def mapped():
     return edit.map(scale.map(items()))
+@ava.step
+def slow(item):
+    import time
+    time.sleep(0.15)
+    return item
+@ava.workflow
+def limited():
+    # Internal map fields, set the way a refresh run's mapped step sets them.
+    future = slow.map([f"in/{v}" for v in range(20)], max_items=20)
+    future.map_spec = future.map_spec.model_copy(
+        update={"max_parallel": 4, "item_labels": tuple(f"tbl/{v}" for v in range(20))}
+    )
+    return future
 """
 
 
@@ -246,6 +261,31 @@ def test_mapped_run_topology_and_item_metadata_survive_restart(tmp_path):
         assert run.status is RunStatus.SUCCESS
         assert run.expansions == {"scale_1": 3, "edit_1": 3}
         assert run.nodes["edit_1[2]"].map_index == 2
+        # A limited, labelled map: replay node events in order and count the
+        # children running at once.
+        updates = operator.subscribe_operator_updates()
+        limited_id = operator.start_run("limited")
+        running: set[str] = set()
+        peak = 0
+        deadline = time.monotonic() + 120
+        while operator.get_run(limited_id).status not in _TERMINAL or not updates.empty():
+            assert time.monotonic() < deadline
+            try:
+                envelope = updates.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            change = envelope.update.change
+            if isinstance(change, NodeStatusChanged) and change.node_id.startswith("slow_1["):
+                if change.status is NodeStatus.RUNNING:
+                    running.add(change.node_id)
+                else:
+                    running.discard(change.node_id)
+                peak = max(peak, len(running))
+        assert peak == 4
+        limited = operator.get_run(limited_id)
+        assert limited.status is RunStatus.SUCCESS
+        labels = [f"tbl/{i}" for i in range(20)]
+        assert [limited.nodes[f"slow_1[{i}]"].label for i in range(20)] == labels
     finally:
         operator.close()
     restarted = _operator(path, db)
@@ -256,6 +296,9 @@ def test_mapped_run_topology_and_item_metadata_survive_restart(tmp_path):
         assert restored.nodes["edit_1[2]"].map_parent == "edit_1"
         assert restored.nodes["edit_1[2]"].map_index == 2
         assert set(restored.nodes) == set(run.nodes)
+        limited = restarted.get_run(limited_id)
+        assert [limited.nodes[f"slow_1[{i}]"].label for i in range(20)] == labels
+        assert limited.nodes["slow_1[7]"].name.endswith("[tbl/7]")
     finally:
         restarted.close()
 

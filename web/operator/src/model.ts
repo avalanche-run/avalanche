@@ -389,6 +389,8 @@ export const RunSummaryMsg = {
 export interface NodeSnapshotMsg {
   mapParent?: string;
   mapIndex?: number;
+  /** Mapped children only: the item's display label, when the map declares labels. */
+  label?: string;
   /**
    * @generated from protobuf field: string node_id = 1
    */

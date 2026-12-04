@@ -16,6 +16,10 @@ class MapSpec(BaseModel):
     max_items: int = Field(ge=0, le=HARD_CAP)
     inherited: bool
     fail_fast: bool
+    # Internal, not on public ``.map()``: the most children released at once, and
+    # one display label per item. Unset means no limit and index names.
+    max_parallel: int | None = Field(default=None, ge=1, le=HARD_CAP)
+    item_labels: tuple[str, ...] | None = Field(default=None, max_length=HARD_CAP)
 
 
 class NodesExpanded(BaseModel):

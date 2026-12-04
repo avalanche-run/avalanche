@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The local operator can cap how many items of one mapped step run at once and
+  give each item a display label; the run view names the item by its label
+  (`step[label]`). Both are internal for now (not on `.map()`); the coming
+  streaming tables use them to run one item per input commit.
+
 - Internal, not exported yet: streaming-table commits. Each commit records the
   table's position (which input commits it has done), and a unit commit for an
   input commit that is already done is refused with `AlreadyConsumedError`, so

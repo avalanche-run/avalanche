@@ -153,6 +153,14 @@ class DynamicMaps[T]:
                     )
                     self.emit_failure(parent, error)
                     raise error
+                labels = future.map_spec.item_labels
+                if labels is not None and len(labels) != n:
+                    error = ValueError(
+                        f"{future.node.name}: map_label_mismatch {len(labels)} labels "
+                        f"for {n} items"
+                    )
+                    self.emit_failure(parent, error)
+                    raise error
                 group.n = n
                 self.publish(parent, (), n)
                 if self.hooks and self.hooks.on_node_start:
@@ -161,9 +169,17 @@ class DynamicMaps[T]:
             n = group.n
             assert n is not None
             ids = []
+            # A limited map releases a child only while fewer than max_parallel of
+            # its created children are unfinished.
+            finished = self.completed | self.failed | self.skipped
+            room = future.map_spec.max_parallel
+            if room is not None:
+                room -= sum(f"{parent}[{index}]" not in finished for index in group.created)
             for index in range(n):
                 if index in group.created:
                     continue
+                if room is not None and room <= 0:
+                    break
                 upstream_items = {f"{source}[{index}]" for source in mapped_sources}
                 # An item whose upstream item was skipped is created; the scheduler
                 # then skips it in turn.
@@ -190,6 +206,8 @@ class DynamicMaps[T]:
                 group.created.add(index)
                 self.children[child_id] = (parent, index)
                 ids.append(child_id)
+                if room is not None:
+                    room -= 1
             if ids:
                 if mapped_sources:
                     self.ready[0:0] = ids

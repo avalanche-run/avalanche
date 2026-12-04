@@ -1659,6 +1659,7 @@ class Operator:
                 name=node.name,
                 map_parent=node.map_parent,
                 map_index=node.map_index,
+                label=node.label,
                 node_type=node.node_type,
                 status=node.status,
                 started_at=node.started_at,

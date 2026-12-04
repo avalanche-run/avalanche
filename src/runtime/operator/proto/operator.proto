@@ -304,6 +304,10 @@ message MapSpecV2 {
   uint32 max_items = 3;
   bool inherited = 4;
   bool fail_fast = 5;
+  // Internal map fields: the most children released at once, and one display
+  // label per item. Unset or empty means no limit and index names.
+  optional uint32 max_parallel = 6;
+  repeated string item_labels = 7;
 }
 
 message WorkflowTopologyV2 {
@@ -643,6 +647,8 @@ message NodeSnapshotV2 {
   optional uint32 max_attempts = 18;
   // The previous attempt's error, when the current attempt is a retry.
   optional string last_attempt_error = 19;
+  // Mapped children only: the item's display label, when the map declares labels.
+  optional string label = 20;
 }
 
 enum StepValuePreviewKindV2 {

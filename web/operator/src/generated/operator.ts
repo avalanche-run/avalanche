@@ -687,6 +687,17 @@ export interface MapSpecV2 {
      * @generated from protobuf field: bool fail_fast = 5
      */
     failFast: boolean;
+    /**
+     * Internal map fields: the most children released at once, and one display
+     * label per item. Unset or empty means no limit and index names.
+     *
+     * @generated from protobuf field: optional uint32 max_parallel = 6
+     */
+    maxParallel?: number;
+    /**
+     * @generated from protobuf field: repeated string item_labels = 7
+     */
+    itemLabels: string[];
 }
 /**
  * @generated from protobuf message avalanche.operator.WorkflowTopologyV2
@@ -1629,6 +1640,12 @@ export interface NodeSnapshotV2 {
      * @generated from protobuf field: optional string last_attempt_error = 19
      */
     lastAttemptError?: string;
+    /**
+     * Mapped children only: the item's display label, when the map declares labels.
+     *
+     * @generated from protobuf field: optional string label = 20
+     */
+    label?: string;
 }
 /**
  * A bounded, display-only rendering of one value, never the value itself. Cut
@@ -4901,7 +4918,9 @@ class MapSpecV2$Type extends MessageType<MapSpecV2> {
             { no: 2, name: "broadcast_args", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "max_items", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 4, name: "inherited", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 5, name: "fail_fast", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 5, name: "fail_fast", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "max_parallel", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 7, name: "item_labels", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<MapSpecV2>): MapSpecV2 {
@@ -4911,6 +4930,7 @@ class MapSpecV2$Type extends MessageType<MapSpecV2> {
         message.maxItems = 0;
         message.inherited = false;
         message.failFast = false;
+        message.itemLabels = [];
         if (value !== undefined)
             reflectionMergePartial<MapSpecV2>(this, message, value);
         return message;
@@ -4934,6 +4954,12 @@ class MapSpecV2$Type extends MessageType<MapSpecV2> {
                     break;
                 case /* bool fail_fast */ 5:
                     message.failFast = reader.bool();
+                    break;
+                case /* optional uint32 max_parallel */ 6:
+                    message.maxParallel = reader.uint32();
+                    break;
+                case /* repeated string item_labels */ 7:
+                    message.itemLabels.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4962,6 +4988,12 @@ class MapSpecV2$Type extends MessageType<MapSpecV2> {
         /* bool fail_fast = 5; */
         if (message.failFast !== false)
             writer.tag(5, WireType.Varint).bool(message.failFast);
+        /* optional uint32 max_parallel = 6; */
+        if (message.maxParallel !== undefined)
+            writer.tag(6, WireType.Varint).uint32(message.maxParallel);
+        /* repeated string item_labels = 7; */
+        for (let i = 0; i < message.itemLabels.length; i++)
+            writer.tag(7, WireType.LengthDelimited).string(message.itemLabels[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7572,7 +7604,8 @@ class NodeSnapshotV2$Type extends MessageType<NodeSnapshotV2> {
             { no: 16, name: "skip_reason", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 17, name: "attempt", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 18, name: "max_attempts", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 19, name: "last_attempt_error", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 19, name: "last_attempt_error", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 20, name: "label", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<NodeSnapshotV2>): NodeSnapshotV2 {
@@ -7650,6 +7683,9 @@ class NodeSnapshotV2$Type extends MessageType<NodeSnapshotV2> {
                 case /* optional string last_attempt_error */ 19:
                     message.lastAttemptError = reader.string();
                     break;
+                case /* optional string label */ 20:
+                    message.label = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7719,6 +7755,9 @@ class NodeSnapshotV2$Type extends MessageType<NodeSnapshotV2> {
         /* optional string last_attempt_error = 19; */
         if (message.lastAttemptError !== undefined)
             writer.tag(19, WireType.LengthDelimited).string(message.lastAttemptError);
+        /* optional string label = 20; */
+        if (message.label !== undefined)
+            writer.tag(20, WireType.LengthDelimited).string(message.label);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

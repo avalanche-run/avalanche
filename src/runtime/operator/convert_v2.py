@@ -127,6 +127,8 @@ def workflow_topology_to_v2(topology: WorkflowTopology) -> pb.WorkflowTopologyV2
                 max_items=spec.max_items,
                 inherited=spec.inherited,
                 fail_fast=spec.fail_fast,
+                max_parallel=spec.max_parallel,
+                item_labels=spec.item_labels or (),
             )
             for key, spec in topology.map_specs
         },
@@ -511,6 +513,8 @@ def node_snapshot_to_v2(
     if node.map_parent is not None:
         message.map_parent = node.map_parent
         message.map_index = node.map_index
+    if node.label is not None:
+        message.label = node.label
     if node.running_elapsed_seconds is not None:
         message.running_elapsed_seconds = node.running_elapsed_seconds
     if node.error is not None:
@@ -991,6 +995,8 @@ def workflow_topology_from_v2(msg: pb.WorkflowTopologyV2) -> WorkflowTopology:
                     max_items=spec.max_items,
                     inherited=spec.inherited,
                     fail_fast=spec.fail_fast,
+                    max_parallel=spec.max_parallel if spec.HasField("max_parallel") else None,
+                    item_labels=tuple(spec.item_labels) or None,
                 ),
             )
             for key, spec in msg.map_specs.items()
@@ -1198,6 +1204,7 @@ def node_snapshot_from_v2(msg: pb.NodeSnapshotV2) -> NodeSnapshot:
         event_page_token=msg.activity_continuation.continuation_id,
         map_parent=msg.map_parent if msg.HasField("map_parent") else None,
         map_index=msg.map_index if msg.HasField("map_index") else None,
+        label=msg.label if msg.HasField("label") else None,
         running_elapsed_seconds=(
             msg.running_elapsed_seconds if msg.HasField("running_elapsed_seconds") else None
         ),

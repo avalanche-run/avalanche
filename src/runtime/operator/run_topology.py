@@ -4,7 +4,13 @@ from dataclasses import replace
 
 from avalanche.mapping import NodesExpanded
 
-from .models import NodeState, RunState
+from .models import NodeState, RunState, WorkflowTopology
+
+
+def child_label(topology: WorkflowTopology, parent: str, index: int) -> str | None:
+    """A mapped child's label comes from its map's persisted item labels."""
+    labels = dict(topology.map_specs)[parent].item_labels
+    return None if labels is None else labels[index]
 
 
 def expand_run(run: RunState, expansion: NodesExpanded) -> tuple[str, ...]:
@@ -30,12 +36,14 @@ def expand_run(run: RunState, expansion: NodesExpanded) -> tuple[str, ...]:
         raise ValueError("expansion contains duplicate indices")
     template = run.nodes[parent]
     for child, index in zip(expansion.children, indices, strict=True):
+        label = child_label(run.topology, parent, index)
         run.nodes[child] = NodeState(
             node_id=child,
-            name=f"{template.name}[{index}]",
+            name=f"{template.name}[{index if label is None else label}]",
             node_type=template.node_type,
             map_parent=parent,
             map_index=index,
+            label=label,
         )
     topology = run.topology
 

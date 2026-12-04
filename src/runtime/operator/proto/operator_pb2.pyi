@@ -442,18 +442,22 @@ class NodeEdgesV2(_message.Message):
     def __init__(self, children: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class MapSpecV2(_message.Message):
-    __slots__ = ("mapped_args", "broadcast_args", "max_items", "inherited", "fail_fast")
+    __slots__ = ("mapped_args", "broadcast_args", "max_items", "inherited", "fail_fast", "max_parallel", "item_labels")
     MAPPED_ARGS_FIELD_NUMBER: _ClassVar[int]
     BROADCAST_ARGS_FIELD_NUMBER: _ClassVar[int]
     MAX_ITEMS_FIELD_NUMBER: _ClassVar[int]
     INHERITED_FIELD_NUMBER: _ClassVar[int]
     FAIL_FAST_FIELD_NUMBER: _ClassVar[int]
+    MAX_PARALLEL_FIELD_NUMBER: _ClassVar[int]
+    ITEM_LABELS_FIELD_NUMBER: _ClassVar[int]
     mapped_args: _containers.RepeatedScalarFieldContainer[str]
     broadcast_args: _containers.RepeatedScalarFieldContainer[str]
     max_items: int
     inherited: bool
     fail_fast: bool
-    def __init__(self, mapped_args: _Optional[_Iterable[str]] = ..., broadcast_args: _Optional[_Iterable[str]] = ..., max_items: _Optional[int] = ..., inherited: bool = ..., fail_fast: bool = ...) -> None: ...
+    max_parallel: int
+    item_labels: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, mapped_args: _Optional[_Iterable[str]] = ..., broadcast_args: _Optional[_Iterable[str]] = ..., max_items: _Optional[int] = ..., inherited: bool = ..., fail_fast: bool = ..., max_parallel: _Optional[int] = ..., item_labels: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class WorkflowTopologyV2(_message.Message):
     __slots__ = ("node_ids", "graph", "node_types", "display_names", "agent_field_schemas_json", "agent_instruction_lines", "standard_step_docstring_lines", "classifier_metadata_json", "step_interface_json", "evaluation_metadata_json", "agent_runtime_kinds", "input_declaration_json", "map_specs")
@@ -947,7 +951,7 @@ class GetRunSnapshotRequestV2(_message.Message):
     def __init__(self, run_id: _Optional[str] = ...) -> None: ...
 
 class NodeSnapshotV2(_message.Message):
-    __slots__ = ("node_id", "name", "node_type", "status", "started_at", "ended_at", "revision", "error", "running_elapsed_seconds", "trace", "activity_continuation", "step_io", "map_parent", "map_index", "reused_from_run_id", "skip_reason", "attempt", "max_attempts", "last_attempt_error")
+    __slots__ = ("node_id", "name", "node_type", "status", "started_at", "ended_at", "revision", "error", "running_elapsed_seconds", "trace", "activity_continuation", "step_io", "map_parent", "map_index", "reused_from_run_id", "skip_reason", "attempt", "max_attempts", "last_attempt_error", "label")
     NODE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     NODE_TYPE_FIELD_NUMBER: _ClassVar[int]
@@ -967,6 +971,7 @@ class NodeSnapshotV2(_message.Message):
     ATTEMPT_FIELD_NUMBER: _ClassVar[int]
     MAX_ATTEMPTS_FIELD_NUMBER: _ClassVar[int]
     LAST_ATTEMPT_ERROR_FIELD_NUMBER: _ClassVar[int]
+    LABEL_FIELD_NUMBER: _ClassVar[int]
     node_id: str
     name: str
     node_type: str
@@ -986,7 +991,8 @@ class NodeSnapshotV2(_message.Message):
     attempt: int
     max_attempts: int
     last_attempt_error: str
-    def __init__(self, node_id: _Optional[str] = ..., name: _Optional[str] = ..., node_type: _Optional[str] = ..., status: _Optional[str] = ..., started_at: _Optional[float] = ..., ended_at: _Optional[float] = ..., revision: _Optional[int] = ..., error: _Optional[str] = ..., running_elapsed_seconds: _Optional[float] = ..., trace: _Optional[_Union[TraceDescriptorV2, _Mapping]] = ..., activity_continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ..., step_io: _Optional[_Union[StepIoV2, _Mapping]] = ..., map_parent: _Optional[str] = ..., map_index: _Optional[int] = ..., reused_from_run_id: _Optional[str] = ..., skip_reason: _Optional[str] = ..., attempt: _Optional[int] = ..., max_attempts: _Optional[int] = ..., last_attempt_error: _Optional[str] = ...) -> None: ...
+    label: str
+    def __init__(self, node_id: _Optional[str] = ..., name: _Optional[str] = ..., node_type: _Optional[str] = ..., status: _Optional[str] = ..., started_at: _Optional[float] = ..., ended_at: _Optional[float] = ..., revision: _Optional[int] = ..., error: _Optional[str] = ..., running_elapsed_seconds: _Optional[float] = ..., trace: _Optional[_Union[TraceDescriptorV2, _Mapping]] = ..., activity_continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ..., step_io: _Optional[_Union[StepIoV2, _Mapping]] = ..., map_parent: _Optional[str] = ..., map_index: _Optional[int] = ..., reused_from_run_id: _Optional[str] = ..., skip_reason: _Optional[str] = ..., attempt: _Optional[int] = ..., max_attempts: _Optional[int] = ..., last_attempt_error: _Optional[str] = ..., label: _Optional[str] = ...) -> None: ...
 
 class StepValuePreviewV2(_message.Message):
     __slots__ = ("kind", "type_name", "preview_json", "truncated")

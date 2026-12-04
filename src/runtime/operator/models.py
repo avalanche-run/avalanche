@@ -307,6 +307,8 @@ class NodeState:
     event_page_token: str = ""
     map_parent: str | None = None
     map_index: int | None = None
+    # Mapped child only: its display label, when the map declares item labels.
+    label: str | None = None
     reused_from_run_id: str | None = None
     # Status "skipped" only: why the step was skipped. Unset when the run stopped
     # before the step ran.
@@ -505,6 +507,8 @@ class NodeSnapshot:
     event_page_token: str = ""
     map_parent: str | None = None
     map_index: int | None = None
+    # Mapped child only: its display label, when the map declares item labels.
+    label: str | None = None
     running_elapsed_seconds: float | None = None
     reused_from_run_id: str | None = None
     # Status "skipped" only: why the step was skipped. Unset when the run stopped

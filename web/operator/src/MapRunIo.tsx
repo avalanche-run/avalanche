@@ -51,6 +51,8 @@ export function MapRunIo({
   const select = (next: number) => setSelected({ parentId, index: next });
   const nextFailed = failed.find((i) => i > index) ?? failed[0];
   const item = items.get(index);
+  // A map may declare one label per item; otherwise items are named by index.
+  const itemName = (i: number) => items.get(i)?.label ?? `Item ${i}`;
 
   if (count === 0) {
     return (
@@ -100,7 +102,7 @@ export function MapRunIo({
           >
             {tones.map((tone, i) => (
               <option key={i} value={i}>
-                {`Item ${i}${tone === "danger" ? " · failed" : tone === undefined ? " · not started" : tone === "active" ? " · running" : tone === "skipped" ? " · skipped" : ""}`}
+                {`${itemName(i)}${tone === "danger" ? " · failed" : tone === undefined ? " · not started" : tone === "active" ? " · running" : tone === "skipped" ? " · skipped" : ""}`}
               </option>
             ))}
           </select>
@@ -126,11 +128,15 @@ export function MapRunIo({
           </button>
         )}
       </nav>
-      <section aria-label={`Item ${index}`} className="grid min-w-0 gap-4">
+      <section aria-label={itemName(index)} className="grid min-w-0 gap-4">
         <header className="map-item-heading flex min-w-0 items-center gap-2 font-mono text-[11px] text-ink">
-          {capText(<><RunStatus status={item?.status ?? "pending"} glyphOnly />
-          <strong className="font-semibold">Item {index}</strong>
-          <span className="text-[10px] text-muted">{item?.nodeId}</span></>)}
+          {capText(
+            <>
+              <RunStatus status={item?.status ?? "pending"} glyphOnly />
+              <strong className="font-semibold">{itemName(index)}</strong>
+              <span className="text-[10px] text-muted">{item?.nodeId}</span>
+            </>,
+          )}
         </header>
         {item?.error && (
           <p className="m-0 text-[10px] text-danger [overflow-wrap:anywhere]" role="alert">

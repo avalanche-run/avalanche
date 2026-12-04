@@ -1580,6 +1580,7 @@ export class GrpcWebOperatorApi implements OperatorApi {
       nodeId: node.nodeId,
       mapParent: node.mapParent,
       mapIndex: node.mapIndex,
+      label: node.label,
       name: node.name,
       nodeType: node.nodeType,
       status: node.status,
