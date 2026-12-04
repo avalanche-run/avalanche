@@ -8,6 +8,13 @@
   (`step[acme]`). A label count that differs from the item count fails with
   `map_label_mismatch`. The local operator and Delta both honour them.
 
+- Force-retry a quarantined streaming-table input commit once its cause is
+  fixed: `ava table quarantine ls <table>` lists quarantined commits with their
+  last error, and `ava table retry <table> <input-version>` (or the Retry button
+  on the quarantined child in the operator UI) releases one, counts its
+  attempts from 1 again and starts a refresh at once. A version that is not
+  quarantined is refused with `NotQuarantinedError`.
+
 - Streaming tables retry failed input commits by an automatic follow-up
   refresh (1 minute after the first failure, doubling to 1 hour; the time
   survives an operator restart) and quarantine a commit when its 5th attempt

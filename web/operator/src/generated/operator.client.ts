@@ -30,6 +30,10 @@ import type { StageInputWorkspaceRequestV2 } from "./operator";
 import type { ClientStreamingCall } from "@protobuf-ts/runtime-rpc";
 import type { FileAttachmentV2 } from "./operator";
 import type { StageInputFileRequestV2 } from "./operator";
+import type { RetryInputCommitResponseV2 } from "./operator";
+import type { RetryInputCommitRequestV2 } from "./operator";
+import type { ListQuarantineResponseV2 } from "./operator";
+import type { ListQuarantineRequestV2 } from "./operator";
 import type { ListDataflowsResponseV2 } from "./operator";
 import type { ListDataflowsRequestV2 } from "./operator";
 import type { RefreshDataflowResponseV2 } from "./operator";
@@ -189,6 +193,19 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: ListDataflows
      */
     listDataflows(input: ListDataflowsRequestV2, options?: RpcOptions): UnaryCall<ListDataflowsRequestV2, ListDataflowsResponseV2>;
+    /**
+     * The input commits a streaming table quarantined after five failed attempts.
+     *
+     * @generated from protobuf rpc: ListQuarantine
+     */
+    listQuarantine(input: ListQuarantineRequestV2, options?: RpcOptions): UnaryCall<ListQuarantineRequestV2, ListQuarantineResponseV2>;
+    /**
+     * Release one quarantined input commit and start a refresh at once (or queue
+     * the follow-up when one runs); FAILED_PRECONDITION when it is not quarantined.
+     *
+     * @generated from protobuf rpc: RetryInputCommit
+     */
+    retryInputCommit(input: RetryInputCommitRequestV2, options?: RpcOptions): UnaryCall<RetryInputCommitRequestV2, RetryInputCommitResponseV2>;
     /**
      * Save one file for a workflow input field and return the attachment that
      * StartRun and SetScheduleEnabled accept in input_files. Staged files live in
@@ -435,6 +452,25 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
         return stackIntercept<ListDataflowsRequestV2, ListDataflowsResponseV2>("unary", this._transport, method, opt, input);
     }
     /**
+     * The input commits a streaming table quarantined after five failed attempts.
+     *
+     * @generated from protobuf rpc: ListQuarantine
+     */
+    listQuarantine(input: ListQuarantineRequestV2, options?: RpcOptions): UnaryCall<ListQuarantineRequestV2, ListQuarantineResponseV2> {
+        const method = this.methods[18], opt = this._transport.mergeOptions(options);
+        return stackIntercept<ListQuarantineRequestV2, ListQuarantineResponseV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * Release one quarantined input commit and start a refresh at once (or queue
+     * the follow-up when one runs); FAILED_PRECONDITION when it is not quarantined.
+     *
+     * @generated from protobuf rpc: RetryInputCommit
+     */
+    retryInputCommit(input: RetryInputCommitRequestV2, options?: RpcOptions): UnaryCall<RetryInputCommitRequestV2, RetryInputCommitResponseV2> {
+        const method = this.methods[19], opt = this._transport.mergeOptions(options);
+        return stackIntercept<RetryInputCommitRequestV2, RetryInputCommitResponseV2>("unary", this._transport, method, opt, input);
+    }
+    /**
      * Save one file for a workflow input field and return the attachment that
      * StartRun and SetScheduleEnabled accept in input_files. Staged files live in
      * the operator's staging folder; ones no run or schedule used expire.
@@ -442,7 +478,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: StageInputFile
      */
     stageInputFile(input: StageInputFileRequestV2, options?: RpcOptions): UnaryCall<StageInputFileRequestV2, FileAttachmentV2> {
-        const method = this.methods[18], opt = this._transport.mergeOptions(options);
+        const method = this.methods[20], opt = this._transport.mergeOptions(options);
         return stackIntercept<StageInputFileRequestV2, FileAttachmentV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -453,56 +489,56 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: StageInputWorkspace
      */
     stageInputWorkspace(options?: RpcOptions): ClientStreamingCall<StageInputWorkspaceRequestV2, StagedInputWorkspaceV2> {
-        const method = this.methods[19], opt = this._transport.mergeOptions(options);
+        const method = this.methods[21], opt = this._transport.mergeOptions(options);
         return stackIntercept<StageInputWorkspaceRequestV2, StagedInputWorkspaceV2>("clientStreaming", this._transport, method, opt);
     }
     /**
      * @generated from protobuf rpc: ListRunSummaries
      */
     listRunSummaries(input: ListRunSummariesRequestV2, options?: RpcOptions): UnaryCall<ListRunSummariesRequestV2, RunSummaryPageV2> {
-        const method = this.methods[20], opt = this._transport.mergeOptions(options);
+        const method = this.methods[22], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRunSummariesRequestV2, RunSummaryPageV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: GetRunSummary
      */
     getRunSummary(input: GetRunSummaryRequestV2, options?: RpcOptions): UnaryCall<GetRunSummaryRequestV2, GetRunSummaryResponseV2> {
-        const method = this.methods[21], opt = this._transport.mergeOptions(options);
+        const method = this.methods[23], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetRunSummaryRequestV2, GetRunSummaryResponseV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: GetRunSnapshot
      */
     getRunSnapshot(input: GetRunSnapshotRequestV2, options?: RpcOptions): UnaryCall<GetRunSnapshotRequestV2, RunSnapshotV2> {
-        const method = this.methods[22], opt = this._transport.mergeOptions(options);
+        const method = this.methods[24], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetRunSnapshotRequestV2, RunSnapshotV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: ListRunActivity
      */
     listRunActivity(input: ListRunActivityRequestV2, options?: RpcOptions): UnaryCall<ListRunActivityRequestV2, RunActivityPageV2> {
-        const method = this.methods[23], opt = this._transport.mergeOptions(options);
+        const method = this.methods[25], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRunActivityRequestV2, RunActivityPageV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: ListEvaluations
      */
     listEvaluations(input: ListEvaluationsRequestV2, options?: RpcOptions): UnaryCall<ListEvaluationsRequestV2, EvaluationListV2> {
-        const method = this.methods[24], opt = this._transport.mergeOptions(options);
+        const method = this.methods[26], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListEvaluationsRequestV2, EvaluationListV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: ReadActivityDetail
      */
     readActivityDetail(input: ReadActivityDetailRequestV2, options?: RpcOptions): ServerStreamingCall<ReadActivityDetailRequestV2, ActivityDetailChunkV2> {
-        const method = this.methods[25], opt = this._transport.mergeOptions(options);
+        const method = this.methods[27], opt = this._transport.mergeOptions(options);
         return stackIntercept<ReadActivityDetailRequestV2, ActivityDetailChunkV2>("serverStreaming", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: GetRunResult
      */
     getRunResult(input: GetRunResultRequestV2, options?: RpcOptions): UnaryCall<GetRunResultRequestV2, RunResultV2> {
-        const method = this.methods[26], opt = this._transport.mergeOptions(options);
+        const method = this.methods[28], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetRunResultRequestV2, RunResultV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -512,28 +548,28 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: PreviewFrame
      */
     previewFrame(input: PreviewFrameRequestV2, options?: RpcOptions): UnaryCall<PreviewFrameRequestV2, FramePreviewV2> {
-        const method = this.methods[27], opt = this._transport.mergeOptions(options);
+        const method = this.methods[29], opt = this._transport.mergeOptions(options);
         return stackIntercept<PreviewFrameRequestV2, FramePreviewV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: ListRunOutputArtifacts
      */
     listRunOutputArtifacts(input: ListRunOutputArtifactsRequestV2, options?: RpcOptions): UnaryCall<ListRunOutputArtifactsRequestV2, RunOutputArtifactPageV2> {
-        const method = this.methods[28], opt = this._transport.mergeOptions(options);
+        const method = this.methods[30], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListRunOutputArtifactsRequestV2, RunOutputArtifactPageV2>("unary", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: ReadRunOutputArtifact
      */
     readRunOutputArtifact(input: ReadRunOutputArtifactRequestV2, options?: RpcOptions): ServerStreamingCall<ReadRunOutputArtifactRequestV2, RunOutputArtifactChunkV2> {
-        const method = this.methods[29], opt = this._transport.mergeOptions(options);
+        const method = this.methods[31], opt = this._transport.mergeOptions(options);
         return stackIntercept<ReadRunOutputArtifactRequestV2, RunOutputArtifactChunkV2>("serverStreaming", this._transport, method, opt, input);
     }
     /**
      * @generated from protobuf rpc: WatchRunStatus
      */
     watchRunStatus(input: WatchRunStatusRequestV2, options?: RpcOptions): ServerStreamingCall<WatchRunStatusRequestV2, RunStatusEnvelopeV2> {
-        const method = this.methods[30], opt = this._transport.mergeOptions(options);
+        const method = this.methods[32], opt = this._transport.mergeOptions(options);
         return stackIntercept<WatchRunStatusRequestV2, RunStatusEnvelopeV2>("serverStreaming", this._transport, method, opt, input);
     }
 }

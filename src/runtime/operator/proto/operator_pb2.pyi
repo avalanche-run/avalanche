@@ -736,6 +736,52 @@ class ListDataflowsRequestV2(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
+class ListQuarantineRequestV2(_message.Message):
+    __slots__ = ("table",)
+    TABLE_FIELD_NUMBER: _ClassVar[int]
+    table: str
+    def __init__(self, table: _Optional[str] = ...) -> None: ...
+
+class QuarantinedCommitV2(_message.Message):
+    __slots__ = ("table", "commit_id", "version", "attempts", "error_type", "error_message")
+    TABLE_FIELD_NUMBER: _ClassVar[int]
+    COMMIT_ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    ATTEMPTS_FIELD_NUMBER: _ClassVar[int]
+    ERROR_TYPE_FIELD_NUMBER: _ClassVar[int]
+    ERROR_MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    table: str
+    commit_id: str
+    version: int
+    attempts: int
+    error_type: str
+    error_message: str
+    def __init__(self, table: _Optional[str] = ..., commit_id: _Optional[str] = ..., version: _Optional[int] = ..., attempts: _Optional[int] = ..., error_type: _Optional[str] = ..., error_message: _Optional[str] = ...) -> None: ...
+
+class ListQuarantineResponseV2(_message.Message):
+    __slots__ = ("commits",)
+    COMMITS_FIELD_NUMBER: _ClassVar[int]
+    commits: _containers.RepeatedCompositeFieldContainer[QuarantinedCommitV2]
+    def __init__(self, commits: _Optional[_Iterable[_Union[QuarantinedCommitV2, _Mapping]]] = ...) -> None: ...
+
+class RetryInputCommitRequestV2(_message.Message):
+    __slots__ = ("table", "version")
+    TABLE_FIELD_NUMBER: _ClassVar[int]
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    table: str
+    version: int
+    def __init__(self, table: _Optional[str] = ..., version: _Optional[int] = ...) -> None: ...
+
+class RetryInputCommitResponseV2(_message.Message):
+    __slots__ = ("commit_id", "run_id", "queued_follow_up")
+    COMMIT_ID_FIELD_NUMBER: _ClassVar[int]
+    RUN_ID_FIELD_NUMBER: _ClassVar[int]
+    QUEUED_FOLLOW_UP_FIELD_NUMBER: _ClassVar[int]
+    commit_id: str
+    run_id: str
+    queued_follow_up: bool
+    def __init__(self, commit_id: _Optional[str] = ..., run_id: _Optional[str] = ..., queued_follow_up: bool = ...) -> None: ...
+
 class ListDataflowsResponseV2(_message.Message):
     __slots__ = ("dataflows",)
     DATAFLOWS_FIELD_NUMBER: _ClassVar[int]

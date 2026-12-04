@@ -1141,6 +1141,83 @@ export interface RefreshDataflowResponseV2 {
 export interface ListDataflowsRequestV2 {
 }
 /**
+ * @generated from protobuf message avalanche.operator.ListQuarantineRequestV2
+ */
+export interface ListQuarantineRequestV2 {
+    /**
+     * @generated from protobuf field: string table = 1
+     */
+    table: string; // streaming table name; empty lists every streaming table
+}
+/**
+ * @generated from protobuf message avalanche.operator.QuarantinedCommitV2
+ */
+export interface QuarantinedCommitV2 {
+    /**
+     * @generated from protobuf field: string table = 6
+     */
+    table: string;
+    /**
+     * @generated from protobuf field: string commit_id = 1
+     */
+    commitId: string; // "<input table id>/<version>", the mapped child's label
+    /**
+     * @generated from protobuf field: uint64 version = 2
+     */
+    version: string;
+    /**
+     * @generated from protobuf field: uint32 attempts = 3
+     */
+    attempts: number;
+    /**
+     * @generated from protobuf field: string error_type = 4
+     */
+    errorType: string; // empty when the unit record has none
+    /**
+     * @generated from protobuf field: string error_message = 5
+     */
+    errorMessage: string;
+}
+/**
+ * @generated from protobuf message avalanche.operator.ListQuarantineResponseV2
+ */
+export interface ListQuarantineResponseV2 {
+    /**
+     * @generated from protobuf field: repeated avalanche.operator.QuarantinedCommitV2 commits = 1
+     */
+    commits: QuarantinedCommitV2[];
+}
+/**
+ * @generated from protobuf message avalanche.operator.RetryInputCommitRequestV2
+ */
+export interface RetryInputCommitRequestV2 {
+    /**
+     * @generated from protobuf field: string table = 1
+     */
+    table: string;
+    /**
+     * @generated from protobuf field: uint64 version = 2
+     */
+    version: string; // input version
+}
+/**
+ * @generated from protobuf message avalanche.operator.RetryInputCommitResponseV2
+ */
+export interface RetryInputCommitResponseV2 {
+    /**
+     * @generated from protobuf field: string commit_id = 1
+     */
+    commitId: string;
+    /**
+     * @generated from protobuf field: string run_id = 2
+     */
+    runId: string; // the refresh started, or the running one a follow-up waits for
+    /**
+     * @generated from protobuf field: bool queued_follow_up = 3
+     */
+    queuedFollowUp: boolean;
+}
+/**
  * @generated from protobuf message avalanche.operator.ListDataflowsResponseV2
  */
 export interface ListDataflowsResponseV2 {
@@ -6352,6 +6429,305 @@ class ListDataflowsRequestV2$Type extends MessageType<ListDataflowsRequestV2> {
  */
 export const ListDataflowsRequestV2 = new ListDataflowsRequestV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class ListQuarantineRequestV2$Type extends MessageType<ListQuarantineRequestV2> {
+    constructor() {
+        super("avalanche.operator.ListQuarantineRequestV2", [
+            { no: 1, name: "table", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ListQuarantineRequestV2>): ListQuarantineRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.table = "";
+        if (value !== undefined)
+            reflectionMergePartial<ListQuarantineRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListQuarantineRequestV2): ListQuarantineRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string table */ 1:
+                    message.table = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ListQuarantineRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string table = 1; */
+        if (message.table !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.table);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.ListQuarantineRequestV2
+ */
+export const ListQuarantineRequestV2 = new ListQuarantineRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class QuarantinedCommitV2$Type extends MessageType<QuarantinedCommitV2> {
+    constructor() {
+        super("avalanche.operator.QuarantinedCommitV2", [
+            { no: 6, name: "table", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 1, name: "commit_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "version", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 3, name: "attempts", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "error_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "error_message", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<QuarantinedCommitV2>): QuarantinedCommitV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.table = "";
+        message.commitId = "";
+        message.version = "0";
+        message.attempts = 0;
+        message.errorType = "";
+        message.errorMessage = "";
+        if (value !== undefined)
+            reflectionMergePartial<QuarantinedCommitV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: QuarantinedCommitV2): QuarantinedCommitV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string table */ 6:
+                    message.table = reader.string();
+                    break;
+                case /* string commit_id */ 1:
+                    message.commitId = reader.string();
+                    break;
+                case /* uint64 version */ 2:
+                    message.version = reader.uint64().toString();
+                    break;
+                case /* uint32 attempts */ 3:
+                    message.attempts = reader.uint32();
+                    break;
+                case /* string error_type */ 4:
+                    message.errorType = reader.string();
+                    break;
+                case /* string error_message */ 5:
+                    message.errorMessage = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: QuarantinedCommitV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string commit_id = 1; */
+        if (message.commitId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.commitId);
+        /* uint64 version = 2; */
+        if (message.version !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.version);
+        /* uint32 attempts = 3; */
+        if (message.attempts !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.attempts);
+        /* string error_type = 4; */
+        if (message.errorType !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.errorType);
+        /* string error_message = 5; */
+        if (message.errorMessage !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.errorMessage);
+        /* string table = 6; */
+        if (message.table !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.table);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.QuarantinedCommitV2
+ */
+export const QuarantinedCommitV2 = new QuarantinedCommitV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ListQuarantineResponseV2$Type extends MessageType<ListQuarantineResponseV2> {
+    constructor() {
+        super("avalanche.operator.ListQuarantineResponseV2", [
+            { no: 1, name: "commits", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => QuarantinedCommitV2 }
+        ]);
+    }
+    create(value?: PartialMessage<ListQuarantineResponseV2>): ListQuarantineResponseV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.commits = [];
+        if (value !== undefined)
+            reflectionMergePartial<ListQuarantineResponseV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListQuarantineResponseV2): ListQuarantineResponseV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated avalanche.operator.QuarantinedCommitV2 commits */ 1:
+                    message.commits.push(QuarantinedCommitV2.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ListQuarantineResponseV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated avalanche.operator.QuarantinedCommitV2 commits = 1; */
+        for (let i = 0; i < message.commits.length; i++)
+            QuarantinedCommitV2.internalBinaryWrite(message.commits[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.ListQuarantineResponseV2
+ */
+export const ListQuarantineResponseV2 = new ListQuarantineResponseV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RetryInputCommitRequestV2$Type extends MessageType<RetryInputCommitRequestV2> {
+    constructor() {
+        super("avalanche.operator.RetryInputCommitRequestV2", [
+            { no: 1, name: "table", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "version", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RetryInputCommitRequestV2>): RetryInputCommitRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.table = "";
+        message.version = "0";
+        if (value !== undefined)
+            reflectionMergePartial<RetryInputCommitRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RetryInputCommitRequestV2): RetryInputCommitRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string table */ 1:
+                    message.table = reader.string();
+                    break;
+                case /* uint64 version */ 2:
+                    message.version = reader.uint64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RetryInputCommitRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string table = 1; */
+        if (message.table !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.table);
+        /* uint64 version = 2; */
+        if (message.version !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.version);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.RetryInputCommitRequestV2
+ */
+export const RetryInputCommitRequestV2 = new RetryInputCommitRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RetryInputCommitResponseV2$Type extends MessageType<RetryInputCommitResponseV2> {
+    constructor() {
+        super("avalanche.operator.RetryInputCommitResponseV2", [
+            { no: 1, name: "commit_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "run_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "queued_follow_up", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RetryInputCommitResponseV2>): RetryInputCommitResponseV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.commitId = "";
+        message.runId = "";
+        message.queuedFollowUp = false;
+        if (value !== undefined)
+            reflectionMergePartial<RetryInputCommitResponseV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RetryInputCommitResponseV2): RetryInputCommitResponseV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string commit_id */ 1:
+                    message.commitId = reader.string();
+                    break;
+                case /* string run_id */ 2:
+                    message.runId = reader.string();
+                    break;
+                case /* bool queued_follow_up */ 3:
+                    message.queuedFollowUp = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RetryInputCommitResponseV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string commit_id = 1; */
+        if (message.commitId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.commitId);
+        /* string run_id = 2; */
+        if (message.runId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.runId);
+        /* bool queued_follow_up = 3; */
+        if (message.queuedFollowUp !== false)
+            writer.tag(3, WireType.Varint).bool(message.queuedFollowUp);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.RetryInputCommitResponseV2
+ */
+export const RetryInputCommitResponseV2 = new RetryInputCommitResponseV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class ListDataflowsResponseV2$Type extends MessageType<ListDataflowsResponseV2> {
     constructor() {
         super("avalanche.operator.ListDataflowsResponseV2", [
@@ -10870,6 +11246,8 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "SetScheduleEnabled", options: {}, I: SetScheduleEnabledRequestV2, O: FlowInfoV2 },
     { name: "RefreshDataflow", options: {}, I: RefreshDataflowRequestV2, O: RefreshDataflowResponseV2 },
     { name: "ListDataflows", options: {}, I: ListDataflowsRequestV2, O: ListDataflowsResponseV2 },
+    { name: "ListQuarantine", options: {}, I: ListQuarantineRequestV2, O: ListQuarantineResponseV2 },
+    { name: "RetryInputCommit", options: {}, I: RetryInputCommitRequestV2, O: RetryInputCommitResponseV2 },
     { name: "StageInputFile", options: {}, I: StageInputFileRequestV2, O: FileAttachmentV2 },
     { name: "StageInputWorkspace", clientStreaming: true, options: {}, I: StageInputWorkspaceRequestV2, O: StagedInputWorkspaceV2 },
     { name: "ListRunSummaries", options: {}, I: ListRunSummariesRequestV2, O: RunSummaryPageV2 },

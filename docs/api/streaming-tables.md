@@ -77,6 +77,13 @@ def support():
   position and refreshes stop trying it. That refresh draws it as a failed
   child with its commit id, but the run succeeds and the tables downstream
   are recomputed without it.
+- `ava table quarantine ls <table>` lists the quarantined commits with their
+  last error. Once the cause is fixed, `ava table retry <table> <input-version>`
+  or the Retry button on the quarantined child in the operator's run view
+  releases the commit: its attempts count from 1 again and a refresh starts at
+  once. Both talk to the running operator (`--connect`, default
+  `localhost:7433`). A version that is not quarantined is refused with
+  `NotQuarantinedError` and nothing changes.
 
 ## Sources
 

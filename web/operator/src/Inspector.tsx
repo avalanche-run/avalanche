@@ -1111,6 +1111,7 @@ function AgentAndStepInspector({
                     <MapRunIo
                       run={run}
                       parentId={nodeId}
+                      api={api}
                       renderItem={(item) =>
                         agentRunIo({
                           node: item,
@@ -1362,6 +1363,7 @@ function AgentAndStepInspector({
                   <MapRunIo
                     run={run}
                     parentId={nodeId}
+                    api={api}
                     renderItem={(item) => (
                       <MapItemStepValues
                         key={item.nodeId}

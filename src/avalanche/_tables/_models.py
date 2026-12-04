@@ -296,6 +296,18 @@ class TableHold(_Record):
     held_at: datetime
 
 
+class QuarantinedCommit(_Record):
+    """An input commit a streaming table quarantined, with its unit's last error."""
+
+    commit_id: str
+    """``<input table id>/<version>``."""
+    version: int = Field(ge=1)
+    attempts: NonNegativeInt
+    error_type: str | None
+    error_message: str | None
+    updated_at: datetime | None
+
+
 class DroppedTable(_Record):
     name: str
     table_id: str

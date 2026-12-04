@@ -136,6 +136,16 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.ListDataflowsRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.ListDataflowsResponseV2.FromString,
                 _registered_method=True)
+        self.ListQuarantine = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/ListQuarantine',
+                request_serializer=operator__pb2.ListQuarantineRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.ListQuarantineResponseV2.FromString,
+                _registered_method=True)
+        self.RetryInputCommit = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/RetryInputCommit',
+                request_serializer=operator__pb2.RetryInputCommitRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.RetryInputCommitResponseV2.FromString,
+                _registered_method=True)
         self.StageInputFile = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/StageInputFile',
                 request_serializer=operator__pb2.StageInputFileRequestV2.SerializeToString,
@@ -348,6 +358,21 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListQuarantine(self, request, context):
+        """The input commits a streaming table quarantined after five failed attempts.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RetryInputCommit(self, request, context):
+        """Release one quarantined input commit and start a refresh at once (or queue
+        the follow-up when one runs); FAILED_PRECONDITION when it is not quarantined.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def StageInputFile(self, request, context):
         """Save one file for a workflow input field and return the attachment that
         StartRun and SetScheduleEnabled accept in input_files. Staged files live in
@@ -526,6 +551,16 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.ListDataflows,
                     request_deserializer=operator__pb2.ListDataflowsRequestV2.FromString,
                     response_serializer=operator__pb2.ListDataflowsResponseV2.SerializeToString,
+            ),
+            'ListQuarantine': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListQuarantine,
+                    request_deserializer=operator__pb2.ListQuarantineRequestV2.FromString,
+                    response_serializer=operator__pb2.ListQuarantineResponseV2.SerializeToString,
+            ),
+            'RetryInputCommit': grpc.unary_unary_rpc_method_handler(
+                    servicer.RetryInputCommit,
+                    request_deserializer=operator__pb2.RetryInputCommitRequestV2.FromString,
+                    response_serializer=operator__pb2.RetryInputCommitResponseV2.SerializeToString,
             ),
             'StageInputFile': grpc.unary_unary_rpc_method_handler(
                     servicer.StageInputFile,
@@ -1091,6 +1126,60 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/ListDataflows',
             operator__pb2.ListDataflowsRequestV2.SerializeToString,
             operator__pb2.ListDataflowsResponseV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListQuarantine(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/ListQuarantine',
+            operator__pb2.ListQuarantineRequestV2.SerializeToString,
+            operator__pb2.ListQuarantineResponseV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RetryInputCommit(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/RetryInputCommit',
+            operator__pb2.RetryInputCommitRequestV2.SerializeToString,
+            operator__pb2.RetryInputCommitResponseV2.FromString,
             options,
             channel_credentials,
             insecure,

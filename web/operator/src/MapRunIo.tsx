@@ -1,7 +1,8 @@
 import { capText } from "./capText";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
+import type { OperatorApi, QuarantinedCommit } from "./api";
 import type { NodeSnapshotMsg, RunSnapshotMsg } from "./model";
 import { RunStatus, statusTone } from "./RunStatusBadge";
 
@@ -28,12 +29,19 @@ export function MapRunIo({
   run,
   parentId,
   renderItem,
+  api,
 }: {
   run: RunSnapshotMsg;
   parentId: string;
   renderItem: (item: NodeSnapshotMsg) => ReactNode;
+  /** A host that can force-retry quarantined input commits (streaming tables). */
+  api?: Pick<OperatorApi, "listQuarantine" | "retryInputCommit">;
 }) {
   const items = mapItemRuns(run, parentId);
+  const quarantine = useQuarantine(
+    api,
+    [...items.values()].some((n) => n.status === "failed"),
+  );
   const count = Math.max(
     run.expansions[parentId] ?? 0,
     ...[...items.keys()].map((index) => index + 1),
@@ -138,6 +146,9 @@ export function MapRunIo({
             </>,
           )}
         </header>
+        {item?.status === "failed" && item.label && quarantine.held.get(item.label) && (
+          <RetryCommit commit={quarantine.held.get(item.label)!} retry={quarantine.retry} />
+        )}
         {item?.error && (
           <p className="m-0 text-[10px] text-danger [overflow-wrap:anywhere]" role="alert">
             {item.error}
@@ -151,6 +162,72 @@ export function MapRunIo({
           </p>
         )}
       </section>
+    </div>
+  );
+}
+
+/** The quarantined input commits by commit id, loaded when a map has failed items. */
+function useQuarantine(
+  api: Pick<OperatorApi, "listQuarantine" | "retryInputCommit"> | undefined,
+  anyFailed: boolean,
+) {
+  const [held, setHeld] = useState(new Map<string, QuarantinedCommit>());
+  useEffect(() => {
+    if (!anyFailed || !api?.listQuarantine) return;
+    const controller = new AbortController();
+    api
+      .listQuarantine(controller.signal)
+      .then((commits) => setHeld(new Map(commits.map((c) => [c.commitId, c]))))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) throw error;
+      });
+    return () => controller.abort();
+  }, [api, anyFailed]);
+  const retry = api?.retryInputCommit
+    ? async (commit: QuarantinedCommit) => {
+        const answer = await api.retryInputCommit!(commit.table, commit.version);
+        return answer.runId;
+      }
+    : undefined;
+  return { held, retry };
+}
+
+/** Retry for a mapped child whose input commit is quarantined: release it and refresh. */
+function RetryCommit({
+  commit,
+  retry,
+}: {
+  commit: QuarantinedCommit;
+  retry?: (commit: QuarantinedCommit) => Promise<string>;
+}) {
+  const [state, setState] = useState<{ runId?: string; error?: string; busy?: boolean }>({});
+  if (!retry) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-[11px]">
+      <span className="text-run-status-danger">Quarantined after 5 attempts.</span>
+      {state.runId ? (
+        <span role="status">Released; refresh {state.runId} started.</span>
+      ) : (
+        <button
+          type="button"
+          className={NAV_BUTTON}
+          disabled={state.busy}
+          onClick={() => {
+            setState({ busy: true });
+            retry(commit).then(
+              (runId) => setState({ runId }),
+              (error: unknown) => setState({ error: String(error) }),
+            );
+          }}
+        >
+          Retry
+        </button>
+      )}
+      {state.error && (
+        <span className="text-danger" role="alert">
+          {state.error}
+        </span>
+      )}
     </div>
   );
 }

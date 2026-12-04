@@ -55,6 +55,10 @@ class AlreadyConsumedError(TableError):
     """
 
 
+class NotQuarantinedError(TableError, LookupError):
+    """A force-retry of an input version the streaming table has not quarantined."""
+
+
 class TableOwnedError(TableError):
     """An append or writer on a data-flow table: only its data flow's refresh writes it."""
 

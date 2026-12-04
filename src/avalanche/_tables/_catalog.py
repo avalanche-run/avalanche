@@ -48,6 +48,7 @@ from ._delta_log import (
 )
 from ._errors import (
     AlreadyConsumedError,
+    NotQuarantinedError,
     ParentMovedError,
     SeqCommittedError,
     TableError,
@@ -63,6 +64,7 @@ from ._models import (
     CommitWriter,
     ControlOp,
     DroppedTable,
+    QuarantinedCommit,
     RegisteredTable,
     TableColumn,
     TableDefinition,
@@ -79,7 +81,7 @@ from ._models import (
     replace_commit,
     utc_now,
 )
-from ._position import StreamPosition, unit_position
+from ._position import SourceValue, StreamPosition, unit_position
 from ._uploads import SeqState, reap_seq
 
 logger = logging.getLogger(__name__)
@@ -1001,6 +1003,75 @@ class LocalTableCatalog:
                 (run,),
             ).fetchone()
         return fewest
+
+    def quarantined(self, table_name: str) -> list[QuarantinedCommit]:
+        """The input commits streaming table ``table_name`` holds quarantined.
+
+        The latest commit's position is the truth; the unit records add the last
+        error. Costs one position read and one record read per quarantined commit.
+        """
+        info = self.table(table_name)
+        position = self.position_of(info.table_id, info.latest_version)
+        if isinstance(position.value, SourceValue):
+            return []
+        held = [f"{i}/{v}" for i, done in position.value.items() for v in done.quarantined]
+        with self._read() as connection:
+            records = {
+                commit_id: tuple(rest)
+                for commit_id, *rest in connection.execute(
+                    "SELECT commit_id, attempts, error_type, error_message, updated_at "
+                    "FROM dataflow_units WHERE table_name = ?",
+                    (table_name,),
+                )
+                if commit_id in held
+            }
+        fields = ("attempts", "error_type", "error_message", "updated_at")
+        return [
+            QuarantinedCommit(
+                commit_id=commit_id,
+                version=int(commit_id.rsplit("/", 1)[1]),
+                # No record: the record write was lost after the quarantine commit.
+                **dict(zip(fields, records.get(commit_id, (0, None, None, None)), strict=True)),
+            )
+            for commit_id in held
+        ]
+
+    def retry_quarantined(self, table_name: str, version: int, writer: CommitWriter) -> str:
+        """Release quarantined input ``version`` of a streaming table; its commit id.
+
+        Resets the unit record to 0 attempts, then commits ``retry`` removing the
+        version from ``quarantined``, so the next refresh runs it as attempt 1. The
+        record goes first: a crash between leaves it quarantined with a fresh count.
+        Raises ``NotQuarantinedError`` when the latest position does not hold it.
+        """
+        info = self.table(table_name)
+        while True:
+            parent = self.table(table_name).latest_version
+            position = self.position_of(info.table_id, parent)
+            inputs = {} if isinstance(position.value, SourceValue) else position.value
+            held = [i for i, done in inputs.items() if version in done.quarantined]
+            if not held:
+                raise NotQuarantinedError(
+                    f"input version {version} is not quarantined in {table_name!r}"
+                )
+            (input_id,) = held
+            commit_id = f"{input_id}/{version}"
+            with self._write() as connection:
+                connection.execute(
+                    "UPDATE dataflow_units SET attempts = 0, updated_at = ? "
+                    "WHERE table_name = ? AND commit_id = ?",
+                    (format_timestamp(utc_now()), table_name, commit_id),
+                )
+            done = inputs[input_id]
+            released = done.model_copy(
+                update={"quarantined": tuple(v for v in done.quarantined if v != version)}
+            )
+            after = position.model_copy(update={"value": {**inputs, input_id: released}})
+            try:
+                self.commit_control(info.table_id, parent, "retry", after.as_record(), writer)
+                return commit_id
+            except ParentMovedError:
+                continue  # a refresh committed meanwhile: rebase onto it
 
     def release_holds(self, holder: str) -> int:
         """Release every hold of ``holder`` (its run was deleted)."""

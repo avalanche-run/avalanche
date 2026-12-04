@@ -404,6 +404,13 @@ export interface OperatorApi {
   /** Refresh a data flow now, or queue its one follow-up when a refresh runs. */
   refreshDataflow?(name: string, full?: boolean): Promise<DataflowRefreshAnswer>;
   /**
+   * Input commits streaming tables quarantined after five failed attempts. Optional:
+   * a host without it shows no Retry action on quarantined mapped children.
+   */
+  listQuarantine?(signal?: AbortSignal): Promise<QuarantinedCommit[]>;
+  /** Release a quarantined input commit; the host starts a refresh at once. */
+  retryInputCommit?(table: string, version: number): Promise<DataflowRefreshAnswer>;
+  /**
    * Store a file picked for a run input field so a later run or schedule can use
    * it. Optional: a host without it shows file fields as not editable.
    */
@@ -474,6 +481,13 @@ export interface DataflowInfo {
   tables: { name: string; latestVersion: number }[];
   /** The last refreshes, newest first. */
   refreshes: { runId: string; trigger: string; status: string }[];
+}
+
+export interface QuarantinedCommit {
+  table: string;
+  /** `<input table id>/<version>`: the label of the mapped child that quarantined it. */
+  commitId: string;
+  version: number;
 }
 
 export interface DataflowRefreshAnswer {
@@ -956,6 +970,24 @@ export class GrpcWebOperatorApi implements OperatorApi {
 
   async refreshDataflow(name: string, full = false): Promise<DataflowRefreshAnswer> {
     const answer = await this.client.refreshDataflow({ name, full }).response;
+    return { runId: answer.runId, queuedFollowUp: answer.queuedFollowUp };
+  }
+
+  async listQuarantine(signal?: AbortSignal): Promise<QuarantinedCommit[]> {
+    const { commits } = await this.client.listQuarantine(
+      { table: "" },
+      signal ? { abort: signal } : undefined,
+    ).response;
+    return commits.map((c) => ({
+      table: c.table,
+      commitId: c.commitId,
+      version: Number(c.version),
+    }));
+  }
+
+  async retryInputCommit(table: string, version: number): Promise<DataflowRefreshAnswer> {
+    const answer = await this.client.retryInputCommit({ table, version: String(version) })
+      .response;
     return { runId: answer.runId, queuedFollowUp: answer.queuedFollowUp };
   }
 

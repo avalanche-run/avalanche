@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ava_cli.table_retry_commands import add_table_retry_commands
 from runtime.operator.state.cli import add_state_db_argument
 from runtime.operator.state.store import MEMORY
 
@@ -93,6 +94,8 @@ def add_table_commands(table: argparse.ArgumentParser) -> None:
         ),
     )
     cleanup.set_defaults(handler=_run_cleanup)
+
+    add_table_retry_commands(commands)
 
     for command in (ls, show, drop, cleanup):
         command.add_argument("--json", action="store_true", help="print JSON")

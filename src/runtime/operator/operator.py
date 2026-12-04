@@ -50,6 +50,7 @@ from avalanche._frames import (
     preview_frame,
 )
 from avalanche._tables import LocalTableCatalog, TableNotFoundError
+from avalanche._tables._models import CommitWriter, QuarantinedCommit
 from avalanche._tables._position import InputDone
 from avalanche.classifier.models import (
     ChoiceAnswer,
@@ -2550,6 +2551,48 @@ class Operator:
         if descriptor.kind != "dataflow":
             raise DataflowNotFoundError(f"{name} is not a data flow")
         return self._dataflows.trigger(descriptor.display_name, "manual", full=full)
+
+    def quarantined_commits(self, table: str | None) -> list[tuple[str, QuarantinedCommit]]:
+        """(table, commit) quarantined by ``table``, or by every streaming table."""
+        written = self.table_versions()  # a table before its first commit has nothing held
+        tables = (
+            [table]
+            if table
+            else [
+                entry.name
+                for descriptor in self._registry.descriptors()
+                if descriptor.kind == "dataflow"
+                for entry in DataflowSpec.model_validate_json(
+                    descriptor.dataflow_spec_json
+                ).tables
+                if entry.kind == "streaming_table" and entry.name in written
+            ]
+        )
+        return [(name, commit) for name in tables for commit in self._tables.quarantined(name)]
+
+    def retry_input_commit(self, table: str, version: int) -> tuple[str, RefreshAnswer]:
+        """Force-retry quarantined input ``version`` of ``table``, refreshing at once.
+
+        Commits ``retry`` (``NotQuarantinedError`` when not quarantined), then fires
+        a ``manual`` refresh of the data flow that owns the table.
+        """
+        owners = [
+            descriptor.display_name
+            for descriptor in self._registry.descriptors()
+            if descriptor.kind == "dataflow"
+            and any(
+                entry.name == table
+                for entry in DataflowSpec.model_validate_json(
+                    descriptor.dataflow_spec_json
+                ).tables
+            )
+        ]
+        if not owners:
+            raise DataflowNotFoundError(f"no data flow writes table {table!r}")
+        writer = CommitWriter(id=f"w_{uuid4().hex}", run="manual", step="retry", seq=0)
+        commit_id = self._tables.retry_quarantined(table, version, writer)
+        logger.info("force-retry %s %s", table, commit_id)
+        return commit_id, self._dataflows.trigger(owners[0], "manual")
 
     def table_versions(self) -> dict[str, int]:
         """The latest version of every named table."""

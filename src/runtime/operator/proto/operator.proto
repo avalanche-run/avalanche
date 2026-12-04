@@ -56,6 +56,11 @@ service OperatorServiceV2 {
   // Every discovered data flow: its triggers, state, tables and last refreshes.
   // Enable or disable its schedule and on_commit triggers with SetScheduleEnabled.
   rpc ListDataflows(ListDataflowsRequestV2) returns (ListDataflowsResponseV2);
+  // The input commits a streaming table quarantined after five failed attempts.
+  rpc ListQuarantine(ListQuarantineRequestV2) returns (ListQuarantineResponseV2);
+  // Release one quarantined input commit and start a refresh at once (or queue
+  // the follow-up when one runs); FAILED_PRECONDITION when it is not quarantined.
+  rpc RetryInputCommit(RetryInputCommitRequestV2) returns (RetryInputCommitResponseV2);
   // Save one file for a workflow input field and return the attachment that
   // StartRun and SetScheduleEnabled accept in input_files. Staged files live in
   // the operator's staging folder; ones no run or schedule used expire.
@@ -478,6 +483,34 @@ message RefreshDataflowResponseV2 {
 }
 
 message ListDataflowsRequestV2 {}
+
+message ListQuarantineRequestV2 {
+  string table = 1; // streaming table name; empty lists every streaming table
+}
+
+message QuarantinedCommitV2 {
+  string table = 6;
+  string commit_id = 1; // "<input table id>/<version>", the mapped child's label
+  uint64 version = 2;
+  uint32 attempts = 3;
+  string error_type = 4; // empty when the unit record has none
+  string error_message = 5;
+}
+
+message ListQuarantineResponseV2 {
+  repeated QuarantinedCommitV2 commits = 1;
+}
+
+message RetryInputCommitRequestV2 {
+  string table = 1;
+  uint64 version = 2; // input version
+}
+
+message RetryInputCommitResponseV2 {
+  string commit_id = 1;
+  string run_id = 2; // the refresh started, or the running one a follow-up waits for
+  bool queued_follow_up = 3;
+}
 
 message ListDataflowsResponseV2 {
   repeated DataflowInfoV2 dataflows = 1;

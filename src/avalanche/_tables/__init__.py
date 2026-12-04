@@ -21,6 +21,7 @@ from ._delta_log import (
 )
 from ._errors import (
     AlreadyConsumedError,
+    NotQuarantinedError,
     SeqCommittedError,
     StorageLimitError,
     TableError,
@@ -70,6 +71,7 @@ __all__ = [
     "LogSnapshot",
     "RegisteredTable",
     "AlreadyConsumedError",
+    "NotQuarantinedError",
     "SeqCommittedError",
     "StorageLimitError",
     "Table",

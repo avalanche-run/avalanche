@@ -24,6 +24,7 @@ from ulid import ULID
 
 from avalanche._dataflow import DataflowNotFoundError, DataflowSpec
 from avalanche._frames import MAX_PREVIEW_ROWS, FrameRef
+from avalanche._tables import NotQuarantinedError, TableNotFoundError
 from avalanche.integrations.providers import (
     ProviderNotInstalledError,
     ProviderNotSignedInError,
@@ -1365,6 +1366,38 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             context.abort(grpc.StatusCode.NOT_FOUND, exc.args[0])
         return pb.RefreshDataflowResponseV2(
             run_id=answer.run_id, queued_follow_up=answer.queued_follow_up
+        )
+
+    def ListQuarantine(self, request, context):  # noqa: N802
+        try:
+            commits = self._op.quarantined_commits(request.table or None)
+        except TableNotFoundError as exc:
+            context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
+        return pb.ListQuarantineResponseV2(
+            commits=[
+                pb.QuarantinedCommitV2(
+                    table=table,
+                    commit_id=c.commit_id,
+                    version=c.version,
+                    attempts=c.attempts,
+                    error_type=c.error_type or "",
+                    error_message=c.error_message or "",
+                )
+                for table, c in commits
+            ]
+        )
+
+    def RetryInputCommit(self, request, context):  # noqa: N802
+        if not request.table or request.version < 1:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, "table and version are required")
+        try:
+            commit_id, answer = self._op.retry_input_commit(request.table, request.version)
+        except NotQuarantinedError as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, f"NotQuarantinedError: {exc}")
+        except (TableNotFoundError, DataflowNotFoundError) as exc:
+            context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
+        return pb.RetryInputCommitResponseV2(
+            commit_id=commit_id, run_id=answer.run_id, queued_follow_up=answer.queued_follow_up
         )
 
     def ListDataflows(self, request, context):  # noqa: N802
