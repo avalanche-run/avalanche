@@ -736,6 +736,37 @@ class LocalTableCatalog:
             )
         return dict(decode_commit(table_id, version, row[0].encode()).consumes)
 
+    def position_of(self, table_id: str, version: int) -> StreamPosition:
+        """The streaming position version ``version`` stores (empty at version 0)."""
+        with self._read_registered() as connection:
+            return self._position_at(connection, table_id, version)
+
+    def read_added(self, table_id: str, version: int, annotation: object = None) -> object:
+        """Only the rows commit ``version`` added, in the shape ``annotation`` asks."""
+        from avalanche._frames import read_parquet_files
+
+        from ._schema import decode_schema
+
+        with self._read_registered() as connection:
+            (definition,) = connection.execute(
+                "SELECT definition FROM tables WHERE id = ?", (table_id,)
+            ).fetchone()
+            parsed = _definition_at(
+                connection, table_id, version, TableDefinition.model_validate_json(definition)
+            )
+            files = connection.execute(
+                "SELECT key, rows FROM table_files WHERE table_id = ? AND added_version = ? "
+                "ORDER BY key",
+                (table_id, version),
+            ).fetchall()
+        folder = self.table_folder(table_id)
+        return read_parquet_files(
+            [folder / key for key, _ in files],
+            sum(rows for _, rows in files),
+            decode_schema(parsed.arrow_schema),
+            object if annotation is None else annotation,
+        )
+
     def version_of(self, table_id: str, version: int) -> TableVersion:
         with self._read_registered() as connection:
             row = connection.execute(

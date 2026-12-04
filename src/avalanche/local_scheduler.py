@@ -192,6 +192,9 @@ def run_local_schedule(
                                     hooks.on_node_failure(show_decisions[node_id], exc)
                             shown = node_id in show_decisions
                             if workflow.contains_failures and not shown:
+                                # A mapped child's failure is its map's to contain.
+                                if maps.item_failed(node_id, exc):
+                                    continue
                                 blocked[node_id] = ref.node_slug
                                 contained = contained or exc
                             elif shown or not maps.item_failed(node_id, exc):
@@ -270,6 +273,11 @@ def run_local_schedule(
                     break
                 while maps.expand():
                     progressed = True
+                if workflow.contains_failures:
+                    for parent, group in maps.groups.items():
+                        if parent in failed and parent not in blocked and group.failures:
+                            blocked[parent] = workflow.nodes[parent].node_slug
+                            contained = contained or group.failures[0].error
                 for node_id in list(remaining):
                     if cancel_requested is not None and cancel_requested():
                         cancelled = True

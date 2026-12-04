@@ -30,6 +30,7 @@ from avalanche._agent_evidence import (
     capture_agent_log_node,
     current_agent_log_node_id,
 )
+from avalanche._dataflow import DataflowWorkflow
 from avalanche._frames import FrameOwner, frame_fallback, frame_scope
 from avalanche._tables import LocalTableCatalog, TableScope, table_scope
 from avalanche.classifier import capture_classifier_evidence
@@ -269,6 +270,9 @@ def _run_worker(
             )
         if not isinstance(workflow, Workflow):
             raise TypeError("Marked builder did not return a Workflow")
+        if isinstance(workflow, DataflowWorkflow):
+            # A refresh fills its mapped steps before the topology is published.
+            workflow.prepare(input_value)
         validated_input: BaseInput | None = None
         prepared_input: PreparedRunInput | None = None
         if workflow.input_type is not None:

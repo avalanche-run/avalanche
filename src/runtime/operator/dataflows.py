@@ -71,7 +71,9 @@ class DataflowRefreshes:
 
     ``start(name, run_id, trigger, full, cause)`` starts the refresh run (``cause`` is
     the input table and version of a ``commit`` trigger); ``release(run_id)``
-    releases the table versions a finished refresh held.
+    releases the table versions a finished refresh held; ``left_pending(name,
+    run_id)`` says a successful refresh left streaming input commits (past the
+    per-refresh cap) and needs its automatic follow-up.
     """
 
     def __init__(
@@ -79,8 +81,10 @@ class DataflowRefreshes:
         store: OperatorStateStore,
         start: Callable[[str, str, RefreshTrigger, bool, tuple[str, int] | None], None],
         release: Callable[[str], None],
+        left_pending: Callable[[str, str], bool] = lambda _name, _run: False,
     ) -> None:
         self._store = store
+        self._left_pending = left_pending
         self._start = start
         self._release = release
 
@@ -120,6 +124,8 @@ class DataflowRefreshes:
             if self._swap(name, state.generation, after):
                 if follow_up is not None:
                     self._launch(name, follow_up, "follow_up", False, None)
+                elif self._left_pending(name, run_id):
+                    self.trigger(name, "follow_up")
                 return
 
     def repair(self, has_ended: Callable[[str], bool]) -> None:

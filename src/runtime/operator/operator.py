@@ -36,7 +36,12 @@ from uuid import uuid4
 from pydantic import JsonValue
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
-from avalanche._dataflow import DataflowNotFoundError, DataflowSpec, RefreshInput
+from avalanche._dataflow import (
+    DataflowNotFoundError,
+    DataflowSpec,
+    RefreshInput,
+    pending_versions,
+)
 from avalanche._frames import (
     LAKE_FOLDER_NAME,
     FramePreview,
@@ -44,7 +49,8 @@ from avalanche._frames import (
     LocalFrameStore,
     preview_frame,
 )
-from avalanche._tables import LocalTableCatalog
+from avalanche._tables import LocalTableCatalog, TableNotFoundError
+from avalanche._tables._position import InputDone
 from avalanche.classifier.models import (
     ChoiceAnswer,
     ClassifierDeclaration,
@@ -781,7 +787,10 @@ class Operator:
             self._frame_lake = FrameLake(self._state_store.path)
             self._tables = LocalTableCatalog(self._frame_lake.root)
             self._dataflows = DataflowRefreshes(
-                self._state_store, self._start_refresh, self._tables.release_holds
+                self._state_store,
+                self._start_refresh,
+                self._tables.release_holds,
+                self._refresh_left_pending,
             )
             self._notification_stop_enqueued = False
             self._notification_shutdown_thread: threading.Thread | None = None
@@ -2618,6 +2627,33 @@ class Operator:
             if run is None or run.kind != "dataflow" or self._closed:
                 return
         self._dataflows.ended(run_id)
+
+    def _refresh_left_pending(self, name: str, run_id: str) -> bool:
+        """A successful refresh left pending streaming input commits (the cap cut them).
+
+        Cost per streaming table: one table lookup each for it and its input, and
+        one read of its latest commit record.
+        """
+        with self._lock:
+            run = self._runs.get(run_id)
+            if run is None or run.status != RunStatus.SUCCESS:
+                return False
+        spec = DataflowSpec.model_validate_json(
+            self._registry.resolve(name).dataflow_spec_json
+        )
+        for entry in spec.tables:
+            if entry.reads_commits is None:
+                continue
+            source = self._tables.table(entry.reads_commits)
+            try:
+                info = self._tables.table(entry.name)
+            except TableNotFoundError:
+                return source.latest_version > 0
+            position = self._tables.position_of(info.table_id, info.latest_version)
+            done = position.value.get(source.table_id, InputDone())
+            if pending_versions(done, source.latest_version):
+                return True
+        return False
 
     def _resume_results(self, run_id: str) -> dict[str, str]:
         with self._state_store.transaction() as connection:

@@ -10,16 +10,22 @@ from __future__ import annotations
 
 import hashlib
 import inspect
+import logging
 import sys
 from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import update_wrapper, wraps
-from typing import Literal, overload
+from typing import TYPE_CHECKING, Generic, Literal, TypeVar, get_args, get_origin, overload
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ._tables._errors import TableNotFoundError, TableSchemaError, TableScopeError
+from ._tables._errors import (
+    AlreadyConsumedError,
+    TableNotFoundError,
+    TableSchemaError,
+    TableScopeError,
+)
 from ._tables._models import (
     TABLE_NAME_PATTERN,
     CommitFile,
@@ -28,6 +34,7 @@ from ._tables._models import (
     check_table_name,
     data_key,
 )
+from ._tables._position import InputDone, SourceValue
 from ._tables._schema import (
     TableSchema,
     arrow_schema_of,
@@ -40,6 +47,8 @@ from ._tables._scope import require_table_scope
 from ._tables._table import TableRead, TableRef, check_read_version
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
 from .machine_spec import _valid_reaction_cron
+from .mapping import HARD_CAP
+from .policies import StepPolicy
 from .skips import SkippedValue
 from .step_interface import (
     decoration_namespace,
@@ -47,11 +56,73 @@ from .step_interface import (
     step_interface_for_function,
 )
 
+if TYPE_CHECKING:
+    import pyarrow as pa
+
+logger = logging.getLogger(__name__)
+
 type TableKind = Literal["table", "streaming_table"]
 
 
 class DataflowDefinitionError(ValueError):
     """A data flow or one of its tables is declared in a way that cannot run."""
+
+
+class NotAppendOnlyError(DataflowDefinitionError):
+    """A streaming table reads new commits of a table that is not append-only."""
+
+
+class StreamingUnitsFailed(RuntimeError):  # noqa: N818 - names the failed input commits
+    """Some input commits of one mapped child failed; the others committed."""
+
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class NewCommit(Generic[T]):  # noqa: UP046 - read by get_origin at decoration
+    """One input commit a streaming table processes: its id, version and added rows."""
+
+    commit_id: str
+    """``<input table id>/<version>``, stable across attempts: the idempotency key."""
+    table: str
+    version: int
+    attempt: int
+    rows: T
+
+
+MAX_COMMITS_PER_REFRESH = HARD_CAP * HARD_CAP
+"""One refresh processes at most this many pending commits; a follow-up does the rest."""
+
+
+def pending_versions(done: InputDone, latest: int) -> list[int]:
+    """Input versions ``1..latest`` neither done nor quarantined, capped per refresh."""
+    skip = set(done.also) | set(done.quarantined)
+    pending: list[int] = []
+    for version in range(done.through + 1, latest + 1):
+        if version not in skip:
+            pending.append(version)
+            if len(pending) == MAX_COMMITS_PER_REFRESH:
+                break
+    return pending
+
+
+def group_pending(pending: list[int]) -> list[list[int]]:
+    """One commit per item up to 64; past 64, 64 consecutive groups within one in size."""
+    if len(pending) <= HARD_CAP:
+        return [[version] for version in pending]
+    size, extra = divmod(len(pending), HARD_CAP)
+    groups, start = [], 0
+    for index in range(HARD_CAP):
+        end = start + size + (index < extra)
+        groups.append(pending[start:end])
+        start = end
+    return groups
+
+
+def group_label(input_id: str, group: list[int]) -> str:
+    first, last = group[0], group[-1]
+    return f"{input_id}/{first}" if first == last else f"{input_id}/{first}..{last}"
 
 
 class DataflowNotFoundError(LookupError):
@@ -68,6 +139,8 @@ class DataflowTableSpec(BaseModel):
     node_id: str
     inputs: tuple[str, ...] = ()
     external_inputs: tuple[str, ...] = ()
+    reads_commits: str | None = None
+    """A streaming table: the append-only table whose new commits it processes."""
 
 
 class DataflowSpec(BaseModel):
@@ -101,6 +174,7 @@ class TableFunction:
         name: str | None = None,
         schema: TableSchema | None = None,
         kind: TableKind = "table",
+        parallel: int = 1,
         namespace: dict[str, object] | None = None,
     ) -> None:
         label = getattr(fn, "__name__", repr(fn))
@@ -131,6 +205,11 @@ class TableFunction:
             if isinstance(parameter.default, TableRead)
         )
         self.reads = tuple(read.table.name for read in self.table_reads)
+        self.positional_inputs: tuple[tuple[str, TableKind], ...] = ()  # set by __call__
+        self.parallel = parallel
+        if kind == "streaming_table":
+            self._streaming(fn, signature, label, namespace)
+            return
 
         annotations = {name: p.annotation for name, p in signature.parameters.items()}
         positional = [
@@ -144,6 +223,14 @@ class TableFunction:
         def refresh_step(*args: object, **kwargs: object) -> object:
             # An unchanged input table of this data flow arrives as a read of the
             # version it kept (DataflowWorkflow.stand_in_skipped); read it here.
+            # A streaming input arrives as its children's outputs: read the table.
+            args = tuple(
+                TableRead(TableRef(self.positional_inputs[i][0]), None)
+                if i < len(self.positional_inputs)
+                and self.positional_inputs[i][1] == "streaming_table"
+                else value
+                for i, value in enumerate(args)
+            )
             args = tuple(
                 value.load(positional[index]) if isinstance(value, TableRead) else value
                 for index, value in enumerate(args)
@@ -160,6 +247,48 @@ class TableFunction:
             refresh_step,
             NodeType.STEP,
             step_interface=step_interface_for_function(fn, namespace),
+        )
+
+    def _streaming(
+        self,
+        fn: Callable[..., object],
+        signature: inspect.Signature,
+        label: str,
+        namespace: dict[str, object] | None,
+    ) -> None:
+        if type(self.parallel) is not int or not 1 <= self.parallel <= HARD_CAP:
+            raise DataflowDefinitionError(
+                f"@streaming_table {label!r}: parallel must be between 1 and {HARD_CAP}"
+            )
+        readers = [
+            p for p in signature.parameters.values() if get_origin(p.annotation) is NewCommit
+        ]
+        if len(readers) != 1 or not isinstance(readers[0].default, TableRead):
+            raise DataflowDefinitionError(
+                f"@streaming_table {label!r}: give exactly one parameter annotated "
+                "ava.NewCommit[T] whose default is a table's .read()"
+            )
+        (reader,) = readers
+        self.commit_param = reader.name
+        self.commit_read: TableRead = reader.default
+        (self.commit_type,) = get_args(reader.annotation) or (object,)
+        self.other_reads = {
+            p.name: (p.default, p.annotation)
+            for p in signature.parameters.values()
+            if isinstance(p.default, TableRead) and p.name != reader.name
+        }
+
+        def units(group: list[int]) -> None:
+            run_units(self, group)
+
+        units.__name__ = units.__qualname__ = label
+        units.__module__ = fn.__module__
+        units.__doc__ = fn.__doc__
+        self.node = Node(
+            units,
+            NodeType.STEP,
+            step_interface=step_interface_for_function(units, namespace),
+            policy=StepPolicy(retries=0),  # retries happen in follow-up refreshes
         )
 
     def read(self, *, version: int | None = None) -> TableRead:
@@ -181,7 +310,20 @@ class TableFunction:
                     f"table {self.name!r}: positional inputs must be other tables of "
                     "this data flow"
                 )
-        future = self.node(*upstream)
+        self.positional_inputs = tuple(
+            (capture.tables[v.future_id].name, capture.tables[v.future_id].kind)
+            for v in upstream
+        )
+        if self.kind == "streaming_table":
+            if upstream:
+                raise DataflowDefinitionError(
+                    f"streaming table {self.name!r} reads its input through ava.NewCommit"
+                )
+            # The refresh fills the items, labels and length at its start (prepare).
+            future = self.node.map([], max_items=HARD_CAP, fail_fast=False)
+            future.map_spec = future.map_spec.model_copy(update={"max_parallel": self.parallel})
+        else:
+            future = self.node(*upstream)
         capture.tables[future.future_id] = self
         return future
 
@@ -204,6 +346,33 @@ def table(
 
     def decorator(f: Callable[..., object]) -> TableFunction:
         return TableFunction(f, name=name, schema=schema, namespace=namespace)
+
+    return decorator(fn) if fn is not None else decorator
+
+
+def streaming_table(
+    fn: Callable[..., object] | None = None,
+    /,
+    *,
+    name: str | None = None,
+    schema: TableSchema | None = None,
+    parallel: int = 1,
+) -> TableFunction | Callable[[Callable[..., object]], TableFunction]:
+    """Declare a table that appends one unit per new commit of an append-only input.
+
+    Internal until sources and its local proof land: not exported from ``avalanche``.
+    """
+    namespace = decoration_namespace()
+
+    def decorator(f: Callable[..., object]) -> TableFunction:
+        return TableFunction(
+            f,
+            name=name,
+            schema=schema,
+            kind="streaming_table",
+            parallel=parallel,
+            namespace=namespace,
+        )
 
     return decorator(fn) if fn is not None else decorator
 
@@ -234,6 +403,7 @@ def plan_refresh(
     reads: Mapping[str, Mapping[str, int]],
     *,
     full: bool,
+    streaming: Mapping[str, bool] | None = None,
 ) -> dict[str, int]:
     """The tables a refresh leaves unchanged, each with the version it keeps.
 
@@ -241,7 +411,9 @@ def plan_refresh(
     ``recorded`` the ``consumes`` of that version, ``reads`` the versions of tables
     outside the data flow each table reads in this refresh (its pins). A table is
     unchanged when every input table of the data flow is unchanged and its pins
-    equal what its latest version consumed. A full refresh recomputes every table.
+    equal what its latest version consumed. A streaming table is unchanged when
+    ``streaming`` says it has no pending input commit. A full refresh recomputes
+    every table.
     """
     if full:
         return {}
@@ -249,6 +421,10 @@ def plan_refresh(
     for entry in spec.tables:  # dependency order: inputs are decided first
         version = latest.get(entry.name, 0)
         if version == 0 or any(name not in unchanged for name in entry.inputs):
+            continue
+        if entry.kind == "streaming_table":
+            if streaming is not None and not streaming[entry.name]:
+                unchanged[entry.name] = version
             continue
         wanted = {**reads[entry.name], **{name: unchanged[name] for name in entry.inputs}}
         if dict(recorded[entry.name]) == wanted:
@@ -267,8 +443,17 @@ class DataflowWorkflow(Workflow):
     table_functions: tuple[TableFunction, ...]
     contains_failures = True
 
+    _prepared = False
+
     def run(self, *args: object, **kwargs: object):  # type: ignore[override]
-        """Run one refresh; only the host calls it, inside the refresh run's scope.
+        """Run one refresh; only the host calls it, inside the refresh run's scope."""
+        if not self._prepared:
+            self.prepare(kwargs.get("input"))
+        kwargs.pop("input", None)
+        return super().run(*args, **kwargs)
+
+    def prepare(self, input_value: object) -> None:
+        """Plan the refresh before the run publishes its topology.
 
         Before the first step, it pins the version of every external input for the
         refresh run, so every step reads the same versions, then decides which
@@ -276,7 +461,7 @@ class DataflowWorkflow(Workflow):
         Cost before the first step, per table: one catalog lookup and, unless the
         refresh is full, one read of its latest commit record; no data file is read.
         """
-        refresh = RefreshInput.model_validate(kwargs.pop("input", None) or {})
+        refresh = RefreshInput.model_validate(input_value or {})
         scope = require_table_scope()
         catalog = scope.catalog
         reads = {
@@ -302,9 +487,16 @@ class DataflowWorkflow(Workflow):
                     recorded[entry.name] = catalog.consumes_of(
                         info.table_id, info.latest_version
                     )
-        unchanged = plan_refresh(self.dataflow_spec, latest, recorded, reads, full=refresh.full)
+        streaming = self._plan_streaming()
+        unchanged = plan_refresh(
+            self.dataflow_spec, latest, recorded, reads, full=refresh.full, streaming=streaming
+        )
         by_name = {entry.name: entry.node_id for entry in self.dataflow_spec.tables}
-        self._planned = {by_name[name]: unchanged_reason(v) for name, v in unchanged.items()}
+        self._planned = {
+            by_name[name]: unchanged_reason(v)
+            for name, v in unchanged.items()
+            if name not in streaming  # a mapped step with no pending commit has no item
+        }
         self._kept = {
             self.node_slugs[by_name[name]]: TableRead(TableRef(name), version)
             for name, version in unchanged.items()
@@ -312,7 +504,52 @@ class DataflowWorkflow(Workflow):
         self._table_of_slug = {
             self.node_slugs[entry.node_id]: entry.name for entry in self.dataflow_spec.tables
         }
-        return super().run(*args, **kwargs)
+        self._prepared = True
+
+    def _plan_streaming(self) -> dict[str, bool]:
+        """Fill each streaming table's mapped step: its pending input commits, grouped.
+
+        Cost per streaming table: one hold on its input and one read of its own
+        latest commit record (the position); the pending list is computed.
+        """
+        scope = require_table_scope()
+        catalog = scope.catalog
+        has_pending: dict[str, bool] = {}
+        for function in self.table_functions:
+            if function.kind != "streaming_table":
+                continue
+            input_id = scope.registered(function.commit_read.table).id
+            pinned = catalog.hold(
+                scope.holder, input_id, scope.run_id, function.commit_read.version
+            )
+            try:
+                info = catalog.table(function.name)
+                position = (
+                    catalog.position_of(info.table_id, info.latest_version)
+                    if info.latest_version
+                    else None
+                )
+            except TableNotFoundError:
+                position = None
+            if position is not None and isinstance(position.value, SourceValue):
+                raise DataflowDefinitionError(f"{function.name!r} holds a source position")
+            done = InputDone()
+            if position is not None:
+                done = position.value.get(input_id, done)
+            groups = group_pending(pending_versions(done, pinned))
+            has_pending[function.name] = bool(groups)
+            (node_id,) = (
+                e.node_id for e in self.dataflow_spec.tables if e.name == function.name
+            )
+            future = self.nodes[node_id]
+            future.args = (groups,)
+            future.map_spec = future.map_spec.model_copy(
+                update={
+                    "max_items": len(groups),
+                    "item_labels": tuple(group_label(input_id, g) for g in groups),
+                }
+            )
+        return has_pending
 
     def planned_skips(self) -> Mapping[str, str]:
         return self._planned
@@ -399,12 +636,13 @@ def _spec(
     tables: dict[str, TableFunction],
     graph: dict[str, list[str]],
 ) -> DataflowSpec:
-    streaming = sorted(t.name for t in tables.values() if t.kind == "streaming_table")
-    if streaming:
-        raise DataflowDefinitionError(
-            f"data flow {flow.name!r}: streaming tables are not supported yet: {streaming}"
-        )
-    written = {t.name for t in tables.values()}
+    written = {t.name: t.kind for t in tables.values()}
+    for t in tables.values():
+        if t.kind == "streaming_table" and written.get(t.commit_read.table.name) == "table":
+            raise NotAppendOnlyError(
+                f"streaming table {t.name!r}: streaming tables read append-only inputs; "
+                f"{t.commit_read.table.name!r} is a data-flow @table, replaced on refresh"
+            )
     inputs: dict[str, list[str]] = {t.name: [] for t in tables.values()}
     for parent, children in graph.items():
         for child in children:
@@ -423,6 +661,9 @@ def _spec(
             external_inputs=tuple(
                 sorted({r for r in by_name[name][1].reads if r not in written})
             ),
+            reads_commits=by_name[name][1].commit_read.table.name
+            if by_name[name][1].kind == "streaming_table"
+            else None,
         )
         for name in order
     )
@@ -453,22 +694,12 @@ def _dependency_order(flow: str, inputs: dict[str, list[str]]) -> tuple[str, ...
     return tuple(order)
 
 
-def commit_output(function: TableFunction, output: object) -> None:
-    """Commit a refresh step's output as the next version of ``function``'s table.
-
-    One ``replace`` commit: it retires every file of the latest version and records
-    in ``consumes`` the version of each input it read (external inputs at the
-    refresh's pins, tables of the data flow at their version from this refresh).
-    """
+def _conformed(function: TableFunction, output: object) -> tuple[pa.Table, TableLayout]:
+    """``output`` in the table's storage schema, and the layout it registers with."""
     import pyarrow as pa
 
-    from avalanche._frames import parquet_bytes, schema_digest, split_table
-    from avalanche.runtime.context import get_current_run_context
+    from avalanche._frames import schema_digest
 
-    scope = require_table_scope()
-    context = get_current_run_context()
-    if context is None or context.node_id is None:
-        raise TableScopeError("a data-flow table is committed from inside its refresh step")
     polars = sys.modules.get("polars")
     if function.schema is not None:
         schema = arrow_schema_of(function.schema)
@@ -488,10 +719,15 @@ def commit_output(function: TableFunction, output: object) -> None:
     layout = TableLayout(
         schema_digest(schema), columns_of(schema), encode_schema(schema), delta_schema
     )
-    catalog = scope.catalog
+    return (data if data.schema.equals(storage) else data.cast(storage)), layout
+
+
+def _table_head(function: TableFunction, layout: TableLayout) -> tuple[str, int]:
+    """The table's id and latest version, registering it at version 0 when new."""
+    catalog = require_table_scope().catalog
     try:
         info = catalog.table(function.name)
-        table_id, parent = info.table_id, info.latest_version
+        return info.table_id, info.latest_version
     except TableNotFoundError:
         registered = catalog.register(
             function.name,
@@ -499,23 +735,19 @@ def commit_output(function: TableFunction, output: object) -> None:
             layout.columns,
             layout.arrow_schema,
             layout.delta_schema,
-            append_only=False,
+            append_only=function.kind == "streaming_table",
         )
-        table_id, parent = registered.id, 0
-    consumes = {
-        read.table.name: catalog.hold(
-            scope.holder, scope.registered(read.table).id, scope.run_id, read.version
-        )
-        for read in function.table_reads
-        if read.table.name not in function.inputs
-    }
-    consumes.update({name: catalog.table(name).latest_version for name in function.inputs})
-    identity = "\0".join((scope.run_id, context.node_id, table_id))
-    writer_id = "w_" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
-    if catalog.writer_commits(table_id, writer_id):
-        return  # this step's commit landed in an attempt whose reply was lost
-    if not data.schema.equals(storage):
-        data = data.cast(storage)
+        return registered.id, 0
+
+
+def _writer_id(*identity: str) -> str:
+    return "w_" + hashlib.sha256("\0".join(identity).encode("utf-8")).hexdigest()[:32]
+
+
+def _store_files(table_id: str, writer_id: str, data: pa.Table) -> list[CommitFile]:
+    from avalanche._frames import parquet_bytes, split_table
+
+    catalog = require_table_scope().catalog
     files = []
     for part, piece in enumerate(split_table(data) if data.num_rows else ()):
         key = data_key(writer_id, 0, part)
@@ -529,21 +761,101 @@ def commit_output(function: TableFunction, output: object) -> None:
                 sha256=hashlib.sha256(content).hexdigest(),
             )
         )
+    return files
+
+
+def _step_id() -> str:
+    from avalanche.runtime.context import get_current_run_context
+
+    context = get_current_run_context()
+    if context is None or context.node_id is None:
+        raise TableScopeError("a data-flow table is committed from inside its refresh step")
+    return context.node_id
+
+
+def commit_output(function: TableFunction, output: object) -> None:
+    """Commit a refresh step's output as the next version of ``function``'s table.
+
+    One ``replace`` commit: it retires every file of the latest version and records
+    in ``consumes`` the version of each input it read (external inputs at the
+    refresh's pins, tables of the data flow at their version from this refresh).
+    """
+    scope = require_table_scope()
+    step = _step_id()
+    data, layout = _conformed(function, output)
+    catalog = scope.catalog
+    table_id, parent = _table_head(function, layout)
+    consumes = {
+        read.table.name: catalog.hold(
+            scope.holder, scope.registered(read.table).id, scope.run_id, read.version
+        )
+        for read in function.table_reads
+        if read.table.name not in function.inputs
+    }
+    consumes.update({name: catalog.table(name).latest_version for name in function.inputs})
+    writer_id = _writer_id(scope.run_id, step, table_id)
+    if catalog.writer_commits(table_id, writer_id):
+        return  # this step's commit landed in an attempt whose reply was lost
     catalog.commit_replace(
         table_id,
         parent,
-        files,
+        _store_files(table_id, writer_id, data),
         consumes,
-        CommitWriter(id=writer_id, run=scope.run_id, step=context.node_id, seq=0),
+        CommitWriter(id=writer_id, run=scope.run_id, step=step, seq=0),
         layout,
     )
 
 
+def run_units(function: TableFunction, group: list[int]) -> None:
+    """One mapped child of a streaming table: each input commit of ``group`` in order.
+
+    Each commit is one ``append`` unit committed separately (at most once per input
+    commit: a commit already in the position is done, not redone). A failing commit
+    does not stop the rest of the group; the child fails at the end naming them.
+    """
+    scope = require_table_scope()
+    catalog = scope.catalog
+    step = _step_id()
+    read = function.commit_read
+    input_id = scope.registered(read.table).id
+    others = {name: r.load(kind) for name, (r, kind) in function.other_reads.items()}
+    failed: list[str] = []
+    for version in group:
+        commit_id = f"{input_id}/{version}"
+        rows = catalog.read_added(input_id, version, function.commit_type)
+        new = NewCommit(commit_id, read.table.name, version, 1, rows)
+        try:
+            output = function.__wrapped__(**others, **{function.commit_param: new})
+            data, layout = _conformed(function, output)
+            table_id, parent = _table_head(function, layout)
+            writer_id = _writer_id(scope.run_id, table_id, commit_id)
+            writer = CommitWriter(
+                id=writer_id, run=scope.run_id, step=step, unit=commit_id, seq=0
+            )
+            files = _store_files(table_id, writer_id, data)
+            catalog.commit_unit(table_id, parent, files, {input_id: version}, None, writer)
+        except AlreadyConsumedError:
+            continue  # another unit committed this input commit first
+        except Exception as exc:  # recorded per commit; the child fails after the group
+            logger.warning("%s %s failed: %r", function.name, commit_id, exc)
+            failed.append(f"{commit_id}: {type(exc).__name__}: {exc}")
+    if failed:
+        raise StreamingUnitsFailed(f"{function.name}: {len(failed)} commit(s) failed: {failed}")
+
+
 def check_table_owners(specs: Iterable[DataflowSpec]) -> None:
-    """Raise when one table is computed by two data flows."""
+    """Raise when one table is computed by two data flows, or a streaming table reads
+    the new commits of another data flow's ``@table`` (not append-only)."""
+    specs = tuple(specs)
     owners: dict[str, str] = {}
+    replaced = {e.name for spec in specs for e in spec.tables if e.kind == "table"}
     for spec in specs:
         for entry in spec.tables:
+            if entry.reads_commits in replaced:
+                raise NotAppendOnlyError(
+                    f"streaming table {entry.name!r}: streaming tables read append-only "
+                    f"inputs; {entry.reads_commits!r} is a data-flow @table"
+                )
             owner = owners.setdefault(entry.name, spec.name)
             if owner != spec.name:
                 raise DataflowDefinitionError(

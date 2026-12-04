@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Internal, not exported yet: streaming tables in local refreshes. An
+  `@streaming_table` reading the new commits of an append-only table runs as one
+  mapped step per refresh: one item per pending input commit (grouped past 64,
+  at most 4,096 per refresh), each labelled by its commit id, at most `parallel`
+  at once. Each input commit is processed once and committed as its own unit; a
+  failing commit does not stop the others in its group. Discovery refuses a
+  streaming table over a data-flow `@table` with `NotAppendOnlyError`.
+
 - The local operator can cap how many items of one mapped step run at once and
   give each item a display label; the run view names the item by its label
   (`step[label]`). Both are internal for now (not on `.map()`); the coming

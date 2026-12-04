@@ -24,6 +24,7 @@ from ._models import (
     TableVersion,
     WriterCommit,
 )
+from ._position import StreamPosition
 
 TABLE_LIMIT_PER_ORG = 100
 """Default number of named tables an org may hold on a host that caps them."""
@@ -163,6 +164,14 @@ class TableCatalog(Protocol):
 
     def read_id(self, table_id: str, version: int, annotation: object = None) -> object:
         """Version ``version`` of a table by id, in the shape ``annotation`` asks."""
+        ...
+
+    def position_of(self, table_id: str, version: int) -> StreamPosition:
+        """The streaming position commit ``version`` stores; one commit-record read."""
+        ...
+
+    def read_added(self, table_id: str, version: int, annotation: object = None) -> object:
+        """Only the rows commit ``version`` added (a streaming reader's input commit)."""
         ...
 
     def consumes_of(self, table_id: str, version: int) -> dict[str, int]:
