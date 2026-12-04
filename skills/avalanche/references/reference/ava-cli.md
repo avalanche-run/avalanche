@@ -310,23 +310,28 @@ Output: JSON `{"items": [{"from", "to", "event", "source", "entry"}], "next_curs
 uv run ava run history RUN_ID --limit 50
 ```
 
-### `ava run retry [RUN_ID] --entry`
+### `ava run retry [RUN_ID] --entry | --from [ENTRY]`
 
-Run the current state entry of a machine run again. `--entry` is required. Only an interrupted or waiting machine can be retried, else exit 1 with `Only an interrupted or waiting machine can be retried`.
+Retry a machine run; give exactly one of `--entry` or `--from`.
+
+- `--entry` runs the current state entry again, in the same run. Only an interrupted or waiting machine can be retried, else exit 1 with `Only an interrupted or waiting machine can be retried`.
+- `--from [ENTRY]` retries a failed or cancelled run from a state: a new run of its key enters state entry `ENTRY` (default: the run's last) with the data that entry was entered with. Prints the new run ID (`{"run_id": ...}` with `--json`). Exit 1 with `run_not_retryable`, `run_not_newest`, `entry_not_visited`, `entry_data_not_recorded` (a run recorded before Avalanche kept each state's data offers only its last entry) or `state_missing`.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `RUN_ID` | optional | Run ID; omit when using `--flow` and `--key`. |
 | `--flow FLOW` | empty | Flow or machine selector; with `--key`, addresses the run by its key instead of its ID. |
 | `--key FIELD=JSON` (repeatable) | none | One key field as `FIELD=JSON` (a string value needs JSON quotes); repeat per key field. |
-| `--entry` | off | Required; retry the current state entry. |
+| `--entry` | off | Retry the current state entry in place. |
+| `--from [ENTRY]` | last entry | Start a new run of the key at this state entry of a failed or cancelled run. |
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Emit JSON. |
 
-Output: Prints `{}`.
+Output: `--entry` prints `{}`; `--from` prints the new run ID.
 
 ```bash
 uv run ava run retry RUN_ID --entry
+uv run ava run retry RUN_ID --from 2
 ```
 
 ### `ava run rerun [RUN_ID]`

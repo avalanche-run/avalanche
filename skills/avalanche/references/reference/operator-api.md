@@ -74,6 +74,7 @@ All paths are under `/api/v1`. 22 routes.
 | GET | `/runs/{run_id}/machine/entries/{entry}` | one state entry |
 | GET | `/runs/{run_id}/machine/entries/{entry}/events` | events of one state entry |
 | POST | `/runs/{run_id}/machine/entries:retry` | retry the current state entry |
+| POST | `/runs/{run_id}/machine/retries` | retry a failed or cancelled run from a state, as a new run |
 | POST | `/runs/{run_id}/machine/timers:fire-next` | fire the next machine timer now (`ava dev` only) |
 
 ### Flows
@@ -330,7 +331,7 @@ Response `200`: `{"items": [{"from": "opened", "to": "closed", "event": "resolve
 
 #### `GET /runs/{run_id}/machine/entries/{entry}`
 
-Response `200`: `{entry, state, entered_at, left_at, disposition, transition, catalog_revision, snapshot}`. `disposition` is `current` for the entry in progress; `snapshot` is a run snapshot of that entry's steps, whose node IDs are prefixed with the entry (`e1.open_ticket_1`).
+Response `200`: `{entry, state, entered_at, left_at, disposition, transition, catalog_revision, snapshot, data}`. `data` is `{"payload": ...}`, the state data the entry was entered with; it is absent for entries recorded before Avalanche kept it. `disposition` is `current` for the entry in progress; `snapshot` is a run snapshot of that entry's steps, whose node IDs are prefixed with the entry (`e1.open_ticket_1`).
 
 #### `GET /runs/{run_id}/machine/entries/{entry}/events`
 
@@ -339,6 +340,10 @@ Same paging as history. Response `200`: `{"items": [...], "next_cursor": null}`:
 #### `POST /runs/{run_id}/machine/entries:retry`
 
 No body. Runs the current state entry again. Response `200`: `null`. `422` with `Only an interrupted or waiting machine can be retried` otherwise.
+
+#### `POST /runs/{run_id}/machine/retries`
+
+Body: `{}` for the run's last state entry, or `{"entry": N}`. Starts a new run of a failed or cancelled run's key at that entry's state, with the data the entry was entered with and the run's original input. Response `201`: `{"run_id": "run_..."}`. The new run's machine head has `retry_of: {run_id, entry}`; the source's has `retried_by`. Refusals answer `409` with `run_not_retryable` (not failed or cancelled), `run_not_newest` (the key has a newer run), `entry_data_not_recorded` (an entry recorded before Avalanche kept its data; only the last entry can be retried) or `state_missing`; `422` with `entry_not_visited`. CLI: `ava run retry RUN_ID --from [ENTRY]`.
 
 #### `POST /runs/{run_id}/machine/timers:fire-next`
 

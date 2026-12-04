@@ -309,6 +309,7 @@ ava run cancel RUN_ID
 | `ava run show RUN_ID` or `ava run show --flow MACHINE --key FIELD=JSON ...` | `--json`, `--connect` |
 | `ava run history RUN_ID` | `--limit 1..100` (default 20), `--cursor`, `--connect` |
 | `ava run retry RUN_ID --entry` | Retry an interrupted state entry; refused on a failed run. |
+| `ava run retry RUN_ID --from [ENTRY]` | Failed or cancelled run: a new run of its key at that state entry (default the last), with its data. |
 | `ava run links RUN_ID` | Parent and child runs. |
 
 `ava machine send` prints the receipt as JSON. Exit code 1 with a one-line reason on refusal.
@@ -368,8 +369,10 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - `machine.send` and `ava.start_run` inside a workflow need the operator. `Workflow.run()` raises
   `RuntimeError: Declared RUN/MACHINE nodes require a scheduler host`; use `workflow.test()`.
 - A machine cannot be rerun from a step. Retry an interrupted state entry; once the run failed or
-  was cancelled, start its key again for a fresh run (earlier runs stay readable
-  by run ID, and sends by key reach the newest run).
+  was cancelled, start its key again for a fresh run, or retry it from a state it visited with
+  `ava run retry RUN_ID --from [ENTRY]` (a new run of the key entered with that state's data;
+  earlier runs stay readable by run ID, and sends by key reach the newest run). Local operator
+  only for now.
 - A step of a state's entry work that fails after its retries fails the run with that step's error
   (`ava run show` reports `failed`). `ava run retry RUN_ID --entry` refuses a failed run; it only
   retries an entry interrupted by an operator restart or code that would not load.

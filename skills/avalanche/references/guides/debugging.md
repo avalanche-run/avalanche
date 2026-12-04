@@ -195,7 +195,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | ... `source_run_active` | The source run is still going. | Wait or cancel it. |
 | `--from and --only need --rerun-of` | Flags without a source run. | Add `--rerun-of RUN_ID`. |
 | The rerun ran old behaviour | It did not: a rerun executes the current code. Reused steps keep their old outputs. | Start from the step whose code changed. |
-| `Machine reruns are not supported; use a new key or retry an interrupted state entry` | Rerun of a state machine. | `ava run retry RUN_ID --entry` for an interrupted entry; for a failed or cancelled run, start its key again (local operator). |
+| `Machine reruns are not supported; use a new key or retry an interrupted state entry` | Rerun of a state machine. | `ava run retry RUN_ID --entry` for an interrupted entry; for a failed or cancelled run, start its key again or `ava run retry RUN_ID --from [ENTRY]` (local operator). |
 | `--rerun-of` on a workflow with `key=`: `INVALID_ARGUMENT: missing run key field '<name>'`; or it prints the old run id and nothing starts; or `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` | A keyed run cannot be rerun. The three answers are for: no key fields in `--input`, the key of an existing run, a new key. | Start the key again without `--rerun-of`: a failed or cancelled key starts a fresh run. |
 
 ## Map, skip and branches

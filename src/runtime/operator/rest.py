@@ -580,6 +580,13 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
     def retry_machine_state_entry(run_id: str) -> JsonValue:
         return machine_control(op="retry", run_id=run_id)
 
+    @router.post("/v1/runs/{run_id}/machine/retries", status_code=201)
+    def retry_machine_from_entry(
+        run_id: str, entry: Annotated[int | None, Body(embed=True, ge=1)] = None
+    ) -> JsonValue:
+        # A failed or cancelled run: a new run of its key at the entry's state.
+        return machine_control(op="retry_from", run_id=run_id, from_entry=entry)
+
     @router.post("/v1/runs/{run_id}/machine/timers:fire-next")
     def fire_machine_timer(run_id: str) -> JsonValue:
         return machine_control(op="fire_next", run_id=run_id)

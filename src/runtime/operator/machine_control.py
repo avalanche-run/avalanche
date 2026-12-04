@@ -11,7 +11,7 @@ from avalanche.machine_core import handled_events
 from avalanche.machine_host import MachineEventReceipt
 
 from .models import RunSnapshot
-from .state.machines import FactRecord, MachinesTable, StateEntryRecord
+from .state.machines import FactRecord, MachinesTable, RetryLink, StateEntryRecord
 
 if TYPE_CHECKING:
     from .operator import Operator
@@ -30,6 +30,7 @@ class MachineControlRequest(BaseModel):
         "reaction",
         "exit",
         "retry",
+        "retry_from",
         "fire_next",
         "links",
     ]
@@ -42,6 +43,8 @@ class MachineControlRequest(BaseModel):
     entry: int = Field(default=1, ge=1)
     # Reaction run M of the entry, for "reaction".
     reaction: int = Field(default=1, ge=1)
+    # The state entry a "retry_from" starts the new run at; the run's last when unset.
+    from_entry: int | None = Field(default=None, ge=1)
     cursor: str | None = None
     limit: int = Field(default=20, ge=1, le=100)
 
@@ -73,6 +76,10 @@ class MachineHead(BaseModel):
     receipts: list[MachineEventReceipt]
     reason: str | None = None
     read_state: Literal["retained", "expired"] = "retained"
+    # A retry from a state entry: the run and entry this run was started from, and
+    # the run that retried this one. Left out when unset.
+    retry_of: RetryLink | None = Field(default=None, exclude_if=lambda value: value is None)
+    retried_by: RetryLink | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def existing_keyed_run(
@@ -126,6 +133,8 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         receipts=receipts,
         reason=record.reason,
         read_state=read_state,
+        retry_of=record.retry_of,
+        retried_by=record.retried_by,
     )
 
 
@@ -176,6 +185,8 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
     if request.op == "retry":
         host.retry(request.run_id)
         return None
+    if request.op == "retry_from":
+        return {"run_id": host.retry_from(request.run_id, request.from_entry)}
     if request.op == "fire_next":
         if not op._machine_dev:
             raise ValueError("Timer fast-forward is available only in ava dev")

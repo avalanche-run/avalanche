@@ -358,9 +358,10 @@ mismatched file digest is rejected.
 
 An existing key is resolved after authorization and validation of key fields only.
 Replacement input/files are ignored, not retained or applied; only a new key needs
-complete input/artifact validation. General machine reruns, from-step reruns and
-from-state-entry reruns are unsupported. Interrupted-state-entry repair is a new state entry in the
-same state/run, not replay.
+complete input/artifact validation. General machine reruns and from-step reruns
+are unsupported; a failed or cancelled run can be retried from one of its states
+(below). Interrupted-state-entry repair is a new state entry in the same
+state/run, not replay.
 
 ### Fresh start of a failed or cancelled key
 
@@ -383,6 +384,34 @@ earlier receipt with `duplicate=true` and is not delivered to the new run.
 Avalanche Cloud follows the same rule, but checks only the run just before
 the newest one: a repeat of an event that a run two or more fresh starts back
 accepted is delivered to the newest run.
+
+### Retry a failed or cancelled run from a state
+
+A failed or cancelled run can be retried from a state it visited, instead of
+starting its key over from the initial state. The retry is a new run of the
+same key (a fresh start): it enters the chosen state with the data that state
+was entered with and the run's original input, using the current definition.
+By default it starts at the run's last state, the one that failed:
+
+```sh
+ava run retry run_a --from      # run_c: enters run_a's last state again
+ava run retry run_a --from 2    # or state entry 2 of run_a, with its data
+```
+
+The failed run stays as it is, readable by its ID. The two runs name each other:
+the new run's head has `retry_of` (`run_id`, `entry`) and the failed run's head
+has `retried_by`. The failed run's queued events, timers and receipts are not
+carried over; idempotency still spans the key's runs, as for a fresh start.
+Over the API: `POST /v1/runs/{run_id}/machine/retries` with `{}` (the last state entry)
+or `{"entry": N}`, answering `{"run_id": ...}`.
+
+Only the key's newest run can be retried, and only while it is `failed` or
+`cancelled`; a retry is refused with `run_not_retryable`, `run_not_newest`,
+`entry_not_visited` (a state entry the run never reached), or `state_missing`
+(the state is no longer in the definition). A run recorded before Avalanche
+kept each state's data offers only its last state
+(`entry_data_not_recorded` for the others). Retry from a state is on the local
+operator; Avalanche Cloud support follows.
 
 Key-to-run identity survives the expiry of terminal evidence under the host's
 normal retention policy: reads return `read_state="expired"`, not an empty
@@ -643,7 +672,8 @@ ava run cancel RUN_ID         # also works while parked on a timer/event
 ```
 
 Check an uncertain external effect before retrying. General machine reruns are
-not supported; cancel the run, then start its key again for a fresh run.
+not supported; cancel the run, then start its key again for a fresh run, or retry
+it from a state with `ava run retry RUN_ID --from [ENTRY]`.
 Ordinary unfinished flow runs still fail on restart rather than resume (P10).
 Finished decision cards and receipts remain readable after restart, including
 cards from earlier machine state entries. Stored records have no automatic expiry;

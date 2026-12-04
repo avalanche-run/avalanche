@@ -38,7 +38,22 @@ def run_command(argv: list[str]) -> int:
                 "--kind", choices=("flow", "machine", "dataflow"), help="only runs of this type"
             )
         if argv[1] == "retry":
-            parser.add_argument("--entry", action="store_true", required=True)
+            how = parser.add_mutually_exclusive_group(required=True)
+            how.add_argument(
+                "--entry",
+                action="store_true",
+                help="retry the interrupted or waiting state entry in place",
+            )
+            how.add_argument(
+                "--from",
+                dest="from_entry",
+                type=int,
+                nargs="?",
+                const=0,
+                metavar="ENTRY",
+                help="start a new run of a failed or cancelled run's key at this state "
+                "entry, with its data (default: the run's last entry)",
+            )
     if not machine and argv[1] == "history":
         parser.add_argument("--limit", type=int, default=20, choices=range(1, 101))
         parser.add_argument("--cursor")
@@ -179,6 +194,13 @@ def run_command(argv: list[str]) -> int:
             elif argv[1] == "cancel":
                 stub.CancelRun(pb.CancelRunRequestV2(run_id=run_id), timeout=30)
                 print("{}")
+            elif argv[1] == "retry" and args.from_entry is not None:
+                retried = control(
+                    MachineControlRequest(
+                        op="retry_from", run_id=run_id, from_entry=args.from_entry or None
+                    )
+                )
+                print(json.dumps(retried) if args.json else retried["run_id"])
             elif argv[1] == "retry":
                 control(MachineControlRequest(op="retry", run_id=run_id))
                 print("{}")
