@@ -414,7 +414,7 @@ delta runs start summarize_report --rerun-of RUN_ID --from write_summary
 
 ### `delta runs list`
 
-List runs, newest first. Text output is `TYPE<TAB>RUN<TAB>FLOW<TAB>STATUS<TAB>NOTE`, then `Continue with --cursor ...` when there is another page. `--json` prints `{runs, cursor, complete}`.
+List runs, newest first. Text output is `TYPE<TAB>RUN<TAB>NAME<TAB>FLOW<TAB>STATUS<TAB>NOTE` (`NAME` is the flow's `run_name` for the run, or `-`), then `Continue with --cursor ...` when there is another page. `--json` prints `{runs, cursor, complete}`.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -434,7 +434,7 @@ delta runs list --flow review_order --status waiting
 
 ### `delta runs get RUN_ID`
 
-Show one run: kind, status, steps and attempts.
+Show one run: kind, its name (`Name:`, when its flow declares `run_name`), status, steps and attempts.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |

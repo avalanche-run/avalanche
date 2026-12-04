@@ -8,6 +8,9 @@
   the operator UI and `ava run list` (new `NAME` column) and `ava run show`
   show it, and a run whose name cannot be filled shows its run ID. The local
   state database gains a `run_name` column (migration 24).
+  On Delta the API checks the template at deploy, the runtime fills the name
+  when the run is created, and the console and `delta runs list` (new `NAME`
+  column) and `delta runs get` show it.
 
 - A full refresh of a data flow with streaming tables is refused unless forced
   (`ava dataflow refresh NAME --full --force`; `--full` alone exits 2): it

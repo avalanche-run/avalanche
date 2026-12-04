@@ -94,6 +94,28 @@ def name_run(template: str, validated_input: BaseModel | None) -> str | None:
     )
 
 
+def name_run_from_json(
+    template: str,
+    values: Mapping[str, JsonValue] | None,
+    input_schema: Mapping[str, JsonValue] | None,
+) -> str | None:
+    """Fill ``template`` from a run input in JSON form, as :func:`name_run` does.
+
+    For a host that validates input against the JSON schema without building the
+    model (Delta): a field the input leaves out takes its schema ``default``, as the
+    validated model would.
+    """
+    properties = (input_schema or {}).get("properties")
+    filled = dict(values or {})
+    for _, field, _, _ in Formatter().parse(template):
+        if field is None or field in filled or not isinstance(properties, Mapping):
+            continue
+        rules = properties.get(field)
+        if isinstance(rules, Mapping) and "default" in rules:
+            filled[field] = rules["default"]
+    return render_run_name(template, filled)
+
+
 def _text(value: JsonValue) -> str | None:
     if isinstance(value, str):
         return value
