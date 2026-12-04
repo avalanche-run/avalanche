@@ -64,6 +64,10 @@ def test_operator_native_calls(tmp_path):
             time.sleep(0.02)
         raise AssertionError("native call did not progress")
 
+    def instance(run_id):
+        with op._state_store.transaction() as connection:
+            return MachinesTable.load(connection, run_id)
+
     def terminal(run_id):
         return wait_for(
             lambda: (
@@ -219,6 +223,60 @@ def test_operator_native_calls(tmp_path):
                 "SELECT 1 FROM wait_receipts WHERE run_id=?", (fresh,)
             ).fetchall()
         op._machine_host.cancel(fresh)
+
+        # A failed run is retried from a state entry: a new run of its key enters that
+        # state with the data the entry was entered with, linked both ways; the
+        # failed run stays as it is. Only the key's newest failed or cancelled run,
+        # and only a visited entry whose data was recorded, can be retried.
+        from avalanche.local_waits import WaitRefusalError
+
+        notes = str(tmp_path / "notes")
+        Path(notes + ".fail").touch()
+        failed = op.start_run("note_machine", input={"ticket": 32, "journal": notes})
+        wait_for(lambda: op.get_run(failed).status == RunStatus.WAITING)
+        op._machine_host.send(failed, "submit", {"text": "draft"}, "note-submit")
+        wait_for(
+            lambda: instance(failed).state == "drafting" and instance(failed).phase == "waiting"
+        )
+        op._machine_host.send(failed, "publish", {"text": "first"}, "note-publish")
+        terminal(failed)
+        assert op.get_run(failed).status == RunStatus.FAILED
+        drafted = op._machine_host.retry_from(failed, 2)
+        wait_for(lambda: op.get_run(drafted).status == RunStatus.WAITING)
+        record = instance(drafted)
+        assert (record.state, record.entry) == ("drafting", 1)
+        assert record.payload == {"text": "draft"}
+        assert record.retry_of.model_dump() == {"run_id": failed, "entry": 2}
+        assert instance(failed).retried_by.model_dump() == {"run_id": drafted, "entry": 2}
+        assert op.get_run(failed).status == RunStatus.FAILED
+        assert op._machine_host.resolve("note_machine", {"ticket": 32}) == drafted
+        for run, entry, code in (
+            (failed, None, "run_not_newest"),
+            (drafted, None, "run_not_retryable"),
+        ):
+            with pytest.raises(WaitRefusalError, match=code):
+                op._machine_host.retry_from(run, entry)
+        op._machine_host.send(drafted, "publish", {"text": "second"}, "note-publish-2")
+        terminal(drafted)
+        assert op.get_run(drafted).status == RunStatus.FAILED
+        with pytest.raises(WaitRefusalError, match="entry_not_visited"):
+            op._machine_host.retry_from(drafted, 3)
+        # An entry recorded before entries kept their data offers only the last entry.
+        with op._state_store.transaction() as connection:
+            connection.execute(
+                "UPDATE machine_state_entries "
+                "SET record_json=json_remove(record_json, '$.data') WHERE run_id=? AND entry=1",
+                (drafted,),
+            )
+        with pytest.raises(WaitRefusalError, match="entry_data_not_recorded"):
+            op._machine_host.retry_from(drafted, 1)
+        Path(notes + ".fail").unlink()
+        published = op._machine_host.retry_from(drafted, None)
+        terminal(published)
+        assert op.get_run(published).status == RunStatus.SUCCESS
+        assert instance(published).retry_of.model_dump() == {"run_id": drafted, "entry": 2}
+        assert decode_workflow_result(op._get_run_result_payload(published)) == "second"
+        assert op._machine_host.resolve("note_machine", {"ticket": 32}) == published
 
         # A7: idle machines expose event waits without inspecting node detail.
         idle = op.start_run(

@@ -45,6 +45,23 @@ class ChosenMove(JournalModel):
     exit_work: str
 
 
+class EntryData(JournalModel):
+    """The state data an entry was entered with; what a retry from the entry starts with.
+
+    Bounded by its source: an outside event's data is at most 1 MiB (the inbox
+    bound), data returned by a state's work at most the 8 MiB result bound.
+    """
+
+    payload: JsonValue = None
+
+
+class RetryLink(JournalModel):
+    """A retry from a state entry: the other run, and the entry the retry started from."""
+
+    run_id: str
+    entry: int = Field(ge=1)
+
+
 class InstanceRecord(JournalModel):
     run_id: str = Field(exclude=True)
     machine: str = Field(exclude=True)
@@ -64,6 +81,10 @@ class InstanceRecord(JournalModel):
     # Set while the exit hook runs: the move applied when it ends. Left out of the
     # stored record when unset, so records without an exit hook keep their bytes.
     leaving: ChosenMove | None = Field(default=None, exclude_if=lambda value: value is None)
+    # A run started by a retry from a state entry names its source run and entry;
+    # the source names the retry. Left out when unset, so other records keep their bytes.
+    retry_of: RetryLink | None = Field(default=None, exclude_if=lambda value: value is None)
+    retried_by: RetryLink | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def phase(self) -> str:
@@ -98,6 +119,9 @@ class StateEntryRecord(JournalModel):
     disposition: Literal["current", "retained", "archived", "indeterminate"] = "current"
     transition: TransitionRecord | None = None
     snapshot: RunSnapshot | None = None
+    # Recorded from the release that added retries from a state; an earlier entry's
+    # row has none, so only its run's last entry can be retried.
+    data: EntryData | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class TimerRecord(JournalModel):

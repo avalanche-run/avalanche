@@ -76,6 +76,27 @@ def artifact_flow():
     return inspect_artifacts()
 
 
+class Note(BaseModel):
+    text: str
+
+
+@ava.step
+def apply_note(note: Note, ticket: Ticket) -> str:
+    if Path(ticket.journal + ".fail").exists():
+        raise RuntimeError("publishing failed")
+    return note.text
+
+
+@ava.machine(input=Ticket, key=("ticket",))
+def note_machine():
+    """Each state after the first is entered with an event's note: retries from a state."""
+    intake = ava.state(observe, initial=True)
+    drafting = ava.state(observe)
+    publishing = ava.state(apply_note, final=True)
+    intake.on("submit", payload=Note) >> drafting
+    drafting.on("publish", payload=Note) >> publishing
+
+
 class ArtifactDelivery(BaseModel):
     document: ava.File
     workspace: ava.Workspace

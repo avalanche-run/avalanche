@@ -29,6 +29,37 @@ def allows_fresh_start(status: str) -> bool:
     return status in FRESH_START_STATUSES
 
 
+def retry_from_refusal(
+    *,
+    status: str,
+    newest: bool,
+    entry: int,
+    last_entry: int,
+    recorded: bool,
+    state_exists: bool,
+) -> str | None:
+    """Why a machine run cannot be retried from a state entry; None when it can.
+
+    A retry starts a new run of the same key at the entry's state, entered with the
+    data that entry was entered with, so it follows the fresh-start rule: the run
+    must be its key's newest and failed or cancelled. Any entry the run visited
+    can be chosen once its entry data was recorded; the last entry's data is
+    always known, as the run's current data. The state must still exist in the
+    machine's current definition. Every host applies this one rule.
+    """
+    if not allows_fresh_start(status):
+        return "run_not_retryable"
+    if not newest:
+        return "run_not_newest"
+    if not 1 <= entry <= last_entry:
+        return "entry_not_visited"
+    if not recorded and entry != last_entry:
+        return "entry_data_not_recorded"
+    if not state_exists:
+        return "state_missing"
+    return None
+
+
 def bounded(value, *, limit=MAX_KEY_NODES):
     pending = [(value, 0)]
     remaining = limit

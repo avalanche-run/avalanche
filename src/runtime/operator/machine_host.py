@@ -37,7 +37,7 @@ from avalanche.machine_host import MachineEventReceipt
 from avalanche.machine_spec import MachineSpec
 from avalanche.policies import WaitSpec, event
 from avalanche.results import RunResult
-from avalanche.run_keys import allows_fresh_start
+from avalanche.run_keys import allows_fresh_start, retry_from_refusal
 from avalanche.run_keys import canonical_json as canonical_key_json
 from avalanche.run_steps import RunOpSpec, RunStart
 
@@ -62,11 +62,13 @@ from .results import encode_workflow_result
 from .source import resolve_live_source
 from .state.machines import (
     ChosenMove,
+    EntryData,
     HookRunRecord,
     HookStart,
     InboxRecord,
     InstanceRecord,
     MachinesTable,
+    RetryLink,
     StateEntryRecord,
     TickRecord,
     TimerRecord,
@@ -75,7 +77,7 @@ from .state.machines import (
 )
 from .state.results import RunResultTable
 from .state.run_calls import RunCallsTable
-from .state.runs import RunRequest
+from .state.runs import RunRequest, RunsTable
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +122,14 @@ class StateEntryFinished:
     reaction: int | None = None
     # The exit hook run ended ("entry N, exit").
     exit: bool = False
+
+
+@dataclass(frozen=True)
+class RetryFrom:
+    run_id: str
+    entry: int | None
+    trigger: TriggerKind
+    reply: Future[str]
 
 
 @dataclass(frozen=True)
@@ -244,6 +254,17 @@ class MachineHost:
         reply: Future[None] = Future()
         self.queue.put(Retry(run_id, reply))
         reply.result()
+
+    def retry_from(
+        self, run_id: str, entry: int | None, trigger: TriggerKind = TriggerKind.MANUAL
+    ) -> str:
+        """Start a new run of a failed or cancelled run's key at one of its state entries.
+
+        ``entry`` defaults to the run's last entry. Returns the new run's ID.
+        """
+        reply: Future[str] = Future()
+        self.queue.put(RetryFrom(run_id, entry, trigger, reply))
+        return reply.result()
 
     def cancel(self, run_id: str) -> None:
         reply: Future[None] = Future()
@@ -483,6 +504,7 @@ class MachineHost:
         consumed_receipt: str | None = None,
         fired: TimerRecord | None = None,
         release_key: str | None = None,
+        linked: InstanceRecord | None = None,
     ) -> None:
         # Callers resolve the definition before changing state/state entry. Once entry
         # starts, always persist its state entry row; a source race becomes an interrupted
@@ -498,10 +520,14 @@ class MachineHost:
             state=record.state,
             entered_at=now,
             catalog_revision=str(self.op.get_catalog().revision),
+            data=EntryData(payload=record.payload),
         )
 
         def write(connection: sqlite3.Connection) -> None:
             connection.execute("DELETE FROM run_nodes WHERE run_id=?", (record.run_id,))
+            if linked is not None:
+                # A retry's source names the retry in the new run's own write.
+                MachinesTable.write(connection, linked)
             if previous is not None:
                 previous.left_at = now
                 previous.disposition = "retained"
@@ -730,6 +756,63 @@ class MachineHost:
             spec=spec,
         )
         self._enter(record, request=command.request, release_key=released)
+        return run_id
+
+    def _retry_from(self, command: RetryFrom) -> str:
+        """A new run of the source's key, entered at the chosen entry's state and data.
+
+        The source run stays as it is, readable by its ID. The new run starts at
+        entry 1 with the source's input and the current definition; the source's
+        queued events, timers and receipts are not carried over.
+        """
+        source = self._load(command.run_id)
+        number = source.entry if command.entry is None else command.entry
+        _, spec = self._descriptor(source.machine)
+        with self.op._state_store.transaction() as connection:
+            current = MachinesTable.current(connection, source.machine, source.key)
+            chosen = (
+                MachinesTable.entry(connection, source.run_id, number)
+                if 1 <= number <= source.entry
+                else None
+            )
+            request = RunsTable.read_request(connection, source.run_id)
+        refusal = retry_from_refusal(
+            status=source.run_status.value,
+            newest=current is not None and current[0] == source.run_id,
+            entry=number,
+            last_entry=source.entry,
+            recorded=chosen is not None and chosen.data is not None,
+            state_exists=chosen is not None and chosen.state in spec.states,
+        )
+        if refusal is not None:
+            raise WaitRefusalError(refusal, 422 if refusal == "entry_not_visited" else 409)
+        assert chosen is not None
+        # The last entry's data is the run's current data, also for a run recorded
+        # before entries kept theirs.
+        payload = source.payload if chosen.data is None else chosen.data.payload
+        run_id = f"run_{uuid4().hex[:8]}"
+        descriptor = self.op._registry.resolve(source.machine)
+        with self.op._lock:
+            self.op._runs[run_id] = RunState(
+                run_id=run_id,
+                flow_name=descriptor.display_name,
+                workflow_id=descriptor.workflow_id,
+                workflow_display_name=descriptor.display_name,
+                triggered_at=time.time(),
+                triggered_by=command.trigger,
+            )
+        source.retried_by = RetryLink(run_id=run_id, entry=number)
+        record = InstanceRecord(
+            run_id=run_id,
+            machine=source.machine,
+            key=source.key,
+            state=chosen.state,
+            entry=1,
+            spec=spec,
+            payload=payload,
+            retry_of=RetryLink(run_id=source.run_id, entry=number),
+        )
+        self._enter(record, request=request, release_key=source.run_id, linked=source)
         return run_id
 
     @staticmethod
@@ -1767,6 +1850,8 @@ class MachineHost:
                         return
                     case Start():
                         command.reply.set_result(self._start(command))
+                    case RetryFrom():
+                        command.reply.set_result(self._retry_from(command))
                     case Send():
                         command.reply.set_result(self._send(command))
                     case MachineStep(request=request, reply=reply):
