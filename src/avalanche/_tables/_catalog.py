@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import shutil
 import sqlite3
@@ -81,12 +82,14 @@ from ._models import (
 from ._position import StreamPosition, unit_position
 from ._uploads import SeqState, reap_seq
 
+logger = logging.getLogger(__name__)
+
 if TYPE_CHECKING:
     import pyarrow as pa
 
 TABLES_FOLDER_NAME = "tables"
 CATALOG_FILE_NAME = "catalog.db"
-CATALOG_SCHEMA_VERSION = 5
+CATALOG_SCHEMA_VERSION = 6
 _BUSY_TIMEOUT_MS = 60_000
 
 _SCHEMA = (
@@ -943,6 +946,62 @@ class LocalTableCatalog:
                 "DELETE FROM dataflow_triggers RETURNING dataflow, table_name, version"
             ).fetchall()
 
+    def unit_started(self, table_name: str, commit_id: str, run: str) -> int:
+        """Record an attempt of one streaming unit before its code runs; its number.
+
+        A fresh unit costs one create-only insert and no read; only when the record
+        exists (an earlier attempt ran) is it read and updated to attempts + 1.
+        """
+        stamp = format_timestamp(utc_now())
+        with self._write() as connection:
+            try:
+                connection.execute(
+                    "INSERT INTO dataflow_units (table_name, commit_id, state, attempts, "
+                    "last_run, updated_at) VALUES (?, ?, 'started', 1, ?, ?)",
+                    (table_name, commit_id, run, stamp),
+                )
+                return 1
+            except sqlite3.IntegrityError:
+                pass
+            (attempts,) = connection.execute(
+                "UPDATE dataflow_units SET state = 'started', attempts = attempts + 1, "
+                "last_run = ?, updated_at = ? WHERE table_name = ? AND commit_id = ? "
+                "RETURNING attempts",
+                (run, stamp, table_name, commit_id),
+            ).fetchone()
+        logger.info("unit record read: %s %s attempt %d", table_name, commit_id, attempts)
+        return attempts
+
+    def unit_ended(
+        self, table_name: str, commit_id: str, state: str, error: BaseException
+    ) -> None:
+        """Mark one unit ``failed`` (with its error) or ``quarantined``."""
+        with self._write() as connection:
+            connection.execute(
+                "UPDATE dataflow_units SET state = ?, error_type = ?, error_message = ?, "
+                "updated_at = ? WHERE table_name = ? AND commit_id = ?",
+                (
+                    state,
+                    type(error).__name__,
+                    str(error),
+                    format_timestamp(utc_now()),
+                    table_name,
+                    commit_id,
+                ),
+            )
+
+    def failed_attempts(self, run: str) -> int | None:
+        """The fewest attempts among units that run ``run`` left failed, if any."""
+        with self._read() as connection:
+            if connection is None:
+                return None
+            (fewest,) = connection.execute(
+                "SELECT MIN(attempts) FROM dataflow_units WHERE last_run = ? "
+                "AND state = 'failed'",
+                (run,),
+            ).fetchone()
+        return fewest
+
     def release_holds(self, holder: str) -> int:
         """Release every hold of ``holder`` (its run was deleted)."""
         if not self.path.exists():
@@ -1246,6 +1305,20 @@ def _migrate(connection: sqlite3.Connection) -> None:
             connection.execute(
                 "CREATE TABLE dataflow_triggers (id INTEGER PRIMARY KEY, "
                 "dataflow TEXT NOT NULL, table_name TEXT NOT NULL, version INTEGER NOT NULL)"
+            )
+            version = 5
+        if version == 5:
+            # Streaming-table unit records: one per (table, input commit) attempted.
+            # Absent and not in the position = pending; done = in the position.
+            connection.execute(
+                "CREATE TABLE dataflow_units (table_name TEXT NOT NULL, "
+                "commit_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN "
+                "('started', 'failed', 'quarantined')), attempts INTEGER NOT NULL, "
+                "error_type TEXT, error_message TEXT, last_run TEXT NOT NULL, "
+                "updated_at TEXT NOT NULL, PRIMARY KEY (table_name, commit_id)) WITHOUT ROWID"
+            )
+            connection.execute(
+                "CREATE INDEX dataflow_units_by_run ON dataflow_units (last_run)"
             )
             connection.execute(f"PRAGMA user_version = {CATALOG_SCHEMA_VERSION}")
         elif version != CATALOG_SCHEMA_VERSION:

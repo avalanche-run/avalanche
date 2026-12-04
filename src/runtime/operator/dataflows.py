@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from avalanche._dataflow import DataflowSpec
@@ -19,6 +20,7 @@ from avalanche._dataflow_state import (
     RefreshState,
     RefreshTrigger,
     ended,
+    follow_up_backoff,
     triggered,
 )
 
@@ -27,7 +29,11 @@ from .state.store import OperatorStateStore
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "DataflowRefreshes", "DataflowState", "RefreshAnswer", "RefreshRecord", "RefreshTrigger",
+    "DataflowRefreshes",
+    "DataflowState",
+    "RefreshAnswer",
+    "RefreshRecord",
+    "RefreshTrigger",
     "table_owners",
 ]
 
@@ -82,8 +88,12 @@ class DataflowRefreshes:
         start: Callable[[str, str, RefreshTrigger, bool, tuple[str, int] | None], None],
         release: Callable[[str], None],
         left_pending: Callable[[str, str], bool] = lambda _name, _run: False,
+        failed_attempts: Callable[[str], int | None] = lambda _run: None,
+        first_backoff_seconds: float = 60.0,
     ) -> None:
         self._store = store
+        self._failed_attempts = failed_attempts
+        self._first_backoff = first_backoff_seconds
         self._left_pending = left_pending
         self._start = start
         self._release = release
@@ -115,18 +125,39 @@ class DataflowRefreshes:
             return
         name = row[0]
         self._release(run_id)
+        attempts = self._failed_attempts(run_id)  # one indexed query per refresh
         while True:
             state = self._read(name)
             change = ended(state, run_id, _new_run)
             if change is None:
                 return
             after, follow_up = change
+            if follow_up is None and attempts is not None:
+                wait = timedelta(seconds=follow_up_backoff(attempts, self._first_backoff))
+                after = after.model_copy(
+                    update={"follow_up_not_before": datetime.now(UTC) + wait}
+                )
             if self._swap(name, state.generation, after):
                 if follow_up is not None:
                     self._launch(name, follow_up, "follow_up", False, None)
                 elif self._left_pending(name, run_id):
                     self.trigger(name, "follow_up")
                 return
+
+    def start_due_follow_ups(self) -> None:
+        """Start each backed-off follow-up whose time has come (the scheduler's tick)."""
+        with self._store.transaction() as connection:
+            due = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT name FROM dataflows WHERE running IS NULL "
+                    "AND follow_up_not_before <= ?",
+                    (datetime.now(UTC).timestamp(),),
+                )
+            ]
+        for name in due:
+            logger.info("Starting the backed-off follow-up of data flow %s", name)
+            self.trigger(name, "follow_up")
 
     def repair(self, has_ended: Callable[[str], bool]) -> None:
         """At startup: clear a ``running`` refresh that has ended; start its follow-up."""
@@ -185,19 +216,37 @@ class DataflowRefreshes:
                 "VALUES (?, NULL, 0, 0)",
                 (name,),
             )
-            running, follow_up, generation = connection.execute(
-                "SELECT running, follow_up, generation FROM dataflows WHERE name = ?", (name,)
+            running, follow_up, generation, not_before = connection.execute(
+                "SELECT running, follow_up, generation, follow_up_not_before FROM dataflows "
+                "WHERE name = ?",
+                (name,),
             ).fetchone()
-        return RefreshState(running=running, follow_up=bool(follow_up), generation=generation)
+        return RefreshState(
+            running=running,
+            follow_up=bool(follow_up),
+            generation=generation,
+            follow_up_not_before=None
+            if not_before is None
+            else datetime.fromtimestamp(not_before, UTC),
+        )
 
     def _swap(self, name: str, generation: int, after: RefreshState) -> bool:
         """Write ``after`` if the row's generation is still ``generation``."""
         with self._store.transaction() as connection:
             return (
                 connection.execute(
-                    "UPDATE dataflows SET running = ?, follow_up = ?, generation = ? "
-                    "WHERE name = ? AND generation = ?",
-                    (after.running, int(after.follow_up), after.generation, name, generation),
+                    "UPDATE dataflows SET running = ?, follow_up = ?, generation = ?, "
+                    "follow_up_not_before = ? WHERE name = ? AND generation = ?",
+                    (
+                        after.running,
+                        int(after.follow_up),
+                        after.generation,
+                        None
+                        if after.follow_up_not_before is None
+                        else after.follow_up_not_before.timestamp(),
+                        name,
+                        generation,
+                    ),
                 ).rowcount
                 == 1
             )

@@ -41,6 +41,13 @@ class MapItemFailure:
     error: Exception
 
 
+class AcceptedItemError(RuntimeError):
+    """A mapped child that fails without failing its map (a quarantined input commit).
+
+    The child is drawn failed with its error; its map and run carry on.
+    """
+
+
 class MapItemsFailed(RuntimeError):  # noqa: N818 - public map API name
     """A map has no downstream value if any item failed terminally."""
 

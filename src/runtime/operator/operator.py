@@ -620,6 +620,7 @@ class Operator:
         max_run_log_entries: int = MAX_RUN_LOG_ENTRIES,
         max_run_detail_bytes: int = MAX_RUN_DETAIL_BYTES,
         machine_dev: bool = False,
+        follow_up_backoff_seconds: float = 60.0,
     ) -> None:
         """Create an operator with local execution in spawned coordinators.
 
@@ -635,6 +636,9 @@ class Operator:
         Discovered cron schedules start disabled; ``schedules_enabled`` starts
         them all enabled instead, for this process. Enable and disable choices and
         schedule input are kept in ``state_db`` and apply again after a restart.
+
+        ``follow_up_backoff_seconds`` (dev loop only) is the wait before the first
+        automatic follow-up of a refresh with failed streaming units; it doubles.
         """
         self._machine_dev = machine_dev
         if not 0 <= webhook_port <= 65535:
@@ -791,6 +795,8 @@ class Operator:
                 self._start_refresh,
                 self._tables.release_holds,
                 self._refresh_left_pending,
+                self._tables.failed_attempts,
+                follow_up_backoff_seconds,
             )
             self._notification_stop_enqueued = False
             self._notification_shutdown_thread: threading.Thread | None = None
@@ -2561,6 +2567,10 @@ class Operator:
             if descriptor.kind == "dataflow"
         ]
 
+    def start_due_follow_ups(self) -> None:
+        """Start the backed-off follow-ups of data flows that are due."""
+        self._dataflows.start_due_follow_ups()
+
     def trigger_dataflow(
         self,
         descriptor: WorkflowDescriptor,
@@ -2638,9 +2648,7 @@ class Operator:
             run = self._runs.get(run_id)
             if run is None or run.status != RunStatus.SUCCESS:
                 return False
-        spec = DataflowSpec.model_validate_json(
-            self._registry.resolve(name).dataflow_spec_json
-        )
+        spec = DataflowSpec.model_validate_json(self._registry.resolve(name).dataflow_spec_json)
         for entry in spec.tables:
             if entry.reads_commits is None:
                 continue

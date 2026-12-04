@@ -7,7 +7,12 @@ from typing import Callable
 
 from avalanche.dag import MapFuture, NodeFuture
 from avalanche.input_ref import InputRef
-from avalanche.mapping import MapItemFailure, MapItemsFailed, NodesExpanded
+from avalanche.mapping import (
+    AcceptedItemError,
+    MapItemFailure,
+    MapItemsFailed,
+    NodesExpanded,
+)
 from avalanche.skips import upstream_skip_reason
 
 from .hooks import RunHooks
@@ -216,12 +221,17 @@ class DynamicMaps[T]:
                 self.publish(parent, tuple(ids), n)
                 changed = True
             item_ids = tuple(f"{parent}[{index}]" for index in range(n))
+            accepted = (
+                {c for c in item_ids if c in self.failed} if not group.failures else set()
+            )
             if all(
-                child_id in self.completed or child_id in self.skipped for child_id in item_ids
+                child_id in self.completed or child_id in self.skipped or child_id in accepted
+                for child_id in item_ids
             ):
                 # Skipped items are left out of the collected list.
                 self.gather(
-                    parent, tuple(child for child in item_ids if child not in self.skipped)
+                    parent,
+                    tuple(c for c in item_ids if c not in self.skipped and c not in accepted),
                 )
                 group.finished = True
                 self.completed.add(parent)
@@ -247,6 +257,8 @@ class DynamicMaps[T]:
         self.failed.add(node_id)
         parent, index = self.children[node_id]
         group = self.groups[parent]
+        if isinstance(error, AcceptedItemError):
+            return True  # drawn failed; its map does not fail for it
         group.failures.append(MapItemFailure(index, node_id, error))
         if group.future.map_spec.fail_fast:
             failure = MapItemsFailed(group.future.node.name, tuple(group.failures))

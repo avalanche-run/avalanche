@@ -61,7 +61,22 @@ def support():
   One refresh processes at most 4,096 commits; a follow-up does the rest.
 - A failing commit does not stop the others; its child fails and the tables
   downstream are skipped. Steps of streaming tables are not retried in the
-  run; the next refresh tries the commit again.
+  run: each refresh makes one attempt per pending commit.
+
+## Retries and quarantine
+
+- A failed commit is retried by an automatic follow-up refresh, 1 minute after
+  its first failed attempt, doubling per attempt up to 1 hour. Any other
+  trigger (schedule, input commit, manual refresh) starts a refresh at once.
+  The follow-up time is kept across an operator restart.
+- `new.attempt` counts the attempts of that commit, 1 to 5. A run killed in
+  the middle of a call (after the vendor saw it) leaves no commit, so the next
+  refresh calls again with the same `new.commit_id` and the next attempt:
+  vendors that dedupe on the key see one request.
+- When attempt 5 fails, the commit is quarantined: the table records it in its
+  position and refreshes stop trying it. That refresh draws it as a failed
+  child with its commit id, but the run succeeds and the tables downstream
+  are recomputed without it.
 
 ## Sources
 

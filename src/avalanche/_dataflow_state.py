@@ -35,7 +35,8 @@ class RefreshState(BaseModel):
     # Whether ``running`` is a full refresh: a host that creates the refresh run
     # again under the same identity (Delta's lost-reply replay) sends this input.
     running_full: bool = False
-    # Reserved for follow-ups with backoff; always None until then.
+    # A refresh that left failed streaming units sets when its automatic follow-up
+    # may start; any refresh that starts clears it (other triggers do not wait).
     follow_up_not_before: datetime | None = None
 
 
@@ -62,8 +63,12 @@ def triggered(
     run_id = new_run(generation)
     started = state.model_copy(
         update={
-            "running": run_id, "follow_up": False, "generation": generation,
-            "started": generation, "running_full": full,
+            "running": run_id,
+            "follow_up": False,
+            "generation": generation,
+            "started": generation,
+            "running_full": full,
+            "follow_up_not_before": None,
         }
     )
     return started, RefreshAnswer(run_id, queued_follow_up=False)
@@ -82,9 +87,22 @@ def ended(
     follow_up = new_run(generation) if state.follow_up else None
     after = state.model_copy(
         update={
-            "running": follow_up, "follow_up": False, "generation": generation,
+            "running": follow_up,
+            "follow_up": False,
+            "generation": generation,
             "started": None if follow_up is None else generation,
             "running_full": False,  # a follow-up is a normal refresh
         }
     )
     return after, follow_up
+
+
+FOLLOW_UP_BACKOFF_CAP_SECONDS = 3600.0
+
+
+def follow_up_backoff(attempts: int, first_seconds: float = 60.0) -> float:
+    """Seconds before the follow-up of a refresh whose failed units have ``attempts``.
+
+    1 min after the first failed attempt, doubling per attempt, at most 1 h.
+    """
+    return min(first_seconds * 2 ** (attempts - 1), FOLLOW_UP_BACKOFF_CAP_SECONDS)

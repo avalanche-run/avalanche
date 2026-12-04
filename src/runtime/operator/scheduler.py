@@ -131,6 +131,12 @@ class Scheduler:
     def _loop(self) -> None:
         while not self._stop.wait(timeout=10):
             self._check_schedules()
+            try:
+                self._operator.start_due_follow_ups()
+            except StateStoreError:
+                raise
+            except Exception as exc:
+                logger.warning("Data-flow follow-up error: %s", exc)
 
     def _check_schedules(self) -> None:
         current_minute = self._current_minute()

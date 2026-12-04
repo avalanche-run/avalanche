@@ -70,6 +70,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     add_state_db_argument(parser)
     parser.add_argument(
+        "--dev-follow-up-backoff-seconds",
+        type=float,
+        default=60.0,
+        metavar="SECONDS",
+        help=argparse.SUPPRESS,  # dev loop only: shortens the retry follow-up backoff
+    )
+    parser.add_argument(
         "--log-level",
         type=str.upper,
         choices=("DEBUG", "INFO", "WARNING", "ERROR"),
@@ -114,6 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             discovery_timeout=args.discovery_timeout,
             schedules_enabled=args.schedules_enabled,
             state_db=args.state_db,
+            follow_up_backoff_seconds=args.dev_follow_up_backoff_seconds,
         )
     except StateStoreError as exc:
         print(f"error: {exc}", file=sys.stderr)

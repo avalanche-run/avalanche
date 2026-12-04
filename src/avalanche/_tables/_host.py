@@ -174,6 +174,16 @@ class TableCatalog(Protocol):
         """Only the rows commit ``version`` added (a streaming reader's input commit)."""
         ...
 
+    def unit_started(self, table_name: str, commit_id: str, run: str) -> int:
+        """Record a streaming unit's attempt before its code runs (create-only first)."""
+        ...
+
+    def unit_ended(
+        self, table_name: str, commit_id: str, state: str, error: BaseException
+    ) -> None:
+        """Mark a streaming unit ``failed`` or ``quarantined`` with its error."""
+        ...
+
     def consumes_of(self, table_id: str, version: int) -> dict[str, int]:
         """The input versions recorded by the commit of ``version`` (one record read)."""
         ...

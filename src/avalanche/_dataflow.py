@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ._tables._errors import (
     AlreadyConsumedError,
+    ParentMovedError,
     TableNotFoundError,
     TableSchemaError,
     TableScopeError,
@@ -48,7 +49,7 @@ from ._tables._table import TableRead, TableRef, check_read_version
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
 from .integrations.core import Integration, step_integrations, with_integrations
 from .machine_spec import _valid_reaction_cron
-from .mapping import HARD_CAP
+from .mapping import HARD_CAP, AcceptedItemError
 from .policies import StepPolicy
 from .skips import SkippedValue
 from .step_interface import (
@@ -75,6 +76,14 @@ class NotAppendOnlyError(DataflowDefinitionError):
 
 class StreamingUnitsFailed(RuntimeError):  # noqa: N818 - names the failed input commits
     """Some input commits of one mapped child failed; the others committed."""
+
+
+class UnitsQuarantined(AcceptedItemError):  # noqa: N818 - names the quarantined commits
+    """Input commits of one mapped child failed their last attempt and were quarantined."""
+
+
+QUARANTINE_AFTER = 5
+"""An input commit whose attempt this many fails is quarantined, not retried."""
 
 
 T = TypeVar("T")
@@ -931,10 +940,12 @@ def run_units(function: TableFunction, group: list[int]) -> None:
     input_id = scope.registered(read.table).id
     others = {name: r.load(kind) for name, (r, kind) in function.other_reads.items()}
     failed: list[str] = []
+    quarantined: list[str] = []
     for version in group:
         commit_id = f"{input_id}/{version}"
+        attempt = catalog.unit_started(function.name, commit_id, scope.run_id)
         rows = catalog.read_added(input_id, version, function.commit_type)
-        new = NewCommit(commit_id, read.table.name, version, 1, rows)
+        new = NewCommit(commit_id, read.table.name, version, attempt, rows)
         try:
             output = function.__wrapped__(**others, **{function.commit_param: new})
             data, layout = _conformed(function, output)
@@ -948,10 +959,58 @@ def run_units(function: TableFunction, group: list[int]) -> None:
         except AlreadyConsumedError:
             continue  # another unit committed this input commit first
         except Exception as exc:  # recorded per commit; the child fails after the group
-            logger.warning("%s %s failed: %r", function.name, commit_id, exc)
-            failed.append(f"{commit_id}: {type(exc).__name__}: {exc}")
+            logger.warning(
+                "%s %s attempt %d failed: %r", function.name, commit_id, attempt, exc
+            )
+            outcome = f"{commit_id}: {type(exc).__name__}: {exc}"
+            if attempt >= QUARANTINE_AFTER and _quarantine(function, input_id, version, step):
+                # The commit is the truth: the record follows it.
+                catalog.unit_ended(function.name, commit_id, "quarantined", exc)
+                quarantined.append(outcome)
+            else:
+                catalog.unit_ended(function.name, commit_id, "failed", exc)
+                failed.append(outcome)
     if failed:
         raise StreamingUnitsFailed(f"{function.name}: {len(failed)} commit(s) failed: {failed}")
+    if quarantined:
+        raise UnitsQuarantined(f"{function.name}: quarantined after attempt 5: {quarantined}")
+
+
+def _quarantine(function: TableFunction, input_id: str, version: int, step: str) -> bool:
+    """Commit ``quarantine`` adding input ``version`` to the table's position.
+
+    ``False`` while the table has no version yet (nothing to carry the position):
+    the unit stays failed and the next refresh tries it again.
+    """
+    scope = require_table_scope()
+    catalog = scope.catalog
+    try:
+        table_id = catalog.table(function.name).table_id
+    except TableNotFoundError:
+        return False
+    commit_id = f"{input_id}/{version}"
+    writer = CommitWriter(
+        id=_writer_id(scope.run_id, table_id, commit_id, "quarantine"),
+        run=scope.run_id,
+        step=step,
+        unit=commit_id,
+        seq=0,
+    )
+    while True:
+        parent = catalog.table(function.name).latest_version
+        position = catalog.position_of(table_id, parent)
+        if isinstance(position.value, SourceValue):
+            raise DataflowDefinitionError(f"{function.name!r} holds a source position")
+        done = position.value.get(input_id, InputDone())
+        held = done.model_copy(
+            update={"quarantined": tuple(sorted({*done.quarantined, version}))}
+        )
+        after = position.model_copy(update={"value": {**position.value, input_id: held}})
+        try:
+            catalog.commit_control(table_id, parent, "quarantine", after.as_record(), writer)
+            return True
+        except ParentMovedError:
+            continue  # a sibling unit committed meanwhile: rebase onto it
 
 
 def run_source(function: TableFunction) -> None:

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Streaming tables retry failed input commits by an automatic follow-up
+  refresh (1 minute after the first failure, doubling to 1 hour; the time
+  survives an operator restart) and quarantine a commit when its 5th attempt
+  fails: the run then succeeds, draws it as a failed child and recomputes the
+  tables downstream. `NewCommit.attempt` counts the attempts; a unit killed
+  mid-call is called again with the same `commit_id`.
+
 - Streaming tables are public on the local operator: `ava.streaming_table`,
   `ava.NewCommit`, `ava.Position` and `ava.Batch`. A source streaming table is a
   generator that starts from its last committed position (`ava.Position[P]`) and
