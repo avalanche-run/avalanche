@@ -181,6 +181,16 @@ def journal_json(value: JsonValue) -> str:
 
 class MachinesTable:
     @staticmethod
+    def current_entry(connection: sqlite3.Connection, run_id: str) -> int | None:
+        """The machine run's current state entry; None for a run that is not a machine."""
+        row = connection.execute(
+            "SELECT json_extract(machine_json, '$.entry') FROM runs "
+            "WHERE run_id=? AND machine_json IS NOT NULL",
+            (run_id,),
+        ).fetchone()
+        return None if row is None else row[0]
+
+    @staticmethod
     def load(connection: sqlite3.Connection, run_id: str) -> InstanceRecord | None:
         row = connection.execute(
             "SELECT run_id, workflow_id, key, status, machine_json FROM runs "

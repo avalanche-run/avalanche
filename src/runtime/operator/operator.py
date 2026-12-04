@@ -1421,7 +1421,7 @@ class Operator:
             run = self._runs.get(run_id)
             if run is None:
                 raise KeyError(run_id)
-            if node_id not in run.nodes:
+            if not self._has_node_locked(run_id, run, node_id):
                 raise KeyError(node_id)
             newest_first = order == _DESCRIPTOR_PAGE_ORDER_NEWEST_FIRST
             with self._state_store.transaction() as connection:
@@ -1607,7 +1607,7 @@ class Operator:
             run = self._runs.get(run_id)
             if run is None:
                 raise KeyError(run_id)
-            if node_id not in run.nodes:
+            if not self._has_node_locked(run_id, run, node_id):
                 raise KeyError(node_id)
             with self._state_store.transaction() as connection:
                 body = RunTracesTable.read_body(connection, run_id, node_id, revision or None)
@@ -1742,7 +1742,7 @@ class Operator:
         run = self._runs.get(run_id)
         if run is None:
             raise KeyError(run_id)
-        if node_id not in run.nodes:
+        if not self._has_node_locked(run_id, run, node_id):
             raise KeyError(node_id)
         return _decode_transport_token(
             self._event_page_token_locked(run_id, node_id, self._sequence),
@@ -1795,7 +1795,7 @@ class Operator:
         if run is None:
             raise KeyError(run_id)
         node_id = token.get("node_id")
-        if node_id and node_id not in run.nodes:
+        if node_id and not self._has_node_locked(run_id, run, node_id):
             raise KeyError(node_id)
         if token["kind"] in {"classifier-events", "classifier-event-body"}:
             created_sequence = self._run_created_sequences.get(run_id)
@@ -1807,11 +1807,26 @@ class Operator:
                 created_sequence <= token["as_of_sequence"] <= self._sequence
             ):
                 raise ValueError("Classifier token has an invalid publication sequence")
-            if not any(
+            if node_id in run.nodes and not any(
                 declared_node == node_id
                 for declared_node, _ in run.topology.classifier_metadata_json
             ):
                 raise KeyError(node_id)
+
+    def _has_node_locked(self, run_id: str, run: RunState, node_id: str) -> bool:
+        """A node of the run, including a machine's earlier state entries.
+
+        A machine run's live nodes are its current entry's only; the steps of the
+        entries it left keep their stored events, addressed as e<N>.<step>.
+        """
+        if node_id in run.nodes:
+            return True
+        number, dot, _ = node_id.partition(".")
+        if not dot or not number.startswith("e") or not number[1:].isdigit():
+            return False
+        with self._state_store.transaction() as connection:
+            current = MachinesTable.current_entry(connection, run_id)
+        return current is not None and 1 <= int(number[1:]) <= current
 
     def _log_descriptor_locked(
         self,
