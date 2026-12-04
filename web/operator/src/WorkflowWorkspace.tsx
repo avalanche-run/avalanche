@@ -579,7 +579,20 @@ export function WorkflowWorkspaceSurface({
   const runReader = useRef<{ run: RunSnapshotMsg; api: OperatorApi }>(undefined);
   if (loadedRun && runReader.current?.run !== loadedRun)
     runReader.current = { run: loadedRun, api };
-  const runApi = run && runReader.current?.run === run ? runReader.current.api : api;
+  const readerApi = run && runReader.current?.run === run ? runReader.current.api : api;
+  // Retry on a quarantined input commit starts a refresh; follow it, as Run and Rerun do.
+  const runApi = useMemo(() => {
+    const retryInputCommit = readerApi.retryInputCommit?.bind(readerApi);
+    if (!retryInputCommit) return readerApi;
+    return Object.assign(Object.create(readerApi) as OperatorApi, {
+      retryInputCommit: async (table: string, version: number) => {
+        const generation = navigationGeneration.current;
+        const answer = await retryInputCommit(table, version);
+        if (navigationGeneration.current === generation) selectWorkflowRun(answer.runId, true);
+        return answer;
+      },
+    });
+  }, [readerApi, selectWorkflowRun]);
   const evaluationState = useRunEvaluations(
     api,
     run?.operatorInstanceId ?? "",
