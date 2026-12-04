@@ -11,6 +11,11 @@
   refused while a refresh runs. See
   [Streaming tables](docs/api/streaming-tables.md#full-refresh-and-reset).
 
+- Internal: a refresh input can carry each streaming table's planned items
+  (`RefreshInput.streams`), and the pending-commit planner is one shared
+  function, so a host that plans before the run starts (Delta) uses the same
+  rule as the local operator. No change for local refreshes.
+
 - Added: `step.map(..., max_parallel=N, labels=[...])` (also on
   `ava.agent.step.map`). `max_parallel` (1 to 64) caps how many items of the map
   run at once; `labels` gives each item a display name in the run views

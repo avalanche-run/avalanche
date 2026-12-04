@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from functools import update_wrapper, wraps
 from typing import TYPE_CHECKING, Generic, Literal, TypeVar, get_args, get_origin, overload
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ._tables._errors import (
     AlreadyConsumedError,
@@ -569,6 +569,21 @@ def streaming_table(
     return decorator(fn) if fn is not None else decorator
 
 
+class StreamItems(BaseModel):
+    """One reader streaming table's mapped items in a refresh: a group per child."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    groups: tuple[tuple[int, ...], ...] = Field(max_length=HARD_CAP)
+    labels: tuple[str, ...] = Field(max_length=HARD_CAP)
+
+    @model_validator(mode="after")
+    def _one_label_per_group(self) -> StreamItems:
+        if len(self.labels) != len(self.groups):
+            raise ValueError("a streaming table's items need one label per group")
+        return self
+
+
 class RefreshInput(BaseModel):
     """What the host passes to one refresh run as its input."""
 
@@ -578,6 +593,30 @@ class RefreshInput(BaseModel):
     """Recompute every table, even those whose inputs did not change."""
     force: bool = False
     """Allow a full refresh to reset and reprocess the streaming tables."""
+    streams: dict[str, StreamItems] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
+    """Each reader streaming table's mapped items, planned by a host that needs them
+    when it creates the refresh run (Delta); empty on the local operator, which plans
+    in the run. Omitted when empty, so other refresh inputs are unchanged."""
+
+
+def plan_stream(
+    name: str, position: StreamPosition | None, input_id: str, pinned: int
+) -> StreamItems:
+    """A reader streaming table's mapped items: its pending input commits, grouped.
+
+    ``position`` is the table's latest commit's (``None`` before its first) and
+    ``pinned`` the input version the refresh holds. One rule for both hosts.
+    """
+    if position is not None and isinstance(position.value, SourceValue):
+        raise DataflowDefinitionError(f"{name!r} holds a source position")
+    done = InputDone() if position is None else position.value.get(input_id, InputDone())
+    groups = group_pending(pending_versions(done, pinned))
+    return StreamItems(
+        groups=tuple(map(tuple, groups)),
+        labels=tuple(group_label(input_id, g) for g in groups),
+    )
 
 
 def unchanged_reason(version: int) -> str:
@@ -752,25 +791,23 @@ class DataflowWorkflow(Workflow):
                 )
             except TableNotFoundError:
                 position = None
-            if position is not None and isinstance(position.value, SourceValue):
-                raise DataflowDefinitionError(f"{function.name!r} holds a source position")
-            done = InputDone()
-            if position is not None:
-                done = position.value.get(input_id, done)
-            groups = group_pending(pending_versions(done, pinned))
-            has_pending[function.name] = bool(groups)
-            (node_id,) = (
-                e.node_id for e in self.dataflow_spec.tables if e.name == function.name
-            )
-            future = self.nodes[node_id]
-            future.args = (groups,)
-            future.map_spec = future.map_spec.model_copy(
-                update={
-                    "max_items": len(groups),
-                    "item_labels": tuple(group_label(input_id, g) for g in groups),
-                }
-            )
+            items = plan_stream(function.name, position, input_id, pinned)
+            has_pending[function.name] = bool(items.groups)
+            self.fill_stream(function.name, items)
         return has_pending
+
+    def fill_stream(self, name: str, items: StreamItems) -> None:
+        """Give streaming table ``name``'s mapped step its items: one group per child.
+
+        The local operator fills it from its own plan; a Delta step fills it from the
+        items its refresh run was created with (``RefreshInput.streams``).
+        """
+        (node_id,) = (e.node_id for e in self.dataflow_spec.tables if e.name == name)
+        future = self.nodes[node_id]
+        future.args = ([list(group) for group in items.groups],)
+        future.map_spec = future.map_spec.model_copy(
+            update={"max_items": len(items.groups), "item_labels": items.labels}
+        )
 
     def planned_skips(self) -> Mapping[str, str]:
         return self._planned
