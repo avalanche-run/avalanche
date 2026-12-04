@@ -43,6 +43,7 @@ from agents import (
     function_tool,
     gen_trace_id,
 )
+from agents.agent import ToolsToFinalOutputResult
 from agents.models.interface import ModelProvider
 from agents.models.openai_provider import OpenAIProvider
 from agents.sandbox import Manifest, SandboxAgent, SandboxPathGrant, SandboxRunConfig
@@ -50,6 +51,7 @@ from agents.sandbox.capabilities import Capability, Filesystem, Shell
 from agents.sandbox.sandboxes.unix_local import UnixLocalSandboxClient
 from agents.sandbox.snapshot import NoopSnapshotSpec
 from agents.strict_schema import ensure_strict_json_schema
+from agents.tool import FunctionToolResult
 from agents.tool_context import ToolContext
 from openai import AsyncOpenAI, OpenAIError
 from openai.types.responses import (
@@ -101,7 +103,12 @@ from ...agent.live import (
 )
 from ...agent.native import openai_agent as native
 from ...agent.skills import SKILL_FILE, Skill
-from ...agent.steps import AgentOutputError, AgentStepError, AgentStepExecutionError
+from ...agent.steps import (
+    AgentOutputError,
+    AgentRunEndedError,
+    AgentStepError,
+    AgentStepExecutionError,
+)
 from ...agent.trace import (
     AgentTrace,
     AgentTraceHeader,
@@ -190,6 +197,7 @@ async def run(
     ):
         raise AgentStepError(f"agent step {request.step_name!r}: {problem}")
     tool_errors: dict[str, str] = {}
+    end_tools = _EndTools({spec.name for spec in request.tools if spec.ends_run}, tool_errors)
     try:
         tools = [
             *(_step_tool(spec, tool_errors) for spec in request.tools),
@@ -262,6 +270,7 @@ async def run(
                 model=runtime.model,
                 model_settings=model_settings,
                 output_type=answer_schema,
+                tool_use_behavior=end_tools.check,
             )
         else:
             agent = SandboxAgent(
@@ -271,6 +280,7 @@ async def run(
                 model=runtime.model,
                 model_settings=model_settings,
                 output_type=answer_schema,
+                tool_use_behavior=end_tools.check,
                 default_manifest=Manifest(
                     root=str(directory),
                     extra_path_grants=_path_grants(
@@ -359,6 +369,23 @@ async def run(
             ) from exc
         finally:
             await _stop(streamed, stream)
+        if end_tools.ended is not None:
+            tool, value = end_tools.ended
+            try:
+                await transcript.finish_turn()
+            finally:
+                events.finished(
+                    transcript.header(
+                        status="failed",
+                        stop_reason="ended_by_tool",
+                        usage=streamed.context_wrapper.usage,
+                        duration_ms=_elapsed_ms(started),
+                        errors=(),
+                    ),
+                    outputs=None,
+                    complete=True,
+                )
+            raise AgentRunEndedError(request.step_name, tool, value)
         answer = _StepAnswer.model_validate(streamed.final_output)
         sent = False
         try:
@@ -960,6 +987,34 @@ def _error_recorder(errors: ToolErrors) -> Callable[[RunContextWrapper[None], Ex
         return message
 
     return record
+
+
+class _EndTools:
+    """Ends the run at the first successful call to an ``ends_run`` step tool."""
+
+    def __init__(self, names: set[str], errors: ToolErrors) -> None:
+        self._names = names
+        self._errors = errors
+        # The tool that ended the run and the JSON value it returned.
+        self.ended: tuple[str, JsonValue] | None = None
+
+    def check(
+        self, context: RunContextWrapper[None], results: list[FunctionToolResult]
+    ) -> ToolsToFinalOutputResult:
+        for result in results:
+            item = result.run_item
+            if (
+                result.tool.name in self._names
+                and isinstance(item, ToolCallOutputItem)
+                and item.call_id not in self._errors
+            ):
+                # Step tools return JSON text. The run's answer is never read; the
+                # SDK only expects one.
+                self.ended = (result.tool.name, json.loads(result.output))
+                return ToolsToFinalOutputResult(
+                    is_final_output=True, final_output=result.output
+                )
+        return ToolsToFinalOutputResult(is_final_output=False)
 
 
 def _step_tool(spec: ToolSpec, errors: ToolErrors) -> FunctionTool:

@@ -27,13 +27,16 @@ def _emit_terminal_trace(
     model: str | None,
     sub_model: str | None,
     outputs: AgentOutputs | None,
+    stop_reason: str | None = None,
 ) -> None:
-    """Send the final event; the turns already crossed the live event channel."""
-    events.finished(
-        trace_header(trace, evidence, model=model, sub_model=sub_model),
-        outputs=outputs,
-        complete=evidence.complete,
-    )
+    """Send the final event; the turns already crossed the live event channel.
+
+    ``stop_reason`` replaces PredictRLM's own when Avalanche ended the run.
+    """
+    header = trace_header(trace, evidence, model=model, sub_model=sub_model)
+    if stop_reason is not None:
+        header = header.model_copy(update={"stop_reason": stop_reason})
+    events.finished(header, outputs=outputs, complete=evidence.complete)
 
 
 def _emit_trace_unavailable(

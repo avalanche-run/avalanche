@@ -9,6 +9,7 @@ import inspect
 import json
 import shutil
 import tempfile
+import time
 import types
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
@@ -75,7 +76,12 @@ from ...agent.live import (
 )
 from ...agent.native import claude_agent as native
 from ...agent.skills import SKILL_FILE, Skill
-from ...agent.steps import AgentOutputError, AgentStepError, AgentStepExecutionError
+from ...agent.steps import (
+    AgentOutputError,
+    AgentRunEndedError,
+    AgentStepError,
+    AgentStepExecutionError,
+)
 from ...agent.trace import (
     AgentTrace,
     AgentTraceHeader,
@@ -223,7 +229,7 @@ async def run(
             tools=[*builtin_tools, *skill_tools],
             allowed_tools=[
                 *builtin_tools,
-                *(f"mcp__{_SERVER}__{spec.name}" for spec in request.tools),
+                *(_tool_name(spec.name) for spec in request.tools),
                 *((f"Read(/{plugin}/**)",) if "Read" in skill_tools else ()),
             ],
             # Only the step's skills: the CLI's bundled skills stay hidden. With
@@ -273,7 +279,12 @@ async def run(
             include_partial_messages=True,
         )
         options = _with_sdk_options(options, runtime.sdk_options, step_name=request.step_name)
-        transcript = _Transcript(events, summary=runtime.narrate)
+        transcript = _Transcript(
+            events,
+            summary=runtime.narrate,
+            end_tools={_tool_name(spec.name) for spec in request.tools if spec.ends_run},
+        )
+        started = time.monotonic()
         # The trace records file inputs by reference, never by host path.
         inputs, omitted_inputs = retained_fields(
             {name: getattr(request.inputs, name) for name in signature.input_model.model_fields}
@@ -295,6 +306,10 @@ async def run(
                     if transcript.result is not None:
                         # The CLI exits non-zero after an error result and the SDK
                         # then raises ResultError; the result already says why.
+                        break
+                    if transcript.ended is not None:
+                        # The agent ended its run with a tool; closing the stream
+                        # stops the CLI before another model turn.
                         break
         except asyncio.CancelledError:
             events.unavailable(
@@ -341,6 +356,13 @@ async def run(
                 f"agent step {request.step_name!r}: {exc}; this Claude CLI records its "
                 "requests in a form Avalanche does not know"
             ) from exc
+        if transcript.ended is not None:
+            tool, value = transcript.ended
+            header = await transcript.ended_header(
+                model=runtime.model, duration_ms=int((time.monotonic() - started) * 1000)
+            )
+            events.finished(header, outputs=None, complete=True)
+            raise AgentRunEndedError(request.step_name, tool, value)
         result = transcript.result
         if result is None:
             events.unavailable(
@@ -815,6 +837,11 @@ def _output_schema(
     return schema
 
 
+def _tool_name(name: str) -> str:
+    """The name Claude knows a step tool by, as a tool of Avalanche's MCP server."""
+    return f"mcp__{_SERVER}__{name}"
+
+
 def _tool_server(tools: tuple[ToolSpec, ...]) -> Any:
     """The step's Python tools as an in-process MCP server."""
     return create_sdk_mcp_server(_SERVER, tools=[_sdk_tool(spec) for spec in tools])
@@ -992,6 +1019,14 @@ def _result_text(content: str | list[dict[str, Any]] | None) -> JsonValue:
     return _bounded(content)
 
 
+def _tool_value(content: str | list[dict[str, Any]] | None) -> JsonValue:
+    """The JSON value a step tool returned: its handler sends one text block of JSON."""
+    match content:
+        case [{"type": "text", "text": str() as text}]:
+            return json.loads(text)
+    raise AgentStepExecutionError(f"a step tool returned unexpected content {content!r}")
+
+
 @dataclass
 class _PendingTurn:
     """One assistant response waiting for the results of the tools it called.
@@ -1011,9 +1046,13 @@ class _PendingTurn:
 class _Transcript:
     """Turns the SDK's message stream into live events and a trace record."""
 
-    def __init__(self, events: AgentEventSink, *, summary: bool) -> None:
+    def __init__(self, events: AgentEventSink, *, summary: bool, end_tools: set[str]) -> None:
         self._events = events
         self._summary = summary
+        # Tools whose successful call ends the run, by the name Claude calls them.
+        self._end_tools = end_tools
+        # The step tool that ended the run and the JSON value it returned.
+        self.ended: tuple[str, JsonValue] | None = None
         self._pending: _PendingTurn | None = None
         # The response the stream is on, from its message_start event.
         self._streaming: str | None = None
@@ -1114,6 +1153,8 @@ class _Transcript:
         pending.calls[block.tool_use_id] = call.model_copy(
             update={"result": None if error is not None else content, "error": error}
         )
+        if error is None and call.name in self._end_tools and self.ended is None:
+            self.ended = (call.name.removeprefix(_tool_name("")), _tool_value(block.content))
         await self._events.emit(
             None,
             ToolFinished(
@@ -1157,6 +1198,28 @@ class _Transcript:
             TurnFinished(
                 turn=turn.model_copy(update={"tool_calls": kept}),
                 omitted_tool_calls=len(turn.tool_calls) - len(kept),
+            ),
+        )
+
+    async def ended_header(self, *, model: str | None, duration_ms: int) -> AgentTraceHeader:
+        """The header of a run a tool ended, before the CLI sent a result."""
+        await self._finish_turn()
+        return AgentTraceHeader(
+            status="failed",
+            stop_reason="ended_by_tool",
+            model=self.model or model,
+            duration_ms=duration_ms,
+            usage=None,
+            turn_count=len(self.turns),
+            tool_call_count=sum(len(turn.tool_calls) for turn in self.turns),
+            external_run_id=self.session_id,
+            session_id=self.session_id,
+            native=native.ClaudeAgentTraceHeader(
+                result_subtype=None,
+                num_turns=len(self.turns),
+                duration_api_ms=None,
+                permission_denials=0,
+                errors=(),
             ),
         )
 

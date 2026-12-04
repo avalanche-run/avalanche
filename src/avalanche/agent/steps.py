@@ -48,7 +48,7 @@ from ..integrations.core import (
     bound_integrations,
     step_integrations,
 )
-from ..policies import StepPolicy, UncertaintyPolicy
+from ..policies import NonRetryableError, StepPolicy, UncertaintyPolicy
 from ..step_interface import (
     decoration_namespace,
     resolve_step_signature,
@@ -97,6 +97,65 @@ class AgentOutputError(AgentStepExecutionError):
 
 class AgentStepCallError(AgentStepError):
     """An agent step called its injected agent more than once in one execution."""
+
+
+class AgentRunEndedError(AgentStepExecutionError):
+    """A runtime stopped its run because the agent called an ``ends_run`` tool.
+
+    ``result`` is the JSON value the tool returned.
+    """
+
+    def __init__(self, step_name: str, tool: str, result: JsonValue) -> None:
+        super().__init__(f"agent step {step_name!r}: the agent ended its run with {tool!r}")
+        self.tool = tool
+        self.result = result
+
+
+class AgentDeclaredFailureError(AgentStepExecutionError, NonRetryableError):
+    """The agent declared that it cannot complete its task, and said why.
+
+    The step fails without retry: another attempt on the same inputs would
+    usually reach the same verdict.
+    """
+
+    code = "agent_declared_failure"
+
+    def __init__(self, step_name: str, reason: str) -> None:
+        super().__init__(f"agent step {step_name!r}: the agent declared failure: {reason}")
+        self.reason = reason
+
+
+_FAIL_STEP = "fail_step"
+_FAIL_STEP_REASON_LIMIT = 2000
+# Off until the declared-failure path is proven end to end; nothing outside
+# Avalanche's own proofs sets it.
+_OFFER_FAIL_STEP = False
+
+
+def fail_step(reason: str) -> str:
+    """Declare that you cannot complete this task, and end the run.
+
+    Call this only when, after trying, the task cannot be done: a required
+    input is missing, unreadable or contradictory, or the task is impossible
+    as asked. Do not call it because you are unsure; give your best answer
+    instead. ``reason`` says what is missing or wrong and what you tried.
+    """
+    reason = reason.strip()
+    if not reason:
+        raise ValueError("give the reason the task cannot be completed")
+    if len(reason) > _FAIL_STEP_REASON_LIMIT:
+        raise ValueError(
+            f"keep the reason under {_FAIL_STEP_REASON_LIMIT} characters; it has {len(reason)}"
+        )
+    return reason
+
+
+_FAIL_STEP_TOOL = ToolSpec(
+    name=_FAIL_STEP,
+    description=inspect.getdoc(fail_step),
+    function=fail_step,
+    ends_run=True,
+)
 
 
 _logger = logging.getLogger(__name__)
@@ -276,7 +335,14 @@ class Agent:
 
             self._runtime = PredictRLM()
         events = _InvocationEvents(request.invocation_id, self._runtime.kind)
-        outcome = await self._runtime.invoke(request, events)
+        try:
+            outcome = await self._runtime.invoke(request, events)
+        except AgentRunEndedError as ended:
+            # Avalanche's own fail_step tool is the only tool that ends a run; it
+            # returned the reason it checked.
+            if ended.tool != _FAIL_STEP or not isinstance(ended.result, str):
+                raise
+            raise AgentDeclaredFailureError(self._step_name, ended.result) from ended
         if not events.terminated:
             raise AgentStepError(
                 f"agent step {self._step_name!r}: runtime {self._runtime.kind!r} "
@@ -323,6 +389,13 @@ class Agent:
                 )
                 for tool in self._integration_tools
             )
+            if _OFFER_FAIL_STEP:
+                if any(tool.name == _FAIL_STEP for tool in tools):
+                    raise AgentStepError(
+                        f"agent step {self._step_name!r}: the tool name {_FAIL_STEP!r} is "
+                        "reserved for declaring failure; rename the step's tool"
+                    )
+                tools += (_FAIL_STEP_TOOL,)
             self._signature, self._tools = signature, tools
         return self._signature
 

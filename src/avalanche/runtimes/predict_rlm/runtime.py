@@ -51,6 +51,7 @@ from ...agent.declaration import (
 )
 from ...agent.steps import (
     AgentOutputError,
+    AgentRunEndedError,
     AgentStepError,
     AgentStepExecutionError,
     _describe_signature,
@@ -410,7 +411,12 @@ class PredictRLM(BaseModel):
         """
         from predict_rlm.trace import extract_trace_from_exc
 
-        state = _AgentInvocationState(events, inputs, _requested_model(self.lm))
+        state = _AgentInvocationState(
+            events,
+            inputs,
+            _requested_model(self.lm),
+            frozenset(tool.function.__name__ for tool in request.tools if tool.ends_run),
+        )
         invocation_token = _AGENT_INVOCATION_STATE.set(state)
         try:
             try:
@@ -426,6 +432,12 @@ class PredictRLM(BaseModel):
             except Exception as exc:
                 if state.listener_base_exception is not None:
                     raise state.listener_base_exception
+                if state.ended is not None:
+                    self._finish(
+                        extract_trace_from_exc(exc), exc, events, stop_reason="ended_by_tool"
+                    )
+                    tool, value = state.ended
+                    raise AgentRunEndedError(request.step_name, tool, value) from exc
                 self._finish(extract_trace_from_exc(exc), exc, events)
                 input_types = {name: type(value).__name__ for name, value in inputs.items()}
                 raise AgentStepExecutionError(
@@ -438,7 +450,12 @@ class PredictRLM(BaseModel):
             _AGENT_INVOCATION_STATE.reset(invocation_token)
 
     def _finish(
-        self, trace: RunTrace | None, error: BaseException, events: AgentEventSink
+        self,
+        trace: RunTrace | None,
+        error: BaseException,
+        events: AgentEventSink,
+        *,
+        stop_reason: str | None = None,
     ) -> None:
         """Send the final trace of a run that raised, or say there is none."""
         if trace is None:
@@ -451,6 +468,7 @@ class PredictRLM(BaseModel):
             model=_model_display_name(self.lm),
             sub_model=_model_display_name(self.sub_lm),
             outputs=None,
+            stop_reason=stop_reason,
         )
 
     def _predictor_for(self, request: AgentRequest) -> _PredictRLMPredictor:

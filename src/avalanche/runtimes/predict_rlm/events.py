@@ -7,6 +7,7 @@ from contextvars import ContextVar
 from typing import TYPE_CHECKING, Mapping
 
 from pydantic import BaseModel, JsonValue
+from pydantic_core import to_jsonable_python
 
 from ..._agent_evidence import AGENT_ERROR_CHARACTER_LIMIT
 from ...agent.native import predict_rlm as native
@@ -30,6 +31,7 @@ class _AgentInvocationState:
         events: AgentEventSink,
         inputs: Mapping[str, object],
         model: str | None,
+        end_tools: frozenset[str] = frozenset(),
     ) -> None:
         self.events = events
         # The step's own inputs: PredictRLM sees mounted host paths for files instead.
@@ -37,6 +39,14 @@ class _AgentInvocationState:
         # The model the run asked for, as its ``run.started`` event names it.
         self.model = model
         self.listener_base_exception: BaseException | None = None
+        # Tools whose successful call ends the run, and the one that ended it with
+        # the JSON value it returned.
+        self.end_tools = end_tools
+        self.ended: tuple[str, JsonValue] | None = None
+
+
+class _RunEndedByToolError(Exception):
+    """Raised from the evidence sink to stop PredictRLM after an ``ends_run`` tool."""
 
 
 _AGENT_INVOCATION_STATE: ContextVar[_AgentInvocationState | None] = ContextVar(
@@ -60,6 +70,16 @@ class _AvalancheEvidenceSink:
             if not isinstance(exc, Exception) and state.listener_base_exception is None:
                 state.listener_base_exception = exc
             raise
+        if state.end_tools and event.kind.value == "iteration.recorded" and state.ended is None:
+            from predict_rlm import IterationStep
+
+            # The iteration that called the tool is recorded; the run stops before
+            # the next one, as a strict sink's error stops PredictRLM.
+            step = IterationStep.model_validate(event.data["step"], strict=True)
+            for call in step.tool_calls:
+                if call.name in state.end_tools and call.error is None:
+                    state.ended = (call.name, to_jsonable_python(call.result))
+                    raise _RunEndedByToolError(call.name)
 
     async def flush(self, run_id: str) -> None:
         return None

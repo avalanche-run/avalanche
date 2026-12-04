@@ -192,6 +192,12 @@ class ToolSpec(BaseModel):
     ``input_schema``: the JSON Schema of its arguments. Its ``function`` takes
     those arguments by keyword and checks them itself, so a runtime offers the
     schema to its model as it is and passes the model's arguments through.
+
+    A call to an ``ends_run`` tool that returns without error ends the run: the
+    runtime stops at its next safe point, sends its final event with status
+    ``failed``, stop reason ``ended_by_tool`` and no outputs, and raises
+    ``AgentRunEndedError`` with the tool's JSON result. A failed call reaches the
+    model like any other tool error.
     """
 
     model_config = _LIVE
@@ -200,6 +206,7 @@ class ToolSpec(BaseModel):
     description: str | None
     function: Callable[..., object]
     input_schema: dict[str, JsonValue] | None = None
+    ends_run: bool = False
 
 
 class AgentRequest(BaseModel):
