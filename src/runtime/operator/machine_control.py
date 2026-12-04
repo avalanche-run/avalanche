@@ -189,10 +189,10 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
         if request.op in {"entry", "reaction", "exit"}
         else None
     )
-    with op._state_store.transaction() as connection:
-        if MachinesTable.load(connection, request.run_id) is None:
-            raise ValueError("not_machine")
-        if request.op in {"entry", "reaction", "exit"}:
+    if request.op in {"entry", "reaction", "exit"}:
+        with op._state_store.transaction() as connection:
+            if MachinesTable.load(connection, request.run_id) is None:
+                raise ValueError("not_machine")
             if request.op == "entry":
                 entry = MachinesTable.entry(connection, request.run_id, request.entry)
                 result, stored = entry.model_dump(mode="json", by_alias=True), entry.snapshot
@@ -209,25 +209,34 @@ def control_machine(op: Operator, request: MachineControlRequest) -> JsonValue:
                     request.reaction if request.op == "reaction" else 1,
                 )
                 result = run.model_dump(mode="json")
-            snapshot = stored or current_snapshot
-            assert snapshot is not None
-            # The full domain snapshot retains qualified topology, I/O and detail tokens.
-            result["snapshot"] = TypeAdapter(RunSnapshot).dump_python(snapshot, mode="json")
-            result["nodes"] = {
-                node.node_id: {
-                    "state": node.status.value,
-                    "kind": node.node_type,
-                    "deps": [
-                        parent
-                        for parent, children in snapshot.topology.graph
-                        if node.node_id in children
-                    ],
-                    "g": 0,
-                    "attempts": 1,
-                }
-                for node in snapshot.nodes
+        # A stored snapshot keeps the tokens of the operator that ran it; reissue them
+        # (outside the store transaction) so its details read after a restart.
+        snapshot = (
+            op.reissue_detail_tokens(request.run_id, stored)
+            if stored is not None
+            else current_snapshot
+        )
+        assert snapshot is not None
+        # The full domain snapshot retains qualified topology, I/O and detail tokens.
+        result["snapshot"] = TypeAdapter(RunSnapshot).dump_python(snapshot, mode="json")
+        result["nodes"] = {
+            node.node_id: {
+                "state": node.status.value,
+                "kind": node.node_type,
+                "deps": [
+                    parent
+                    for parent, children in snapshot.topology.graph
+                    if node.node_id in children
+                ],
+                "g": 0,
+                "attempts": 1,
             }
-            return result
+            for node in snapshot.nodes
+        }
+        return result
+    with op._state_store.transaction() as connection:
+        if MachinesTable.load(connection, request.run_id) is None:
+            raise ValueError("not_machine")
         offset = 0
         if request.cursor is not None:
             cursor = MachinePageCursor.model_validate_json(request.cursor)

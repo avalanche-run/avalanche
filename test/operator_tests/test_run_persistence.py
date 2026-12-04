@@ -859,6 +859,44 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
         )
         assert op.get_run_result(run_id, entry=1) == state_entry_value
         assert op.get_run_result(run_id, entry=1, node_id="inspect_artifacts_1") == step_value
+        # An earlier entry's stored snapshot was taken by the previous operator
+        # process; its log and event continuations must still page here, over
+        # gRPC as the UI reads them and through the shared machine control.
+        from google.protobuf.json_format import ParseDict
+
+        from runtime.operator.machine_control import MachineControlRequest, control_machine
+
+        read = MachineControlRequest(op="entry", run_id=run_id, entry=1)
+        stored = control_machine(op, read)["snapshot"]
+        assert stored["operator_instance_id"] == op.operator_instance_id
+        op.list_logs(page_token=stored["log_page_token"])
+        for node in stored["nodes"]:
+            op.list_agent_events(page_token=node["event_page_token"])
+        server = serve_operator(op, port=port, block=False)
+        with grpc.insecure_channel(f"127.0.0.1:{port}") as channel:
+            stub = pb_grpc.OperatorServiceV2Stub(channel)
+            entry = json.loads(
+                stub.ControlMachine(
+                    pb.ControlMachineRequestV2(request_json=read.model_dump_json())
+                ).result_json
+            )["snapshot"]
+            stub.ListRunActivity(
+                pb.ListRunActivityRequestV2(
+                    run_id=run_id,
+                    continuation=ParseDict(entry["log_continuation"], pb.ContinuationRefV2()),
+                )
+            )
+            (node,) = [n for n in entry["nodes"] if n["node_id"] == "e1.inspect_artifacts_1"]
+            stub.ListRunActivity(
+                pb.ListRunActivityRequestV2(
+                    run_id=run_id,
+                    node_id=node["node_id"],
+                    continuation=ParseDict(
+                        node["activity_continuation"], pb.ContinuationRefV2()
+                    ),
+                )
+            )
+        server.stop(grace=0).wait()
         op._machine_host.send(run_id, "approved", {}, "late-state-entry")
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and op.get_run(run_id).status != RunStatus.SUCCESS:

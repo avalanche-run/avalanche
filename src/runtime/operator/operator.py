@@ -1766,14 +1766,18 @@ class Operator:
         )
 
     def _classifier_event_page_token_locked(
-        self, run_id: str, node_id: str, as_of_sequence: int
+        self, run_id: str, node_id: str, as_of_sequence: int, *, live: bool = True
     ) -> str:
+        """``live=False``: a stored snapshot's classifier step, no longer in run.nodes."""
         run = self._runs.get(run_id)
         if run is None:
             raise KeyError(run_id)
-        if node_id not in run.nodes or not any(
-            declared_node == node_id
-            for declared_node, _ in run.topology.classifier_metadata_json
+        if live and (
+            node_id not in run.nodes
+            or not any(
+                declared_node == node_id
+                for declared_node, _ in run.topology.classifier_metadata_json
+            )
         ):
             raise KeyError(node_id)
         return _encode_transport_token(
@@ -1785,6 +1789,45 @@ class Operator:
             node_id=node_id,
             through_sequence=self._last_classifier_event_sequences.get((run_id, node_id), 0),
         )
+
+    def reissue_detail_tokens(self, run_id: str, snapshot: RunSnapshot) -> RunSnapshot:
+        """A stored snapshot with its page tokens issued by this operator instance.
+
+        A machine state entry's snapshot is stored when the entry ends, with the
+        tokens of the operator process that ran it; after a restart those no
+        longer validate. Bodies are immutable rows and sequences survive a
+        restart, so only the issuing instance changes.
+        """
+        with self._lock:
+            if run_id not in self._runs:
+                raise KeyError(run_id)
+            sequence = snapshot.as_of_sequence
+            classifiers = {node_id for node_id, _ in snapshot.topology.classifier_metadata_json}
+            nodes = tuple(
+                replace(
+                    node,
+                    event_page_token=(
+                        self._classifier_event_page_token_locked(
+                            run_id, node.node_id, sequence, live=False
+                        )
+                        if node.node_id in classifiers
+                        else self._event_page_token_locked(run_id, node.node_id, sequence)
+                    ),
+                )
+                for node in snapshot.nodes
+            )
+            return replace(
+                snapshot,
+                operator_instance_id=self._operator_instance_id,
+                nodes=nodes,
+                log_page_token=_encode_transport_token(
+                    kind="logs",
+                    operator_instance_id=self._operator_instance_id,
+                    as_of_sequence=sequence,
+                    run_id=run_id,
+                    through_sequence=snapshot.latest_log_sequence,
+                ),
+            )
 
     def _validate_transport_token_locked(self, token: Mapping[str, Any]) -> None:
         if token["operator_instance_id"] != self._operator_instance_id:

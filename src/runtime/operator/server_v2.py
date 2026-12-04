@@ -1087,8 +1087,13 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             ):
                 with self._op._state_store.transaction() as connection:
                     stored = stored_snapshot(connection, command)
-                snapshot = stored or self._op.get_latest_run_snapshot(
-                    command.run_id, operator_instance_id=self._op.operator_instance_id
+                # A stored snapshot keeps the tokens of the operator that ran the entry.
+                snapshot = (
+                    self._op.reissue_detail_tokens(command.run_id, stored)
+                    if stored is not None
+                    else self._op.get_latest_run_snapshot(
+                        command.run_id, operator_instance_id=self._op.operator_instance_id
+                    )
                 )
                 result["snapshot"] = MessageToDict(
                     self._run_snapshot_message(snapshot, context),
