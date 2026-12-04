@@ -229,7 +229,7 @@ List runs, newest first, for all definitions or one (`--flow`).
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Emit JSON. |
 
-Output: Text: `TYPE<TAB>RUN<TAB>DEFINITION<TAB>STATUS<TAB>NOTE`; `NOTE` is the error summary, or `waiting on decision +1` style text for a waiting run. `--json`: `{"runs": [...]}` with the run-summary fields of the REST API, and `waiting_on` as `[operator, decision, event, run, sleep]` counts.
+Output: Text: `TYPE<TAB>RUN<TAB>NAME<TAB>DEFINITION<TAB>STATUS<TAB>NOTE`; `NAME` is the name the flow's `run_name` template gave the run, or `-`; `NOTE` is the error summary, or `waiting on decision +1` style text for a waiting run. `--json`: `{"runs": [...]}` with the run-summary fields of the REST API, and `waiting_on` as `[operator, decision, event, run, sleep]` counts.
 
 ```bash
 uv run ava run list --flow review_order --json

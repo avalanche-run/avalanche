@@ -2227,6 +2227,7 @@ class Workflow:
         output_type: type[BaseModel] | None = None,
         emits: tuple[str, ...] = (),
         key: tuple[str, ...] = (),
+        run_name: str | None = None,
     ):
         """
         Initialize workflow.
@@ -2237,6 +2238,8 @@ class Workflow:
             name: Workflow name
             returns: Value(s) returned by workflow function (NodeFuture, tuple, or None)
             cron: Optional cron expression for scheduled execution
+            run_name: Optional template naming each run from its input, already
+                checked by ``run_names.run_name_fields``
         """
         self.graph = graph
         self.nodes = nodes
@@ -2285,6 +2288,7 @@ class Workflow:
         _validate_workflow_types(input_type, context_type)
         self.input_type = input_type
         self.key_fields = key
+        self.run_name = run_name
         from .run_keys import key_declarations
 
         self.key_declarations = key_declarations(input_type, key)
@@ -3273,6 +3277,7 @@ def workflow(
     ctx: type | None = None,
     agent_defaults: AgentDefaults | Mapping[str, object] | None = None,
     classifier_defaults: ClassifierDefaults | dict[str, JsonValue] | None = None,
+    run_name: str | None = None,
 ) -> Callable[[], Workflow] | Callable[[Callable[[], None]], Callable[[], Workflow]]:
     """
     Decorator for workflow definitions.
@@ -3300,6 +3305,10 @@ def workflow(
             kind is merged over it field by field.
         input: Optional BaseInput subclass validated at run start.
         key: Optional ordered input-field names for permanent idempotent run starts.
+        run_name: Optional name for each run, filled from its input when it starts:
+            ``"Review PR {pr_number}"``. Each ``{field}`` is a top-level input field;
+            ``{{`` and ``}}`` write braces. A run whose name cannot be filled (a null
+            or missing value, a list or an object) shows its run ID instead.
         context: Optional BaseContext subclass validated at run start.
         ctx: Alias for context.
 
@@ -3315,6 +3324,12 @@ def workflow(
     from .run_keys import key_declarations
 
     key_declarations(input, key or ())
+    if run_name is not None:
+        from .run_names import run_name_fields
+
+        run_name_fields(
+            run_name, None if input is None else input.model_json_schema(by_alias=False)
+        )
     webhook = _normalize_webhook(webhook)
     validated_agent_defaults: AgentDefaults | None = None
     if agent_defaults is not None:
@@ -3345,6 +3360,7 @@ def workflow(
                     webhook=webhook,
                     input_type=input,
                     key=key if key is not None else (),
+                    run_name=run_name,
                     output_type=output,
                     emits=emits,
                     context_type=context_type,

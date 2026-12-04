@@ -99,8 +99,9 @@ export function runSecondaryText(timeAgo: string, elapsedSeconds: number | undef
 /**
  * Which run row fields fit, most important first. Status (its own column) and the
  * time ago are never dropped; as the row narrows, the duration drops first, then
- * the short run id, then the key label. A kept label wraps to two lines rather
- * than ellipsizing.
+ * the short run id, then the label (a run name or key). A kept label wraps to two
+ * lines rather than ellipsizing. A label that does not fit gives its place to the
+ * short run id, so a row always says which run it is when there is room for that.
  */
 export function fitRunRow(
   available: number,
@@ -109,26 +110,29 @@ export function fitRunRow(
   gap = RUN_FIELD_GAP,
 ): PriorityFit {
   const width = (text: string) => Math.ceil(measure(text)) + 1;
-  return fitPriorityFields(
-    available,
-    [
-      { id: "time", width: width(fields.timeText), required: true },
-      ...(fields.label
-        ? [
-            {
-              id: "key",
-              width: width(fields.label),
-              minWidth: Math.min(width(fields.label), twoLineWidth(fields.label, measure)),
-            },
-          ]
-        : []),
-      { id: "id", width: width(fields.shortId) },
-      ...(fields.duration
-        ? [{ id: "duration", width: width(` (${fields.duration})`), attached: true }]
-        : []),
-    ],
-    gap,
-  );
+  const fit = (label: string | undefined) =>
+    fitPriorityFields(
+      available,
+      [
+        { id: "time", width: width(fields.timeText), required: true },
+        ...(label
+          ? [
+              {
+                id: "key",
+                width: width(label),
+                minWidth: Math.min(width(label), twoLineWidth(label, measure)),
+              },
+            ]
+          : []),
+        { id: "id", width: width(fields.shortId) },
+        ...(fields.duration
+          ? [{ id: "duration", width: width(` (${fields.duration})`), attached: true }]
+          : []),
+      ],
+      gap,
+    );
+  const withLabel = fit(fields.label);
+  return fields.label && !withLabel.visible.has("key") ? fit(undefined) : withLabel;
 }
 
 function runTriggeredAt(summary: RunSummaryMsg): Date | undefined {
@@ -630,7 +634,8 @@ export function RunListPanel({
                           }`}
                         >
                           {/* Nothing here ellipsizes: low-priority fields drop out whole
-                              (duration, then run id, then key); a kept key may wrap. */}
+                              (duration, then run id, then label, which leaves its place
+                              to the run id); a kept label may wrap. */}
                           <span
                             className="run-row-fields flex min-w-0 items-center font-mono text-secondary"
                             style={{
@@ -639,7 +644,10 @@ export function RunListPanel({
                             }}
                           >
                             {showKey && (
-                              <span className="run-label min-w-0 select-text text-ink [overflow-wrap:anywhere]">
+                              <span
+                                className="run-label min-w-0 select-text text-ink [overflow-wrap:anywhere]"
+                                title={summary.label}
+                              >
                                 {summary.label}
                               </span>
                             )}

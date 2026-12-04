@@ -73,7 +73,7 @@ def shout(text: str) -> str:
     return text.upper()
 
 
-@ava.workflow(input=Greeting, context=Tenant)
+@ava.workflow(input=Greeting, context=Tenant, run_name="Greet {name}")
 def quick():
     return shout(greet())
 
@@ -502,6 +502,8 @@ def test_finished_runs_survive_a_restart_with_their_state_revisions_and_sequence
         assert after.status is RunStatus.SUCCESS
         assert _node_view(after) == _node_view(before)
         assert after.input == before.input
+        # The run name was filled once from the validated input and stored.
+        assert before.run_name == after.run_name == "Greet ada"
         assert after.topology == before.topology
         assert after.terminal_seal == before.terminal_seal
         assert second.list_run_summaries().runs == summaries
@@ -518,7 +520,8 @@ def test_finished_runs_survive_a_restart_with_their_state_revisions_and_sequence
 
         # New publications continue after every sequence the first operator used.
         next_id = second.start_run("quick")
-        _wait_terminal(second, next_id)
+        # A field the caller left out fills the name with its declared default.
+        assert _wait_terminal(second, next_id).run_name == "Greet world"
         assert second.list_run_summaries().runs[0].created_sequence > sequence
         with pytest.raises(RunAlreadyExistsError):
             second.start_run("quick", run_id=run_id)
@@ -2117,6 +2120,8 @@ def test_a_connected_client_reads_stored_runs_from_the_restarted_operator(flows,
             assert after.status is RunStatus.SUCCESS
             assert _node_view(after) == _node_view(before)
             assert [run.run_id for run in provider.list_runs("quick")] == [run_id]
+            assert before.run_name == after.run_name == "Greet ada"
+            assert [run.run_name for run in provider.list_runs("quick")] == ["Greet ada"]
             # The result stored before the restart is served for the stored run.
             assert provider.get_run_result(run_id) == "HELLO ADA FROM NONE"
         finally:

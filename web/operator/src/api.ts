@@ -2052,11 +2052,13 @@ function mapRunSummary(summary: RunSummaryV2): RunSummaryMsg {
     createdSequence: summary.createdSequence,
     revision: summary.revision,
     triggeredAt: summary.triggeredAt,
-    ...(summary.keyJson
-      ? { label: runKeyLabel(parseRunKey(summary.keyJson)) }
-      : summary.kind === "dataflow"
-        ? { label: DATAFLOW_REFRESH_LABEL }
-        : {}),
+    ...(summary.runName !== undefined
+      ? { label: summary.runName }
+      : summary.keyJson
+        ? { label: runKeyLabel(parseRunKey(summary.keyJson)) }
+        : summary.kind === "dataflow"
+          ? { label: DATAFLOW_REFRESH_LABEL }
+          : {}),
     ...(summary.readState === "expired" ? { expired: true } : {}),
     ...(summary.rerunOfRunId !== undefined ? { rerunOfRunId: summary.rerunOfRunId } : {}),
     ...(summary.skips

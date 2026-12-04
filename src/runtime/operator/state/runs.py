@@ -142,6 +142,7 @@ class _RunRow(BaseModel):
     error_code: str | None
     error_step: str | None
     error_message: str | None
+    run_name: str | None
     process_group: PositiveInt | None
     process_started: str | None
     process_booted: str | None
@@ -215,6 +216,7 @@ _STATE_COLUMNS = (
     "error_code",
     "error_step",
     "error_message",
+    "run_name",
 )
 _START_COLUMNS = ("request_json", "process_group", "process_started", "process_booted")
 _NODE_COLUMNS = (
@@ -490,6 +492,7 @@ def _state_values(stored: StoredRun) -> tuple[str | float | int | None, ...]:
         run.error_code,
         run.error_step,
         run.error_message,
+        run.run_name,
     )
 
 
@@ -557,6 +560,7 @@ def _loaded_run(row: _RunRow, node_rows: Collection[_NodeRow]) -> LoadedRun:
             _TERMINAL_SEAL, row.terminal_seal_json, table=_RUNS, column="terminal_seal_json"
         ),
         rerun_of_run_id=row.rerun_of_run_id,
+        run_name=row.run_name,
     )
     node_revisions = {}
     for node in node_rows:

@@ -1527,6 +1527,13 @@ export interface RunSummaryV2 {
      * @generated from protobuf field: optional avalanche.operator.RunSkipsV2 skips = 20
      */
     skips?: RunSkipsV2;
+    /**
+     * The name the workflow's run-name template gave this run from its input; unset
+     * when it declares none or the template could not be filled (show the run ID).
+     *
+     * @generated from protobuf field: optional string run_name = 21
+     */
+    runName?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSkipsV2
@@ -7501,7 +7508,8 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
             { no: 17, name: "error_step", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 18, name: "error_message", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "rerun_of_run_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 20, name: "skips", kind: "message", T: () => RunSkipsV2 }
+            { no: 20, name: "skips", kind: "message", T: () => RunSkipsV2 },
+            { no: 21, name: "run_name", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<RunSummaryV2>): RunSummaryV2 {
@@ -7589,6 +7597,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
                 case /* optional avalanche.operator.RunSkipsV2 skips */ 20:
                     message.skips = RunSkipsV2.internalBinaryRead(reader, reader.uint32(), options, message.skips);
                     break;
+                case /* optional string run_name */ 21:
+                    message.runName = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7661,6 +7672,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
         /* optional avalanche.operator.RunSkipsV2 skips = 20; */
         if (message.skips)
             RunSkipsV2.internalBinaryWrite(message.skips, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+        /* optional string run_name = 21; */
+        if (message.runName !== undefined)
+            writer.tag(21, WireType.LengthDelimited).string(message.runName);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

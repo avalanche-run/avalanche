@@ -85,7 +85,7 @@ ava.workflow(fn=None, *, cron: str | None = None, webhook: ava.Webhook | bool | 
              output: type[BaseModel] | None = None, emits: tuple[str, ...] = (),
              context: type | None = None, ctx: type | None = None,
              agent_defaults: AgentDefaults | Mapping[str, object] | None = None,
-             classifier_defaults: dict | None = None)
+             classifier_defaults: dict | None = None, run_name: str | None = None)
 ava.Webhook(path: str | None = None)
 ava.input            # InputRef: ava.input.<field>[.<field>...]
 class ava.BaseInput(pydantic.BaseModel)    # extra="forbid"
@@ -120,6 +120,7 @@ class ava.BaseContext(pydantic.BaseModel)  # extra="forbid"
 | `ctx` | same | `None` | alias of `context`; giving two different types is a `ValueError` |
 | `agent_defaults` | `{"runtime": <runtime>}` or `ava.agent.AgentDefaults` | `None` | runtime shared by the workflow's agent steps. Only the key `runtime` is accepted |
 | `classifier_defaults` | dict with `classifier`, `model`, `timeout` | `None` | defaults for classifier steps and evaluations; a value of `None` is refused, omit the key instead |
+| `run_name` | `str` template | `None` | names each run from its validated input, defaults included: `run_name="Review PR {pr_number}"`. Each `{field}` is a top-level input field; `{{` and `}}` write braces. Refused at declaration (`ValueError`): an unknown or secret (`SecretStr`, `writeOnly`) field, `{a.b}`, `{a[0]}`, `{a!r}`, `{a:>3}`, positional `{}`, or fields without `input=`. A run whose field is null, a list or an object gets no name; whitespace and control characters become single spaces, and a name over 120 characters ends with `…`. The local operator stores the name with the run; its UI and `ava run list`/`show` show it, and a run without one shows its run ID, which stays its identifier |
 
 Build-time errors of a workflow: a cycle (`ValueError: Workflow 'name' contains a cycle involving: ...`), two `wait_for_event` with the same key (`ValueError: Duplicate event consumer key in workflow`), two different steps with the same explicit `slug=` (`ValueError: Duplicate node slug ...`).
 

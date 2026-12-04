@@ -113,6 +113,8 @@ def run_command(argv: list[str]) -> int:
                     print(MessageToJson(snapshot, preserving_proto_field_name=True))
                 else:
                     print(f"Kind: {snapshot.summary.kind}")
+                    if snapshot.summary.HasField("run_name"):
+                        print(f"Name: {snapshot.summary.run_name}")
                     print(MessageToJson(snapshot, preserving_proto_field_name=True))
             elif argv[1] == "list":
                 request = pb.ListRunSummariesRequestV2(
@@ -145,7 +147,8 @@ def run_command(argv: list[str]) -> int:
                 else:
                     from avalanche.run_status import waiting_on_label
 
-                    print("TYPE\tRUN\tDEFINITION\tSTATUS\tNOTE")
+                    # NAME is the run's name from its flow's run_name template, or "-".
+                    print("TYPE\tRUN\tNAME\tDEFINITION\tSTATUS\tNOTE")
                     for run in runs:
                         note = run.error_message or (
                             "data flow refresh" if run.kind == "dataflow" else ""
@@ -161,8 +164,9 @@ def run_command(argv: list[str]) -> int:
                                     waits.sleep,
                                 )
                             )
+                        name = run.run_name if run.HasField("run_name") else "-"
                         print(
-                            f"{run.kind}\t{run.run_id}\t{run.workflow_selector}"
+                            f"{run.kind}\t{run.run_id}\t{name}\t{run.workflow_selector}"
                             f"\t{run.status}\t{note}"
                         )
             elif argv[1] == "history":

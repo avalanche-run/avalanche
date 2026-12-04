@@ -53,6 +53,7 @@ from avalanche.reruns import (
 )
 from avalanche.run_handle import RunHandle
 from avalanche.run_input import RunInputInvalidError, build_run_input
+from avalanche.run_names import name_run
 from avalanche.runtime import BaseInput
 
 from ..executor import LocalExecutor
@@ -297,6 +298,9 @@ def _run_worker(
                 "type": "prepared",
                 **_workflow_metadata(workflow),
                 "input": None if prepared_input is None else prepared_input.model_dump(),
+                "run_name": None
+                if workflow.run_name is None
+                else name_run(workflow.run_name, validated_input),
             },
         )
     except RerunRefusedError as exc:

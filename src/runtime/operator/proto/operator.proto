@@ -620,6 +620,9 @@ message RunSummaryV2 {
   // Steps skipped with a reason (ava.skip or an upstream skip), map items aside;
   // unset when none was. The run itself still succeeds.
   optional RunSkipsV2 skips = 20;
+  // The name the workflow's run-name template gave this run from its input; unset
+  // when it declares none or the template could not be filled (show the run ID).
+  optional string run_name = 21;
 }
 
 message RunSkipsV2 {

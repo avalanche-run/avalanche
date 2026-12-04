@@ -295,8 +295,10 @@ export interface RunSummaryMsg {
   errorStep?: string;
   errorMessage?: string;
   /**
-   * Host-supplied run label: the input-derived key of a keyed run, machine or
-   * flow alike (format it with `runKeyLabel`). It never expires.
+   * Host-supplied run label: the name the workflow's run-name template gave the
+   * run, else the input-derived key of a keyed run, machine or flow alike (format
+   * it with `runKeyLabel`). Plain text, never markup; absent means show the run ID.
+   * It never expires.
    */
   label?: string;
   /**

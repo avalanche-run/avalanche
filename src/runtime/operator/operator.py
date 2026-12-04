@@ -82,6 +82,7 @@ from avalanche.policies import MAX_GENERATION, NonRetryableError
 from avalanche.references import read_stored_trees
 from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex
 from avalanche.run_input import INPUT_INVALID
+from avalanche.run_names import MAX_RUN_NAME_LENGTH
 from avalanche.run_status import EMPTY_WAITING_ON, WAIT_KIND_SLOT, error_message, error_step
 from avalanche.runtime import Rerun
 from avalanche.step_interface import StepInterface
@@ -1993,6 +1994,7 @@ class Operator:
             error_message=run.error_message,
             rerun_of_run_id=run.rerun_of_run_id,
             skips=run.skips,
+            run_name=run.run_name,
         )
 
     def saved_output_index(self, run_id: str) -> SavedOutputIndex | None:
@@ -3111,6 +3113,7 @@ class Operator:
                     run.workflow_display_name = prepared_run.workflow_display_name
                 run.topology = prepared_run.topology
                 run.input = prepared_run.input
+                run.run_name = prepared_run.run_name
                 # A resumed rerun keeps the steps it reused.
                 reused = {
                     node_id: node
@@ -3804,6 +3807,7 @@ class Operator:
                     supplied_fields=tuple(prepared["input"]["supplied_fields"]),
                 )
             ),
+            run_name=prepared["run_name"],
         )
         for node_id in node_ids:
             run.nodes[node_id] = NodeState(
@@ -5947,6 +5951,7 @@ def _validate_preparation_event(event: object) -> str:
                 "step_interface_json",
                 "input_declaration_json",
                 "input",
+                "run_name",
             }
             | ({"map_specs"} if "map_specs" in event else set()),
         )
@@ -5963,6 +5968,11 @@ def _validate_preparation_event(event: object) -> str:
         if len(node_ids) != len(set(node_ids)):
             raise _CoordinatorProtocolError("field 'node_ids' contains duplicates")
         _graph_mapping(event, "graph")
+        run_name = _required_field(event, "run_name")
+        if run_name is not None and (
+            type(run_name) is not str or not 0 < len(run_name) <= MAX_RUN_NAME_LENGTH
+        ):
+            raise _CoordinatorProtocolError("field 'run_name' must be a bounded string or null")
         node_types = _string_mapping(event, "node_types")
         display_names = _string_mapping(event, "display_names")
         agent_field_schemas_json = _agent_field_schema_mapping(

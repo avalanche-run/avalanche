@@ -383,6 +383,9 @@ class RunState:
     error_code: str | None = None
     error_step: str | None = None
     error_message: str | None = None
+    # Filled once from the run's validated input by the workflow's run-name template;
+    # None when it declares none or the template could not be filled.
+    run_name: str | None = None
 
     @property
     def waiting_on(self) -> WaitingOn | None:
@@ -549,6 +552,8 @@ class RunSummary:
         )
     rerun_of_run_id: str | None = None
     skips: RunSkips | None = None
+    # The run's name from its workflow's run-name template; None shows the run ID.
+    run_name: str | None = None
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,7 @@ Commands talk to a local operator on `localhost:7433`; add `--connect HOST:PORT`
 
 ```bash
 # 1. Find the run and its one-line error
-uv run ava run list --flow FLOW                  # TYPE  RUN  DEFINITION  STATUS  NOTE
+uv run ava run list --flow FLOW                  # TYPE  RUN  NAME  DEFINITION  STATUS  NOTE
 
 # 2. Read the run: status, failed step, error text, attempts
 uv run ava run show RUN_ID --json

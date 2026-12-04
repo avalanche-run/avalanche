@@ -231,6 +231,7 @@ def _prepared_event() -> dict[str, object]:
         "type": "prepared",
         **_workflow_metadata(limited()),
         "input": PreparedRunInput(values_json='{"limit":3}', supplied_fields=[]).model_dump(),
+        "run_name": None,
     }
 
 

@@ -120,6 +120,7 @@ def _seed_run(
         100.0,
         {
             "type": "prepared",
+            "run_name": None,
             "display_name": "Retained flow",
             "node_ids": node_ids,
             "graph": {node_id: [] for node_id in node_ids},
@@ -753,7 +754,7 @@ def test_preparation_rejects_malformed_step_interfaces(failure):
     def flow():
         return load()
 
-    event = {"type": "prepared", **_workflow_metadata(flow()), "input": None}
+    event = {"type": "prepared", **_workflow_metadata(flow()), "input": None, "run_name": None}
     [node_id] = event["node_ids"]
     interfaces = event["step_interface_json"]
     if failure == "invalid-json":

@@ -295,7 +295,7 @@ ava machine send article_lifecycle submitted --key site='"blog"' --key slug='"he
     --data '{"body": "long enough body now"}'
 ava machine send submitted --run RUN_ID --data '{"body": "long enough body now"}'
 
-ava run list --flow article_lifecycle            # TYPE RUN DEFINITION STATUS NOTE
+ava run list --flow article_lifecycle            # TYPE RUN NAME DEFINITION STATUS NOTE
 ava run history RUN_ID                           # transitions: from, to, event, source, entry
 ava result RUN_ID --json                         # result of the closed instance
 ava result RUN_ID --json --entry 1               # result of one completed state entry

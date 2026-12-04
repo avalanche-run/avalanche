@@ -710,6 +710,18 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=24,
+        name="run names",
+        statements=(
+            # The name the workflow's run-name template gave the run, filled once from
+            # its validated input. NULL when it declares none or it could not be filled.
+            "ALTER TABLE runs ADD COLUMN run_name TEXT",
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

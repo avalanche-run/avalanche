@@ -405,7 +405,7 @@ def test_operator_shared_run_status(tmp_path):
         assert listed["status"] == "waiting" and listed["lifecycle"] == "running"
         assert listed["kind"] == "flow"
         table = cli("run", "list").stdout
-        assert "TYPE\tRUN\tDEFINITION\tSTATUS\tNOTE" in table
+        assert "TYPE\tRUN\tNAME\tDEFINITION\tSTATUS\tNOTE" in table
         assert "waiting on decision +2" in table
         control(run_id, "event", "paid", {"paid": True})
         a2 = until(lambda: row(run_id, "waiting", (0, 1, 0, 0, 1)))

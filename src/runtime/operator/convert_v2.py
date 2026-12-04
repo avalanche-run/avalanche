@@ -282,6 +282,7 @@ def run_summary_to_v2(summary) -> pb.RunSummaryV2:
         triggered_at=summary.triggered_at or 0.0,
         kind=summary.kind,
         rerun_of_run_id=summary.rerun_of_run_id,
+        run_name=summary.run_name,
     )
     if summary.skips is not None:
         message.skips.CopyFrom(
@@ -1133,6 +1134,7 @@ def run_summary_from_v2(msg: pb.RunSummaryV2) -> RunSummary:
         skips=RunSkips(msg.skips.count, msg.skips.first_step, msg.skips.first_reason)
         if msg.HasField("skips")
         else None,
+        run_name=msg.run_name if msg.HasField("run_name") else None,
     )
 
 
