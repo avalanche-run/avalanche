@@ -238,7 +238,6 @@ exclude-dependencies = ["litellm"]
 | Variables | 64 names per flow; dotenv file 128 variables, 8 KiB per value | `env_declaration_invalid`, `environment_*` |
 | Dependencies | Must have a locked binary wheel for the runtime; no local or editable paths, no source-only packages | `dependency_sdist_only:<name>`, `dependency_platform_unsupported:<name>` |
 | Pending file uploads | Capped per organization, by count and bytes | `file_upload_pending_count_limit`, `file_upload_pending_bytes_limit` |
-| Trial runs of an imported template | 3 per user | `template_trial_exhausted` ([templates-and-sharing.md](templates-and-sharing.md)) |
 
 ## Rules
 
@@ -262,8 +261,6 @@ exclude-dependencies = ["litellm"]
 - A run addresses the flow slug, not the Python name: `delta runs start price-orders`.
 - Do not run `delta login` yourself; it needs a person. Without a session and without
   `DELTA_TOKEN`, stop and ask the user.
-- A project imported from a template is frozen (no deploy, no clone) until converted:
-  409 `template_trial_frozen`. See [templates-and-sharing.md](templates-and-sharing.md).
 - Built-in integrations and named connections are not available on every account yet. See
   [integrations.md](../connect/integrations.md).
 

@@ -86,8 +86,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | State | In a state machine, a named stage whose work runs when the machine enters it (`ava.state`). In a classifier call, the text or JSON being judged (`state=`). In the operator, what it stores (`ava state`, the state database). | [state-machines.md](../building-blocks/state-machines.md) |
 | State machine | A long-lived, keyed run that moves between states on events and timers. Declared with `@ava.machine`. | [state-machines.md](../building-blocks/state-machines.md) |
 | Step | A unit of work in a workflow: a decorated Python function (`@ava.source`, `@ava.step`, `@ava.dest`), an agent step, a classifier step, or a wait. Its docstring's first line is shown in the UI. | [python-steps.md](../building-blocks/python-steps.md) |
-| Template | On Avalanche Cloud, a published workflow that other people can try and copy. | [templates-and-sharing.md](../run/templates-and-sharing.md) |
-| Template trial | A project created by trying a template. It cannot be cloned with `delta clone` until it is converted. | [templates-and-sharing.md](../run/templates-and-sharing.md) |
+| Template | On Avalanche Cloud, a published workflow that other people can import as a project of their own. | [templates-and-sharing.md](../run/templates-and-sharing.md) |
 | Timer | A machine transition that fires after a delay in a state: `state.after(timedelta(...)) >> target`. | [state-machines.md](../building-blocks/state-machines.md) |
 | Tool | A function an agent may call: a Python callable in `tools=`, a Connector method marked `@ava.tool`, or a tool of an MCP server or built-in integration. Integration tools are named `<integration>__<tool>`. | [tools-and-skills.md](../building-blocks/tools-and-skills.md) |
 | Trace | The record of one agent call: model, turns, tool calls, token usage (`ava.agent.AgentTrace`). Stored with the step. | [agent-steps.md](../building-blocks/agent-steps.md) |

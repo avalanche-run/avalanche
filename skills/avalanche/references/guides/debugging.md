@@ -360,7 +360,6 @@ Node id and slug are different names for different commands:
 | A step that worked locally cannot find a file from an earlier step | Each step runs in its own sandbox. | Pass an `ava.File` or `ava.Workspace`, never a path. |
 | `step_timeout_exceeds_runtime_max`, or a step cut at 60 s | Step budgets: 60 s default, 3600 s maximum. | `[tool.delta.timeouts.<flow-slug>]`; split longer work. |
 | `delta runs start price_orders` not found | Cloud addresses the flow slug. | `price-orders`. |
-| 409 `template_trial_frozen` / `template_trial_exhausted` | A template trial project. | [../run/templates-and-sharing.md](../run/templates-and-sharing.md). |
 | `delta login` hangs | It needs a person. | Ask the user to sign in, or to provide `DELTA_TOKEN`. |
 
 ## See also
