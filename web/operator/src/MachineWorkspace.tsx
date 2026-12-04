@@ -15,7 +15,7 @@ import type {
   MachineSpec,
   MachineTransition,
 } from "./machine";
-import { machineHeld } from "./machine";
+import { MACHINE_RETRY_FROM_STATUSES, machineHeld } from "./machine";
 import { reactionEvents } from "./machineGraph";
 import type { FlowInfoMsg, InputFileAttachment } from "./model";
 import { parseRunInput } from "./RunControls";
@@ -533,8 +533,9 @@ const runAction =
 
 /**
  * Machine-only run actions, placed beside the normal run controls (Cancel): send
- * an event (opens its form in the side panel), retry an interrupted state entry, and the
- * development timer trigger. Each appears only when the host implements it.
+ * an event (opens its form in the side panel), retry an interrupted state entry, the
+ * development timer trigger, and on a failed or cancelled run a retry from its last
+ * state as a new run. Each appears only when the host implements it.
  */
 export function MachineRunActions({
   api,
@@ -544,6 +545,7 @@ export function MachineRunActions({
   enabled,
   onSend,
   onChanged,
+  onRetried,
 }: {
   api: OperatorApi;
   runId: string;
@@ -553,6 +555,8 @@ export function MachineRunActions({
   enabled: boolean;
   onSend: () => void;
   onChanged: () => void;
+  /** Opens the new run a retry from a state started. */
+  onRetried?: (runId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -563,7 +567,43 @@ export function MachineRunActions({
       scope.current = false;
     };
   }, []);
-  if (!instance || !enabled || instance.finished) return null;
+  if (!instance || !enabled) return null;
+  if (instance.finished) {
+    if (!api.retryMachineFromEntry || !retriesFromState(instance)) return null;
+    return (
+      <div role="group" aria-label="Machine actions" className="flex items-center gap-2">
+        <button
+          type="button"
+          className={runAction}
+          disabled={busy}
+          title="Start a new run of this key in this state, with the data it was entered with"
+          onClick={() => {
+            setBusy(true);
+            setError(undefined);
+            api.retryMachineFromEntry!(runId).then(
+              (retried) => {
+                if (!scope.current) return;
+                setBusy(false);
+                onRetried?.(retried);
+              },
+              (cause: unknown) => {
+                if (!scope.current) return;
+                setBusy(false);
+                setError(cause instanceof Error ? cause.message : "Retry failed");
+              },
+            );
+          }}
+        >
+          Retry from {instance.state ?? "last state"}
+        </button>
+        {error && (
+          <p role="alert" className="m-0 max-w-48 text-[10px] text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
   const sendable = sendableEvents(instance.machine_spec ?? spec, instance).length > 0;
   const retryable = machineHeld(instance) !== undefined;
   async function act(mutate: () => Promise<void>) {
@@ -626,6 +666,11 @@ export function MachineRunActions({
       )}
     </div>
   );
+}
+
+/** Whether a run can still be retried from a state: failed or cancelled, not yet retried. */
+export function retriesFromState(instance: MachineInstance): boolean {
+  return MACHINE_RETRY_FROM_STATUSES.has(instance.status) && !instance.retried_by;
 }
 
 /**

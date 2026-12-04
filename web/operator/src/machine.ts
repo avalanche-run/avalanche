@@ -85,7 +85,17 @@ export interface MachineInstance {
   /** `payload` is omitted by hosts that keep event payloads out of the run read (Delta). */
   pending_events?: { event: string; receipt_id: string; payload?: JsonValue }[];
   receipts?: MachineEventReceipt[];
+  /** A retry from a state entry: the run and entry this run was started from. */
+  retry_of?: MachineRetryLink | null;
+  /** The run that retried this one from a state entry, and that entry. */
+  retried_by?: MachineRetryLink | null;
 }
+export interface MachineRetryLink {
+  run_id: string;
+  entry: number;
+}
+/** Statuses whose machine run can be retried from a state entry (the fresh-start rule). */
+export const MACHINE_RETRY_FROM_STATUSES = new Set(["failed", "cancelled"]);
 /** The held runs a person resumes with a retry of the state entry, by host reason. */
 export const MACHINE_HELD_REASONS: Record<string, { title: string; detail: string }> = {
   outcome_unknown: {
@@ -129,6 +139,11 @@ export interface MachineStateEntry {
   catalog_revision?: string;
   /** The exit hook's run ("entry N, exit"), without its steps; absent when it has none. */
   exit?: MachineReactionRun;
+  /**
+   * The state data the entry was entered with (local operator); absent on entries
+   * recorded before hosts kept it, which a retry from the entry cannot use.
+   */
+  data?: { payload: JsonValue };
 }
 /** One run of a state entry's hooks: its entry hook (undefined), reaction M, or its exit hook. */
 export type HookRun = number | "exit";

@@ -18,6 +18,7 @@ import {
   MachineRunActions,
   MachineSendPanel,
   machineStateEntries,
+  retriesFromState,
   useMachineHistory,
   useMachineInstance,
   useMachineExitRun,
@@ -651,6 +652,27 @@ export function WorkflowWorkspaceSurface({
     selectedStateEntry !== undefined && stateEntryRead.value?.entry === selectedStateEntry
       ? stateEntryRead.value
       : undefined;
+  // A retry of a failed or cancelled run from the selected state entry: a new run.
+  const [entryRetry, setEntryRetry] = useState<{
+    runId: string;
+    busy: boolean;
+    error?: string;
+  }>();
+  const retryFromEntry = (runId: string, entry: number) => {
+    setEntryRetry({ runId, busy: true });
+    api.retryMachineFromEntry!(runId, entry).then(
+      (retried) => {
+        setEntryRetry(undefined);
+        selectWorkflowRun(retried);
+      },
+      (cause: unknown) =>
+        setEntryRetry({
+          runId,
+          busy: false,
+          error: cause instanceof Error ? cause.message : "Retry failed",
+        }),
+    );
+  };
   const reactionRunRead = useMachineReactionRun(
     api,
     machineRunId,
@@ -1106,6 +1128,36 @@ export function WorkflowWorkspaceSurface({
           {stateEntryExpired ? " · expired" : ""}
           {stateEntry?.catalog_revision ? ` · revision ${stateEntry.catalog_revision}` : ""}
         </span>
+        {api.retryMachineFromEntry &&
+          runActionsEnabled &&
+          machineInstance &&
+          retriesFromState(machineInstance) &&
+          stateEntry &&
+          !stateEntryExpired && (
+            <button
+              type="button"
+              className={paneAction}
+              // An entry recorded before hosts kept each state's data cannot be retried
+              // from; the run's last entry always can (its data is the run's current data).
+              disabled={
+                (entryRetry?.runId === machineRunId && entryRetry.busy) ||
+                (stateEntry.data === undefined && stateEntry.entry !== machineInstance.entry)
+              }
+              title={
+                stateEntry.data === undefined && stateEntry.entry !== machineInstance.entry
+                  ? "This state's data was recorded before retries from a state; retry from the last state"
+                  : "Start a new run of this key in this state, with the data it was entered with"
+              }
+              onClick={() => retryFromEntry(machineRunId, stateEntry.entry)}
+            >
+              Retry from this state
+            </button>
+          )}
+        {entryRetry?.runId === machineRunId && entryRetry.error && (
+          <span role="alert" className="text-danger">
+            {entryRetry.error}
+          </span>
+        )}
         {(reactionChoices.length > 0 || exitChoice || selectedHookRun !== undefined) && (
           // Which of the entry's runs the graph shows: its entry hook, one reaction run
           // or its exit hook.
@@ -1380,6 +1432,7 @@ export function WorkflowWorkspaceSurface({
             machineRead.refresh();
             machineHistory.refresh();
           }}
+          onRetried={(retried) => selectWorkflowRun(retried)}
         />
         {normalRunControls}
       </div>
@@ -1387,6 +1440,7 @@ export function WorkflowWorkspaceSurface({
       normalRunControls
     );
   const rerunOfRunId = run?.summary?.rerunOfRunId;
+  const retryLink = machineInstance?.retry_of ?? machineInstance?.retried_by;
   const runSkips = run?.summary?.skips;
   // A step missing from the code's slug map, such as a map item, cannot be a start.
   const rerunSlug = inspectedNode ? workflow?.nodeSlugs[inspectedNode] : undefined;
@@ -1571,7 +1625,7 @@ export function WorkflowWorkspaceSurface({
                       history and artifacts expired under the run&apos;s retention policy. The
                       run and its label remain.
                     </div>
-                  ) : run && (!runLive || rerunOfRunId || runSkips) ? (
+                  ) : run && (!runLive || rerunOfRunId || runSkips || retryLink) ? (
                     <div
                       ref={bannerRef}
                       data-under-panel={bannerClear ? undefined : true}
@@ -1591,6 +1645,31 @@ export function WorkflowWorkspaceSurface({
                           onClick={() => selectWorkflowRun(rerunOfRunId)}
                         >
                           {capText(<>↺ Rerun of run {rerunOfRunId}</>)}
+                        </button>
+                      )}
+                      {machineInstance?.retry_of && (
+                        <button
+                          type="button"
+                          className="avalanche-cap-center run-retry-of-header pointer-events-auto max-w-[240px] cursor-pointer truncate rounded border border-history-line bg-history-surface px-3 py-1.5 font-mono text-[9px] text-run-status-reused underline underline-offset-2 shadow-[0_4px_14px_var(--color-shadow-4)] hover:text-ink"
+                          title={`Retry of run ${machineInstance.retry_of.run_id} from its state entry ${machineInstance.retry_of.entry}`}
+                          onClick={() => selectWorkflowRun(machineInstance.retry_of!.run_id)}
+                        >
+                          {capText(
+                            <>
+                              ↻ Retry of {machineInstance.retry_of.run_id} · entry{" "}
+                              {machineInstance.retry_of.entry}
+                            </>,
+                          )}
+                        </button>
+                      )}
+                      {machineInstance?.retried_by && (
+                        <button
+                          type="button"
+                          className="avalanche-cap-center run-retried-by-header pointer-events-auto max-w-[240px] cursor-pointer truncate rounded border border-history-line bg-history-surface px-3 py-1.5 font-mono text-[9px] text-run-status-reused underline underline-offset-2 shadow-[0_4px_14px_var(--color-shadow-4)] hover:text-ink"
+                          title={`Retried from state entry ${machineInstance.retried_by.entry} as run ${machineInstance.retried_by.run_id}`}
+                          onClick={() => selectWorkflowRun(machineInstance.retried_by!.run_id)}
+                        >
+                          {capText(<>↻ Retried as {machineInstance.retried_by.run_id}</>)}
                         </button>
                       )}
                       {runSkips && (

@@ -306,6 +306,12 @@ export interface OperatorApi {
     inputFiles?: InputFileAttachment[],
   ): Promise<MachineEventReceipt>;
   retryMachineStateEntry?(runId: string): Promise<void>;
+  /**
+   * Retry a failed or cancelled machine run from one of its state entries (default its
+   * last): a new run of its key enters that state with the entry's data. Resolves to the
+   * new run's ID; rejects with the host's refusal code.
+   */
+  retryMachineFromEntry?(runId: string, entry?: number): Promise<string>;
   fireNextMachineTimer?(runId: string): Promise<void>;
   /**
    * The accepted typed result of a run, a machine state entry or one step (of a state entry),
@@ -1335,6 +1341,17 @@ export class GrpcWebOperatorApi implements OperatorApi {
 
   async retryMachineStateEntry(runId: string): Promise<void> {
     await this.controlMachine({ op: "retry", run_id: runId });
+  }
+
+  async retryMachineFromEntry(runId: string, entry?: number): Promise<string> {
+    const result = await this.controlMachine({
+      op: "retry_from",
+      run_id: runId,
+      from_entry: entry ?? null,
+    });
+    if (!isUnknownRecord(result) || typeof result.run_id !== "string")
+      throw new Error("Invalid machine retry");
+    return result.run_id;
   }
 
   async getRunResult(

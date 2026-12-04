@@ -513,15 +513,20 @@ export function machineTimeline(input: MachineTimelineInput): TimelineEntry[] {
   const wallOffset = (at: number | null | undefined) =>
     typeof at === "number" && wallBase ? Math.max(0, at - wallBase) : undefined;
   const entries: TimelineEntry[] = [];
+  // A retry from a state starts in the state it was retried from, not the initial one.
+  const retryOf = instance.retry_of;
+  const startState = retryOf ? details.get(1)?.record?.state || undefined : spec?.initial;
   if (input.fromStart)
     entries.push({
       id: "run-started",
       kind: "run-started",
       offset: wallBase ? 0 : undefined,
       at: wallBase || undefined,
-      title: spec ? `Run started in ${spec.initial}` : "Run started",
+      title:
+        (startState ? `Run started in ${startState}` : "Run started") +
+        (retryOf ? ` · retry of ${retryOf.run_id} from its entry ${retryOf.entry}` : ""),
       tone: "neutral",
-      state: spec?.initial,
+      state: startState,
       sort: [0, PHASE_ENTER, 0, 0],
     });
   const receipts = new Map((instance.receipts ?? []).map((item) => [item.receipt_id, item]));
