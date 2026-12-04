@@ -117,7 +117,14 @@ Independent branches may overlap; fan-in values follow declaration order, not co
 ## Runtime fan-out with `map`
 
 ```python
-node.map(*mapped, max_items: int | None = None, fail_fast: bool = True, **broadcast)
+node.map(
+    *mapped,
+    max_items: int | None = None,
+    fail_fast: bool = True,
+    max_parallel: int | None = None,
+    labels: Sequence[str] | None = None,
+    **broadcast,
+)
 ```
 
 `map` is available on decorated nodes, including agent steps and destinations.
@@ -155,6 +162,22 @@ fields bind positionally in signature order, with `runtime=`, `tools=`, `skills=
   with `ava.MapItemsFailed`. Its `failures` contains each index, `child_id` and
   original exception. Successful children retain their ordinary outputs/evidence.
   Neither policy sends partial results downstream.
+- `max_parallel=N` (`1..64`): at most N items of this map run at once; the next
+  starts when one finishes. Unset, items run as soon as they are ready, bounded
+  only by the executor's slots (locally) or the workers (Delta). An invalid value
+  fails during capture.
+- `labels=[...]`: one display label per item, in item order. The run views name
+  item `i` `<step>[<labels[i]>]` instead of `<step>[i]`. A count that differs from
+  the item count fails with `map_label_mismatch`: during capture for a literal
+  list, when the map expands otherwise. Labels are display only; the child's id
+  stays `<map_node_id>[i]`.
+
+```python
+@ava.workflow
+def enrich():
+    accounts = ["acme", "globex", "initech"]
+    return gather(lookup.map(accounts, max_parallel=2, labels=accounts))
+```
 
 The deployment graph contains one group per map. A run creates children named
 `<map_node_id>[i]` only when their inputs are ready. In a chain, item `i` can run

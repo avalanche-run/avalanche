@@ -292,11 +292,30 @@ class Node:
         *mapped: list[T] | NodeFuture | InputRef,
         max_items: int | None = None,
         fail_fast: bool = True,
+        max_parallel: int | None = None,
+        labels: Sequence[str] | None = None,
         **broadcast: B,
     ) -> MapFuture:
         """Zip positional lists at runtime; keyword arguments are broadcast unchanged."""
         if not mapped:
             raise ValueError(f"{self.name}: map requires at least one mapped argument")
+        if max_parallel is not None and (
+            type(max_parallel) is not int or not 1 <= max_parallel <= HARD_CAP
+        ):
+            raise ValueError(f"{self.name}: max_parallel must be between 1 and {HARD_CAP}")
+        item_labels = None
+        if labels is not None:
+            if isinstance(labels, str) or not all(type(label) is str for label in labels):
+                raise TypeError(f"{self.name}: labels must be a sequence of str")
+            item_labels = tuple(labels)
+            # A literal list's length is known now; other inputs are checked when
+            # the map expands, with the same error.
+            static = [len(arg) for arg in mapped if isinstance(arg, list)]
+            if static and static[0] != len(item_labels):
+                raise ValueError(
+                    f"{self.name}: map_label_mismatch {len(item_labels)} labels "
+                    f"for {static[0]} items"
+                )
         if max_items is not None and (
             type(max_items) is not int or not 0 <= max_items <= HARD_CAP
         ):
@@ -339,6 +358,8 @@ class Node:
             max_items=maximum,
             inherited=inherited,
             fail_fast=fail_fast,
+            max_parallel=max_parallel,
+            item_labels=item_labels,
         )
         ctx = _workflow_context.get()
         assert ctx is not None  # __call__ already validated capture context.

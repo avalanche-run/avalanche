@@ -153,10 +153,9 @@ def slow(item):
     return item
 @ava.workflow
 def limited():
-    # Internal map fields, set the way a refresh run's mapped step sets them.
-    future = slow.map([f"in/{v}" for v in range(20)], max_items=20)
-    future.map_spec = future.map_spec.model_copy(
-        update={"max_parallel": 4, "item_labels": tuple(f"tbl/{v}" for v in range(20))}
+    future = slow.map(
+        [f"in/{v}" for v in range(20)], max_items=20,
+        max_parallel=4, labels=[f"tbl/{v}" for v in range(20)],
     )
     return future
 """

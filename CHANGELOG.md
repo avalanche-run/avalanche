@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added: `step.map(..., max_parallel=N, labels=[...])` (also on
+  `ava.agent.step.map`). `max_parallel` (1 to 64) caps how many items of the map
+  run at once; `labels` gives each item a display name in the run views
+  (`step[acme]`). A label count that differs from the item count fails with
+  `map_label_mismatch`. The local operator and Delta both honour them.
+
 - Streaming tables retry failed input commits by an automatic follow-up
   refresh (1 minute after the first failure, doubling to 1 hour; the time
   survives an operator restart) and quarantine a commit when its 5th attempt

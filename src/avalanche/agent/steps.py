@@ -819,6 +819,8 @@ class _StepFactory:
         *mapped: list[T] | NodeFuture | InputRef,
         max_items: int | None = None,
         fail_fast: bool = True,
+        max_parallel: int | None = None,
+        labels: Sequence[str] | None = None,
         slug: str | None = None,
         runtime: AgentRuntime | None = None,
         tools: Sequence[Callable[..., B]] = (),
@@ -836,7 +838,10 @@ class _StepFactory:
             StepPolicy(retries=retries, on_uncertain=on_uncertain),
             integrations,
         )
-        return node.map(*mapped, max_items=max_items, fail_fast=fail_fast, **broadcast)
+        return node.map(
+            *mapped, max_items=max_items, fail_fast=fail_fast,
+            max_parallel=max_parallel, labels=labels, **broadcast,
+        )
 
 
 step = _StepFactory()
