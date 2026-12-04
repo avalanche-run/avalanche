@@ -450,8 +450,8 @@ ava result RUN_ID --wait --json                                              # "
 - The sender needs the run id. The run key lets it find the run from the contract id: over REST,
   `GET /api/v1/runs:resolve`, then `POST /api/v1/runs/{run_id}/events/{key}`. On a local
   operator a waiting run does not survive an operator restart, and this one is keyed: the failed
-  run keeps its key and cannot be rerun, so `C-9` could not be started again. For long waits use
-  pattern 10 or Avalanche Cloud, or add an `attempt` field to the key (pattern 7). See
+  run cannot be rerun, but starting `C-9` again makes a fresh run from the first step. For long
+  waits use pattern 10 or Avalanche Cloud. See
   [../orchestration/waits.md](../orchestration/waits.md).
 
 ## 7. Webhook start, once per event, retry-safe effect
@@ -468,7 +468,6 @@ class PaymentEvent(ava.BaseInput):
     event_id: str
     customer: str
     amount: float
-    attempt: int = 1
 
 
 class Receipt(BaseModel):
@@ -496,7 +495,7 @@ def record_payment(event: PaymentEvent) -> Receipt:
 @ava.workflow(
     input=PaymentEvent,
     webhook=ava.Webhook(path="/hooks/payments"),
-    key=("event_id", "attempt"),
+    key=("event_id",),
 )
 def record_payment_event():
     """Record each payment event once, even when the sender delivers it twice."""
@@ -508,21 +507,19 @@ ava webhooks list                          # url: http://127.0.0.1:7434/hooks/pa
 curl -X POST http://127.0.0.1:7434/hooks/payments -H 'Content-Type: application/json' \
   -d '{"event_id": "evt_1", "customer": "ada", "amount": 20}'      # {"run_id": "run_90b5e880"}
 # the same request again returns the same run id; no second run is created
-ava run show --flow record_payment_event --key 'event_id="evt_1"' --key 'attempt=1' --json
-# after a failure and a fix, start the same event again as a new run:
-ava run record_payment_event --input '{"event_id": "evt_1", "customer": "ada", "amount": 20, "attempt": 2}'
+ava run show --flow record_payment_event --key 'event_id="evt_1"' --json
+# after a failure and a fix, start the same event again: a failed key starts a fresh run
+ava run record_payment_event --input '{"event_id": "evt_1", "customer": "ada", "amount": 20}'
 ```
 
 Result: `{"event_id": "evt_1", "idempotency_key": "payment-evt_1", "status": "recorded"}`.
 
-- Two layers: `key=` makes the *start* idempotent (one run per `event_id` and `attempt`,
-  forever); an idempotency key built from the business id makes the *effect* idempotent across
+- Two layers: `key=` makes the *start* idempotent (one run per `event_id` until that
+  run fails or is cancelled); an idempotency key built from the business id makes the *effect* idempotent across
   retries and across runs. `run.step_key` (`<run_id>:<node_id>`) would only cover the retries
   of one run: a second run has another one.
-- A keyed run cannot be rerun from a step. On the local operator, starting a failed or
-  cancelled key again makes a fresh run; on Avalanche Cloud a failed run still holds its key.
-  `attempt` is in the key for Cloud: the sender never sends it (default `1`), and a person raises
-  it to start the event again after a fix. See
+- A keyed run cannot be rerun from a step. Starting a failed or cancelled key again makes a
+  fresh run, so a person starts the event again after a fix. See
   [../orchestration/retries.md](../orchestration/retries.md#run-keys).
 - An invalid body gets `409 {"error": "workflow could not be started"}` and no run, because the
   workflow is keyed.

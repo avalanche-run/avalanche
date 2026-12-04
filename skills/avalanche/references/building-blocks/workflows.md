@@ -31,7 +31,7 @@ The decorated name is a builder: `my_flow()` returns an `ava.Workflow`. The oper
 | `cron` | `str \| None` | `None` | Cron expression for scheduled runs. See [../connect/triggers.md](../connect/triggers.md). |
 | `webhook` | `ava.Webhook \| bool \| None` | `None` | `True` or `ava.Webhook(path="/x")` enables an HTTP trigger. See [../connect/triggers.md](../connect/triggers.md). |
 | `input` | `type[ava.BaseInput] \| None` | `None` | Run input model, validated at run start. See [inputs-and-files.md](inputs-and-files.md). |
-| `key` | `tuple[str, ...] \| None` | `None` | Input field names that form the run identity: a second start with the same key returns its run, unless that run failed or was cancelled (then a fresh run starts, local operator). Needs `input`. |
+| `key` | `tuple[str, ...] \| None` | `None` | Input field names that form the run identity: a second start with the same key returns its run, unless that run failed or was cancelled (then a fresh run starts). Needs `input`. |
 | `output` | `type[pydantic.BaseModel] \| None` | `None` | Model the returned value is validated into (a returned `dict` becomes this model). `None` is not accepted: the returned step must never be skipped. |
 | `emits` | `tuple[str, ...]` | `()` | Event names the workflow can end with. Must equal the `emits` of the returned step. Used by state machines. |
 | `context` | `type[ava.BaseContext] \| None` | `None` | Run context model. See [python-steps.md](python-steps.md). |

@@ -380,8 +380,9 @@ Key-addressed reads and sends (`ava run show --flow M --key ...`,
 runs stay readable by run ID. Event idempotency spans every run of the key: a
 send repeated after a fresh start with the same idempotency key returns the
 earlier receipt with `duplicate=true` and is not delivered to the new run.
-Avalanche Cloud does not yet start a failed key afresh: there a start of the
-key still returns its failed run.
+Avalanche Cloud follows the same rule, but checks only the run just before
+the newest one: a repeat of an event that a run two or more fresh starts back
+accepted is delivered to the newest run.
 
 Key-to-run identity survives the expiry of terminal evidence under the host's
 normal retention policy: reads return `read_state="expired"`, not an empty

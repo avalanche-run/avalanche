@@ -91,7 +91,7 @@ else only when a row below says so.
 | Another system to start it by URL | `@ava.workflow(webhook=ava.Webhook(path=...))` | The POST body is the input. | [triggers](../connect/triggers.md) |
 | To start on the clock | `@ava.workflow(cron="...")` | Enable the schedule once. | [triggers](../connect/triggers.md) |
 | The same start twice to mean one run | `@ava.workflow(key=("field",))` | One run per key value, forever, even a failed one. | [retries](../orchestration/retries.md#run-keys) |
-| A keyed run that can be started again after it failed | Start the same key again (local operator); on Cloud, an `attempt` field in `key=` | A failed or cancelled key starts a fresh run locally; Cloud keeps the failed run on its key for now. | [retries](../orchestration/retries.md#run-keys) |
+| A keyed run that can be started again after it failed | Start the same key again | A failed or cancelled key starts a fresh run; earlier runs stay readable by run ID. | [retries](../orchestration/retries.md#run-keys) |
 
 ### Failures
 

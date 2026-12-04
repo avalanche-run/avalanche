@@ -182,7 +182,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | Steps after the failure show `skipped` with no reason | They never ran because the run failed. | Rerun from the failed step (not possible with `key=`: see [Triggers and run keys](#triggers-and-run-keys)). |
 | A skip did not happen: the step went on, or failed | `ava.skip()` raises `StepSkipped`; a broad `except Exception:` caught it. | Let it propagate. |
 | Run `waiting`, a step stays `running`, a decision `Reconcile uncertain outcome` is open | `on_uncertain="hold"` parked the step. | Answer at the step's node id with `{"kind": "done", "output": ...}`, `{"kind": "retry"}` or `{"kind": "fail"}`. |
-| Nothing resumes after a failure | A failed run is final. | `ava run FLOW --rerun-of RUN_ID --from SLUG`. A workflow with `key=`: start the same key again for a fresh run (local operator; on Cloud, a new key). |
+| Nothing resumes after a failure | A failed run is final. | `ava run FLOW --rerun-of RUN_ID --from SLUG`. A workflow with `key=`: start the same key again for a fresh run. |
 
 ## Reruns
 
@@ -196,7 +196,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | `--from and --only need --rerun-of` | Flags without a source run. | Add `--rerun-of RUN_ID`. |
 | The rerun ran old behaviour | It did not: a rerun executes the current code. Reused steps keep their old outputs. | Start from the step whose code changed. |
 | `Machine reruns are not supported; use a new key or retry an interrupted state entry` | Rerun of a state machine. | `ava run retry RUN_ID --entry` for an interrupted entry; for a failed or cancelled run, start its key again (local operator). |
-| `--rerun-of` on a workflow with `key=`: `INVALID_ARGUMENT: missing run key field '<name>'`; or it prints the old run id and nothing starts; or `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` | A keyed run cannot be rerun. The three answers are for: no key fields in `--input`, the key of an existing run, a new key. | Start the key again without `--rerun-of`: a failed or cancelled key starts a fresh run (local operator). On Cloud, keep an `attempt` (or date) field in `key=` and raise it. |
+| `--rerun-of` on a workflow with `key=`: `INVALID_ARGUMENT: missing run key field '<name>'`; or it prints the old run id and nothing starts; or `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` | A keyed run cannot be rerun. The three answers are for: no key fields in `--input`, the key of an existing run, a new key. | Start the key again without `--rerun-of`: a failed or cancelled key starts a fresh run. |
 
 ## Map, skip and branches
 
@@ -217,7 +217,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| A waiting run is `failed` after the operator restarted: `Operator restarted before the run finished; it was not resumed` (`error_code: unknown`) | The local operator does not resume flow runs that were running or waiting on a sleep, event or decision. | Rerun from the wait's slug (`--from sleep`, `--from wait_for_event`, or its `slug=`); a workflow with `key=` cannot be rerun and needs a new key value. For waits that must survive: a state machine, or Avalanche Cloud. |
+| A waiting run is `failed` after the operator restarted: `Operator restarted before the run finished; it was not resumed` (`error_code: unknown`) | The local operator does not resume flow runs that were running or waiting on a sleep, event or decision. | Rerun from the wait's slug (`--from sleep`, `--from wait_for_event`, or its `slug=`); a workflow with `key=` cannot be rerun: start its key again for a fresh run. For waits that must survive: a state machine, or Avalanche Cloud. |
 | A wait started too early | Nothing links it to earlier steps; an unlinked wait starts with the run. | Chain it: `step >> wait`, or pass it a step result. |
 | `NOT_FOUND: unknown_key` on `ava event send` | No `wait_for_event` with that key in the run's workflow. | Use the exact `key=`. |
 | `INVALID_ARGUMENT: invalid_wait_submission` | The payload does not validate (strictly: `"5"` is not an `int`), or the address is not a decision of this run. | Fix the JSON; use the decision's `slug` or node id (`reviews[0]` for a mapped one). |
