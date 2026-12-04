@@ -41,7 +41,10 @@ def support():
   With `schema=` the output must match it; without it, each version carries
   the schema of its own output.
 - A table cannot be an agent or integration step, a generator, or return a
-  `pl.LazyFrame`. Network calls cannot be detected: keep table functions pure.
+  `pl.LazyFrame`, and calling an agent from its body fails the step with
+  `DataflowDefinitionError`. Network calls cannot be detected: keep table
+  functions pure, and put agent and vendor calls in
+  [streaming tables](streaming-tables.md).
 - Only the refresh writes a data-flow table: `append` or `writer` on it raises
   `TableOwnedError`. Workflows read it like any table, at the version the run
   holds.

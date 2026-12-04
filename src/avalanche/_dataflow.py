@@ -12,7 +12,7 @@ import hashlib
 import inspect
 import logging
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import update_wrapper, wraps
@@ -34,7 +34,7 @@ from ._tables._models import (
     check_table_name,
     data_key,
 )
-from ._tables._position import InputDone, SourceValue
+from ._tables._position import InputDone, SourceValue, StreamPosition
 from ._tables._schema import (
     TableSchema,
     arrow_schema_of,
@@ -46,6 +46,7 @@ from ._tables._schema import (
 from ._tables._scope import require_table_scope
 from ._tables._table import TableRead, TableRef, check_read_version
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
+from .integrations.core import Integration, step_integrations, with_integrations
 from .machine_spec import _valid_reaction_cron
 from .mapping import HARD_CAP
 from .policies import StepPolicy
@@ -77,6 +78,38 @@ class StreamingUnitsFailed(RuntimeError):  # noqa: N818 - names the failed input
 
 
 T = TypeVar("T")
+P = TypeVar("P", bound=BaseModel)
+
+_TABLE_BODY: ContextVar[str | None] = ContextVar("avalanche_table_body", default=None)
+"""The ``@table`` whose body runs in this context; agent calls are refused there."""
+
+
+def refuse_agent_in_table(step_name: str) -> None:
+    """Raise when an agent is called from inside an ``@table`` body (ruling 16)."""
+    table_name = _TABLE_BODY.get()
+    if table_name is not None:
+        raise DataflowDefinitionError(
+            f"table {table_name!r} called agent {step_name!r}: a recomputed @table cannot "
+            "call agents; put agent work in an @streaming_table, which runs it once per "
+            "input commit"
+        )
+
+
+@dataclass(frozen=True)
+class Position(Generic[P]):  # noqa: UP046 - read by get_origin at decoration
+    """A source streaming table's last committed position, or ``P()`` before its first."""
+
+    value: P
+
+
+class Batch(Generic[P]):  # noqa: UP046 - mirrors Position
+    """One batch a source yields: its rows commit as one append carrying ``position``."""
+
+    def __init__(self, rows: object, *, position: P) -> None:
+        if not isinstance(position, BaseModel):
+            raise TypeError("ava.Batch position must be a pydantic model instance")
+        self.rows = rows
+        self.position = position
 
 
 @dataclass(frozen=True)
@@ -175,6 +208,7 @@ class TableFunction:
         schema: TableSchema | None = None,
         kind: TableKind = "table",
         parallel: int = 1,
+        integrations: Sequence[Integration] = (),
         namespace: dict[str, object] | None = None,
     ) -> None:
         label = getattr(fn, "__name__", repr(fn))
@@ -183,7 +217,9 @@ class TableFunction:
                 f"@table {label!r}: a table is a plain function; agent, integration "
                 "and other step nodes cannot compute a table"
             )
-        if inspect.isgeneratorfunction(fn) or inspect.isasyncgenfunction(fn):
+        if kind == "table" and (
+            inspect.isgeneratorfunction(fn) or inspect.isasyncgenfunction(fn)
+        ):
             raise DataflowDefinitionError(f"@table {label!r}: a table cannot be a generator")
         signature = resolve_step_signature(fn, namespace)
         returned = signature.return_annotation
@@ -207,8 +243,9 @@ class TableFunction:
         self.reads = tuple(read.table.name for read in self.table_reads)
         self.positional_inputs: tuple[tuple[str, TableKind], ...] = ()  # set by __call__
         self.parallel = parallel
+        self.source = False
         if kind == "streaming_table":
-            self._streaming(fn, signature, label, namespace)
+            self._streaming(fn, signature, label, namespace, integrations)
             return
 
         annotations = {name: p.annotation for name, p in signature.parameters.items()}
@@ -239,7 +276,11 @@ class TableFunction:
                 name: value.load(annotations[name]) if isinstance(value, TableRead) else value
                 for name, value in kwargs.items()
             }
-            output = fn(*args, **kwargs)
+            token = _TABLE_BODY.set(self.name)
+            try:
+                output = fn(*args, **kwargs)
+            finally:
+                _TABLE_BODY.reset(token)
             commit_output(self, output)
             return output
 
@@ -255,7 +296,9 @@ class TableFunction:
         signature: inspect.Signature,
         label: str,
         namespace: dict[str, object] | None,
+        integrations: Sequence[Integration],
     ) -> None:
+        declared = step_integrations("ava.streaming_table", integrations, agent=False)
         if type(self.parallel) is not int or not 1 <= self.parallel <= HARD_CAP:
             raise DataflowDefinitionError(
                 f"@streaming_table {label!r}: parallel must be between 1 and {HARD_CAP}"
@@ -263,6 +306,22 @@ class TableFunction:
         readers = [
             p for p in signature.parameters.values() if get_origin(p.annotation) is NewCommit
         ]
+        positions = [
+            p for p in signature.parameters.values() if get_origin(p.annotation) is Position
+        ]
+        self.other_reads = {
+            p.name: (p.default, p.annotation)
+            for p in signature.parameters.values()
+            if isinstance(p.default, TableRead) and p not in readers
+        }
+        if not readers:
+            self._source(fn, label, namespace, positions, declared)
+            return
+        if inspect.isgeneratorfunction(fn) or positions:
+            raise DataflowDefinitionError(
+                f"@streaming_table {label!r}: a reader returns one output per input commit; "
+                "only a source (no ava.NewCommit parameter) takes ava.Position and yields"
+            )
         if len(readers) != 1 or not isinstance(readers[0].default, TableRead):
             raise DataflowDefinitionError(
                 f"@streaming_table {label!r}: give exactly one parameter annotated "
@@ -272,23 +331,62 @@ class TableFunction:
         self.commit_param = reader.name
         self.commit_read: TableRead = reader.default
         (self.commit_type,) = get_args(reader.annotation) or (object,)
-        self.other_reads = {
-            p.name: (p.default, p.annotation)
-            for p in signature.parameters.values()
-            if isinstance(p.default, TableRead) and p.name != reader.name
-        }
 
         def units(group: list[int]) -> None:
             run_units(self, group)
 
-        units.__name__ = units.__qualname__ = label
-        units.__module__ = fn.__module__
-        units.__doc__ = fn.__doc__
+        self._step_node(units, fn, label, namespace, declared)
+
+    def _source(
+        self,
+        fn: Callable[..., object],
+        label: str,
+        namespace: dict[str, object] | None,
+        positions: list[inspect.Parameter],
+        declared: tuple[Integration, ...],
+    ) -> None:
+        position_types = [get_args(p.annotation) for p in positions]
+        if (
+            len(positions) != 1
+            or len(position_types[0]) != 1
+            or not (
+                isinstance(position_types[0][0], type)
+                and issubclass(position_types[0][0], BaseModel)
+            )
+            or not inspect.isgeneratorfunction(fn)
+        ):
+            raise DataflowDefinitionError(
+                f"@streaming_table {label!r}: give one parameter annotated ava.NewCommit[T] "
+                "(a reader), or make it a generator with one ava.Position[P] parameter, P a "
+                "pydantic model, yielding ava.Batch (a source)"
+            )
+        self.source = True
+        self.position_param = positions[0].name
+        (self.position_type,) = position_types[0]
+
+        def source() -> None:
+            run_source(self)
+
+        self._step_node(source, fn, label, namespace, declared)
+
+    def _step_node(
+        self,
+        step: Callable[..., None],
+        fn: Callable[..., object],
+        label: str,
+        namespace: dict[str, object] | None,
+        declared: tuple[Integration, ...],
+    ) -> None:
+        step.__name__ = step.__qualname__ = label
+        step.__module__ = fn.__module__
+        step.__doc__ = fn.__doc__
+        interface = step_interface_for_function(step, namespace)
         self.node = Node(
-            units,
+            with_integrations(step, label, declared) if declared else step,
             NodeType.STEP,
-            step_interface=step_interface_for_function(units, namespace),
+            step_interface=interface,
             policy=StepPolicy(retries=0),  # retries happen in follow-up refreshes
+            integrations=declared,
         )
 
     def read(self, *, version: int | None = None) -> TableRead:
@@ -314,11 +412,11 @@ class TableFunction:
             (capture.tables[v.future_id].name, capture.tables[v.future_id].kind)
             for v in upstream
         )
-        if self.kind == "streaming_table":
-            if upstream:
-                raise DataflowDefinitionError(
-                    f"streaming table {self.name!r} reads its input through ava.NewCommit"
-                )
+        if self.kind == "streaming_table" and upstream:
+            raise DataflowDefinitionError(
+                f"streaming table {self.name!r} reads its input through ava.NewCommit"
+            )
+        if self.kind == "streaming_table" and not self.source:
             # The refresh fills the items, labels and length at its start (prepare).
             future = self.node.map([], max_items=HARD_CAP, fail_fast=False)
             future.map_spec = future.map_spec.model_copy(update={"max_parallel": self.parallel})
@@ -357,10 +455,15 @@ def streaming_table(
     name: str | None = None,
     schema: TableSchema | None = None,
     parallel: int = 1,
+    integrations: Sequence[Integration] = (),
 ) -> TableFunction | Callable[[Callable[..., object]], TableFunction]:
-    """Declare a table that appends one unit per new commit of an append-only input.
+    """Declare an append-only table a data flow extends at each refresh.
 
-    Internal until sources and its local proof land: not exported from ``avalanche``.
+    A reader (one ``ava.NewCommit[T]`` parameter) appends one commit per new commit
+    of its append-only input, up to ``parallel`` at once. A source (a generator with
+    one ``ava.Position[P]`` parameter) yields ``ava.Batch`` from its last position.
+    ``integrations=`` lists the Connectors its body calls; only streaming tables
+    may declare them.
     """
     namespace = decoration_namespace()
 
@@ -371,6 +474,7 @@ def streaming_table(
             schema=schema,
             kind="streaming_table",
             parallel=parallel,
+            integrations=integrations,
             namespace=namespace,
         )
 
@@ -518,6 +622,9 @@ class DataflowWorkflow(Workflow):
         for function in self.table_functions:
             if function.kind != "streaming_table":
                 continue
+            if function.source:
+                has_pending[function.name] = True  # a source runs at every refresh
+                continue
             input_id = scope.registered(function.commit_read.table).id
             pinned = catalog.hold(
                 scope.holder, input_id, scope.run_id, function.commit_read.version
@@ -638,7 +745,11 @@ def _spec(
 ) -> DataflowSpec:
     written = {t.name: t.kind for t in tables.values()}
     for t in tables.values():
-        if t.kind == "streaming_table" and written.get(t.commit_read.table.name) == "table":
+        if (
+            t.kind == "streaming_table"
+            and not t.source
+            and written.get(t.commit_read.table.name) == "table"
+        ):
             raise NotAppendOnlyError(
                 f"streaming table {t.name!r}: streaming tables read append-only inputs; "
                 f"{t.commit_read.table.name!r} is a data-flow @table, replaced on refresh"
@@ -662,7 +773,7 @@ def _spec(
                 sorted({r for r in by_name[name][1].reads if r not in written})
             ),
             reads_commits=by_name[name][1].commit_read.table.name
-            if by_name[name][1].kind == "streaming_table"
+            if by_name[name][1].kind == "streaming_table" and not by_name[name][1].source
             else None,
         )
         for name in order
@@ -841,6 +952,52 @@ def run_units(function: TableFunction, group: list[int]) -> None:
             failed.append(f"{commit_id}: {type(exc).__name__}: {exc}")
     if failed:
         raise StreamingUnitsFailed(f"{function.name}: {len(failed)} commit(s) failed: {failed}")
+
+
+def run_source(function: TableFunction) -> None:
+    """A source streaming table's step: one ``append`` commit per yielded batch.
+
+    The generator starts from the position of the table's latest commit (``P()``
+    before its first); each batch's commit carries the batch's position, so a
+    restart resumes after the last committed batch.
+    """
+    scope = require_table_scope()
+    catalog = scope.catalog
+    step = _step_id()
+    value = function.position_type()
+    try:
+        info = catalog.table(function.name)
+        if info.latest_version:
+            stored = catalog.position_of(info.table_id, info.latest_version).value
+            if not isinstance(stored, SourceValue):
+                raise DataflowDefinitionError(f"{function.name!r} holds a reader position")
+            value = function.position_type.model_validate(stored.source)
+    except TableNotFoundError:
+        pass
+    others = {name: r.load(kind) for name, (r, kind) in function.other_reads.items()}
+    batches = function.__wrapped__(**others, **{function.position_param: Position(value)})
+    for index, batch in enumerate(batches):
+        if not isinstance(batch, Batch) or not isinstance(
+            batch.position, function.position_type
+        ):
+            raise TypeError(
+                f"source {function.name!r}: yield ava.Batch(rows, position="
+                f"{function.position_type.__name__}(...))"
+            )
+        data, layout = _conformed(function, batch.rows)
+        table_id, parent = _table_head(function, layout)
+        writer_id = _writer_id(scope.run_id, step, table_id, str(index))
+        position = StreamPosition(
+            value=SourceValue(source=batch.position.model_dump(mode="json"))
+        )
+        catalog.commit_unit(
+            table_id,
+            parent,
+            _store_files(table_id, writer_id, data),
+            {},
+            position.as_record(),
+            CommitWriter(id=writer_id, run=scope.run_id, step=step, seq=0),
+        )
 
 
 def check_table_owners(specs: Iterable[DataflowSpec]) -> None:

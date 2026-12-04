@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Streaming tables are public on the local operator: `ava.streaming_table`,
+  `ava.NewCommit`, `ava.Position` and `ava.Batch`. A source streaming table is a
+  generator that starts from its last committed position (`ava.Position[P]`) and
+  yields `ava.Batch(rows, position=...)`, each batch one append commit carrying
+  its position, so it resumes there after a restart. `integrations=` is accepted
+  on streaming tables only, and calling an agent from inside an `@ava.table`
+  fails the step with `DataflowDefinitionError`. See
+  [Streaming tables](docs/api/streaming-tables.md).
+
 - Internal, not exported yet: streaming tables in local refreshes. An
   `@streaming_table` reading the new commits of an append-only table runs as one
   mapped step per refresh: one item per pending input commit (grouped past 64,

@@ -242,6 +242,9 @@ class Agent:
         raises ``AgentStepCallError`` whether it is sequential, in a loop,
         concurrent, or from another thread.
         """
+        from avalanche._dataflow import refuse_agent_in_table
+
+        refuse_agent_in_table(self._step_name)
         with self._call_lock:
             if self._called:
                 raise AgentStepCallError(

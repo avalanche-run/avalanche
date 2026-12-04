@@ -9,11 +9,15 @@ from pydantic import BaseModel
 from runtime.executor import Executor, LocalExecutor, get_default_executor
 
 from ._dataflow import (
+    Batch,
     Dataflow,
     DataflowDefinitionError,
     DataflowNotFoundError,
+    NewCommit,
+    Position,
     TableFunction,
     dataflow,
+    streaming_table,
     table,
 )
 from ._frames import Chunks, LazyFrameReturnError
@@ -234,4 +238,9 @@ __all__ = [
     "TableFunction",
     "DataflowDefinitionError",
     "DataflowNotFoundError",
+    # Streaming tables
+    "streaming_table",
+    "NewCommit",
+    "Position",
+    "Batch",
 ]
