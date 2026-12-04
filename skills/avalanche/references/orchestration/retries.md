@@ -239,17 +239,18 @@ In the new run `fetch_rows` and `compute_total` show `reused`; only `publish_tot
 
 ## Run keys
 
-A run key makes starting a run idempotent: for one workflow, each distinct key value has exactly
-one run, forever. Starting again with the same key returns the existing run instead of a new one.
+A run key makes starting a run idempotent: for one workflow, each distinct key value has one
+current run. Starting again with the same key returns that run instead of a new one, unless it
+ended `failed` or `cancelled`: then the start is a fresh run (local operator; see Rules).
 
 ### When to use it
 
 - The same trigger can arrive twice: webhook redelivery, a double click, a retried API call, an overlapping cron.
 - "Process each invoice / order / ticket id once."
-- Not when the same input should be processable again: a key is permanent. Leave the workflow
-  unkeyed, or add a field (a date, an attempt number) to the key.
-- A keyed run that failed keeps its key and cannot be rerun. If a failed run must be startable
-  again, put an `attempt` field in the key from the start (see Rules).
+- Not when the same input should be processable again after it succeeded: a succeeded run keeps
+  its key. Leave the workflow unkeyed, or add a field (a date, an attempt number) to the key.
+- A keyed run that failed cannot be rerun from a step, but starting its key again on the local
+  operator makes a fresh run (see Rules).
 
 ### Interface
 
@@ -307,12 +308,16 @@ ava run book_invoice --input '{"invoice_id": "INV-1", "amount": 999}'   # run_bb
 
 ### Rules
 
-- The second start returns the first run whatever its status, including `failed`. Its other
+- A second start returns the key's current run while it is unfinished or `succeeded`. Its other
   input fields are ignored: the first run's input stands.
-- A failed keyed run holds its key forever: it cannot be rerun from a step, and starting again
-  returns the failed run. To allow another try, add a field to the key and raise it:
-  `attempt: int = 1` with `key=("invoice_id", "attempt")`, then start with `"attempt": 2`. That is
-  a new run from the first step; make its outside effects idempotent on a business id.
+- Once the current run ended `failed` or `cancelled`, the next start of the key is a fresh run
+  from the first step, with the new input (local operator). Make its outside effects idempotent on
+  a business id. The earlier run stays readable by run id; `ava run show --flow F --key ...` and
+  sends by key go to the newest run. An event send repeated with the same idempotency key after a
+  fresh start answers the earlier receipt (`duplicate: true`) and does not reach the new run.
+- Avalanche Cloud does not start a failed key afresh yet: there a failed keyed run holds its key,
+  and a start returns it. To allow another try there, add a field to the key and raise it:
+  `attempt: int = 1` with `key=("invoice_id", "attempt")`, then start with `"attempt": 2`.
 - Changing `key=` in the code changes the identity: runs started under the old key fields are
   no longer found by key (`NOT_FOUND`), only by run id.
 - Invalid input on a keyed workflow is refused and no run is created:

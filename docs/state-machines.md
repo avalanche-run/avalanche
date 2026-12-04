@@ -271,7 +271,7 @@ The local operator, `machine.test()` and Delta run the exit hook.
 
 ## Keys are a run feature
 
-Ordinary workflows can opt into the same permanent run identity:
+Ordinary workflows can opt into the same run identity:
 
 ```python
 @ava.workflow(input=Request, key=("id",))
@@ -360,9 +360,31 @@ An existing key is resolved after authorization and validation of key fields onl
 Replacement input/files are ignored, not retained or applied; only a new key needs
 complete input/artifact validation. General machine reruns, from-step reruns and
 from-state-entry reruns are unsupported. Interrupted-state-entry repair is a new state entry in the
-same state/run, not replay. A whole replay requires a different business key.
-Key-to-run identity is permanent even when terminal evidence expires under the
-host's normal retention policy: reads return `read_state="expired"`, not an empty
+same state/run, not replay.
+
+### Fresh start of a failed or cancelled key
+
+A key belongs to one current run. While that run is unfinished or succeeded, a
+start of the key returns it. Once it ended `failed` or `cancelled`, the next start
+of the key is a fresh run from the initial state, with the new input. This is
+the same rule for every keyed run, machine or keyed workflow:
+
+```sh
+ava run code_review --input '{"repo":"acme/api","pr":7}'   # run_a, fails
+ava run code_review --input '{"repo":"acme/api","pr":7}'   # run_b: a fresh start
+ava run show run_a                                          # still readable
+```
+
+Key-addressed reads and sends (`ava run show --flow M --key ...`,
+`ava machine send M --key ...`) resolve to the newest run of the key; earlier
+runs stay readable by run ID. Event idempotency spans every run of the key: a
+send repeated after a fresh start with the same idempotency key returns the
+earlier receipt with `duplicate=true` and is not delivered to the new run.
+Avalanche Cloud does not yet start a failed key afresh: there a start of the
+key still returns its failed run.
+
+Key-to-run identity survives the expiry of terminal evidence under the host's
+normal retention policy: reads return `read_state="expired"`, not an empty
 history masquerading as success. Live inputs and deferred payloads must remain
 reachable for the life of their run. No fixed retention duration is promised.
 
@@ -454,7 +476,7 @@ and its caller receives that failure. The operator UI shows the run tree (see
 [Operator UI](#operator-ui)). Delta runs the same calls.
 
 `ava.start_run` returns `ava.RunStart(run_id, key, created, read_state)`. An
-unkeyed flow has `key=None`; a permanent key may resolve to an `expired` run
+unkeyed flow has `key=None`; a key may resolve to an `expired` run
 whose terminal history/artifacts have been removed by normal retention.
 `send` returns a node whose output is `ava.MachineEventReceipt`, containing
 `receipt_id`, event `key`, `accepted_at`, `duplicate` and `status` (`accepted` or
@@ -513,7 +535,7 @@ is `{"ticket":44}`; an `approved` event carries `{"reviewer":"Ada"}`. It runs
 ava operator approval.py
 # In another terminal, using the same operator:
 ava run approval --input '{"ticket":44}'
-# Prints a run ID. Repeating this command returns that same run.
+# Prints a run ID. Repeating it returns that run, unless it failed or was cancelled.
 ava machine send approval --key ticket=44 approved \
   --data '{"reviewer":"Ada"}' --idempotency-key approval-44
 ava flow list
@@ -594,7 +616,7 @@ the returned `next_cursor` using `--cursor`.
 A send returns `receipt_id`, `key` (the delivery's idempotency key),
 `accepted_at`, `status` (`accepted` or `ignored`), and `duplicate`. Retrying the
 same event/body/key returns the same receipt with `duplicate=true`, even after
-the run finishes. Reusing the key with different JSON is a conflict. Admission
+the run finishes or its key was started afresh. Reusing the key with different JSON is a conflict. Admission
 is not consumption: deferred, consumed and dropped events are later facts.
 
 `after()` uses an absolute UTC deadline from state entry. It never interrupts
@@ -620,7 +642,7 @@ ava run cancel RUN_ID         # also works while parked on a timer/event
 ```
 
 Check an uncertain external effect before retrying. General machine reruns are
-not supported; a distinct business instance requires a different input key.
+not supported; cancel the run, then start its key again for a fresh run.
 Ordinary unfinished flow runs still fail on restart rather than resume (P10).
 Finished decision cards and receipts remain readable after restart, including
 cards from earlier machine state entries. Stored records have no automatic expiry;
@@ -633,7 +655,7 @@ catalog revision. Only a successfully loaded definition without the run's curren
 state produces `needs_attention` with `state_missing`. Restore that state and run
 `ava run retry RUN_ID --entry` to resume without redoing its completed work or
 changing the run/key. If the state is intentionally retired, cancel the run and
-start with a new key instead.
+start the key again: a cancelled run's key starts afresh.
 
 A missing/renamed file or symbol, import error, or build error is different:
 waiting runs stay `waiting`, with reason `definition_unavailable` and an error

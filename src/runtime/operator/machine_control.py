@@ -82,8 +82,8 @@ def existing_keyed_run(
     if not descriptor.key_fields:
         return None
     key = op._machine_host.key_fields(descriptor.workflow_id, values or {})
-    with op._state_store.transaction() as connection:
-        return MachinesTable.find(connection, descriptor.workflow_id, key)
+    # The key's current run, unless the shared rule lets this start begin afresh.
+    return op._machine_host.key_start(descriptor.workflow_id, key)[0]
 
 
 def machine_head(op: Operator, run_id: str) -> MachineHead:

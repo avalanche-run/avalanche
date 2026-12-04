@@ -54,7 +54,7 @@ from .machine_waits import MachineWaits
 from .policies import MAX_GENERATION, Event, NonRetryableError, OutcomeUnknownError, event
 from .results import RunResult, encode_workflow_result
 from .run_handle import RunHandle
-from .run_keys import canonical_json
+from .run_keys import allows_fresh_start, canonical_json
 from .run_steps import (
     ChildRunError,
     RunNode,
@@ -844,6 +844,23 @@ class MachineTest:
         raise AssertionError("unreachable retry ladder")
 
 
+def _holds_key(driver) -> bool:
+    """Whether a key's current test run keeps the key, by the hosts' shared rule."""
+    if driver is None:
+        return False
+    handle = driver.handle
+    if not handle.done():
+        return True
+    status = (
+        "cancelled"
+        if handle.cancelled()
+        else "failed"
+        if handle.exception() is not None
+        else "success"
+    )
+    return not allows_fresh_start(status)
+
+
 class InMemoryMachineHost:
     """Test-only host: one instance per canonical key and real machine semantics."""
 
@@ -911,7 +928,7 @@ class InMemoryMachineHost:
             flow = self.flows[target]
             key = flow.key(input) if flow.key_fields else None
             address = (target, self._key(key)) if key is not None else None
-            if address is not None and address in self.keyed_flow_runs:
+            if address is not None and _holds_key(self.keyed_flow_runs.get(address)):
                 return RunStart(
                     run_id=self.keyed_flow_runs[address].handle.run_id,
                     key=list(key),
@@ -931,7 +948,7 @@ class InMemoryMachineHost:
         definition = self.machines[target]
         key = definition.key(input)
         address = (target, self._key(key))
-        if address in self.instances:
+        if _holds_key(self.instances.get(address)):
             return RunStart(
                 run_id=self.instances[address].handle.run_id, key=list(key), created=False
             )

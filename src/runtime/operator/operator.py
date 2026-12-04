@@ -2235,6 +2235,7 @@ class Operator:
         input_files: tuple[StagedInputFile, ...] = (),
         _machine_state_entry: InstanceRecord | None = None,
         _key_claim: list[JsonValue] | None = None,
+        _key_release: str | None = None,
         _resume: bool = False,
         _refresh: bool = False,
         rerun: Rerun | None = None,
@@ -2469,6 +2470,9 @@ class Operator:
                         if _key_claim is not None:
                             from avalanche.run_keys import canonical_json
 
+                            if _key_release is not None:
+                                # A fresh start frees the earlier run's key in this write.
+                                MachinesTable.release_key(connection, _key_release)
                             connection.execute(
                                 "UPDATE runs SET key=? WHERE run_id=?",
                                 (canonical_json(_key_claim), run_id),

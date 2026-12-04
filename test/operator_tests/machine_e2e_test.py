@@ -153,6 +153,73 @@ def test_operator_native_calls(tmp_path):
                     machine = MachinesTable.load(connection, child.run_id)
                 assert machine.phase == "closed" and machine.reason is None
 
+        # A failed or cancelled run frees its key: the next start of the key is a fresh
+        # run with the new input, the old run stays readable by its ID, key-addressed
+        # reads go to the newest run, and a send repeated after the fresh start answers
+        # the earlier receipt without reaching the new run. A succeeded key is kept.
+        import socket
+        from uuid import uuid4
+
+        import grpc
+
+        from runtime.operator.proto import operator_pb2 as pb
+        from runtime.operator.proto import operator_pb2_grpc as pb_grpc
+        from runtime.operator.server import serve as serve_operator
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        server = serve_operator(op, port=port, block=False)
+        channel = grpc.insecure_channel(f"127.0.0.1:{port}")
+        stub = pb_grpc.OperatorServiceV2Stub(channel)
+
+        def start(target, values):
+            # The public start path (ava run, REST, the UI), which resolves the key first.
+            selector = next(
+                item.selector for item in op.list_workflows() if item.name == target
+            )
+            return stub.StartRun(
+                pb.StartRunRequestV2(
+                    run_id=f"run_{uuid4().hex[:8]}",
+                    workflow_selector=selector,
+                    input_json=json.dumps(values),
+                    context_json="{}",
+                    trigger=pb.START_RUN_TRIGGER_V2_MANUAL,
+                ),
+                timeout=30,
+            ).run_id
+
+        for target in ("failing_child_machine", "keyed_echo_child"):
+            first = start(target, {"id": 30, "fail": True})
+            terminal(first)
+            assert op.get_run(first).status == RunStatus.FAILED
+            second = start(target, {"id": 30})
+            assert second != first
+            terminal(second)
+            assert op.get_run(second).status == RunStatus.SUCCESS
+            assert op.get_run(first).status == RunStatus.FAILED
+            assert op._machine_host.resolve(target, {"id": 30}) == second
+            assert start(target, {"id": 30, "fail": True}) == second
+        channel.close()
+        server.stop(grace=0).wait()
+        journal = str(tmp_path / "fresh-start-journal")
+        held = op.start_run("approval", input={"ticket": 31, "journal": journal})
+        wait_for(lambda: op.get_run(held).status == RunStatus.WAITING)
+        ignored = op._machine_host.send(held, "unhandled", {}, "delivery-31")
+        op._machine_host.cancel(held)
+        assert op.get_run(held).status == RunStatus.CANCELLED
+        fresh = op.start_run("approval", input={"ticket": 31, "journal": journal})
+        assert fresh != held
+        wait_for(lambda: op.get_run(fresh).status == RunStatus.WAITING)
+        assert op._machine_host.resolve("approval", {"ticket": 31}) == fresh
+        repeated = op._machine_host.send(fresh, "unhandled", {}, "delivery-31")
+        assert repeated.duplicate and repeated.receipt_id == ignored.receipt_id
+        with op._state_store.transaction() as connection:
+            assert not connection.execute(
+                "SELECT 1 FROM wait_receipts WHERE run_id=?", (fresh,)
+            ).fetchall()
+        op._machine_host.cancel(fresh)
+
         # A7: idle machines expose event waits without inspecting node detail.
         idle = op.start_run(
             "approval", input={"ticket": 71, "journal": str(tmp_path / "idle-state-entries")}

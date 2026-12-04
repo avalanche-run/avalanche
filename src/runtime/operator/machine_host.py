@@ -37,6 +37,8 @@ from avalanche.machine_host import MachineEventReceipt
 from avalanche.machine_spec import MachineSpec
 from avalanche.policies import WaitSpec, event
 from avalanche.results import RunResult
+from avalanche.run_keys import allows_fresh_start
+from avalanche.run_keys import canonical_json as canonical_key_json
 from avalanche.run_steps import RunOpSpec, RunStart
 
 from .discovery import WorkflowDiscoveryError
@@ -429,10 +431,14 @@ class MachineHost:
         status: RunStatus,
         *,
         request: RunRequest | None = None,
+        release_key: str | None = None,
     ) -> None:
         from .operator import _RunStart
 
         def write(connection: sqlite3.Connection) -> None:
+            if release_key is not None:
+                # A fresh start: free the earlier run's key in the claim's own write.
+                MachinesTable.release_key(connection, release_key)
             MachinesTable.write(connection, record)
             mutate(connection)
 
@@ -476,6 +482,7 @@ class MachineHost:
         transition: TransitionRecord | None = None,
         consumed_receipt: str | None = None,
         fired: TimerRecord | None = None,
+        release_key: str | None = None,
     ) -> None:
         # Callers resolve the definition before changing state/state entry. Once entry
         # starts, always persist its state entry row; a source race becomes an interrupted
@@ -562,7 +569,7 @@ class MachineHost:
             run.nodes = {}
             run.topology = WorkflowTopology()
             run.expansions = {}
-        self._commit(record, write, RunStatus.PENDING, request=request)
+        self._commit(record, write, RunStatus.PENDING, request=request, release_key=release_key)
         if spec.states[record.state].work is None:
             # No entry hook: nothing starts. The entry ends at once with no outcome
             # and no steps; the machine then waits and the shared rules pick its move.
@@ -642,8 +649,7 @@ class MachineHost:
         descriptor, root = self.op._registry.resolve_source(command.selector)
         values = command.request.input or {}
         key = self.key_fields(descriptor.workflow_id, values)
-        with self.op._state_store.transaction() as connection:
-            existing = MachinesTable.find(connection, descriptor.workflow_id, key)
+        existing, released = self.key_start(descriptor.workflow_id, key)
         if existing is not None:
             return existing
         # Key fields were accepted by the canonical SDK identity boundary. Reuse
@@ -663,7 +669,23 @@ class MachineHost:
             context=captured.context,
             input_files=captured.input_files,
             _key_claim=key,
+            _key_release=released,
         )
+
+    def key_start(
+        self, workflow_id: str, key: list[JsonValue]
+    ) -> tuple[str | None, str | None]:
+        """What a start of this key does: (run to return, run whose key it releases).
+
+        The key's current run is returned unless the shared rule lets its status be
+        started afresh; then the new run's claim releases that run's key.
+        """
+        with self.op._state_store.transaction() as connection:
+            current = MachinesTable.current(connection, workflow_id, key)
+        if current is None:
+            return None, None
+        run_id, status = current
+        return (None, run_id) if allows_fresh_start(status) else (run_id, None)
 
     def _start(self, command: Start) -> str:
         if not self.op._registry.resolve(command.selector).machine_spec_json:
@@ -671,8 +693,7 @@ class MachineHost:
         descriptor, spec = self._descriptor(command.selector)
         values = command.request.input or {}
         key = self.key_fields(descriptor.workflow_id, values)
-        with self.op._state_store.transaction() as connection:
-            existing = MachinesTable.find(connection, descriptor.workflow_id, key)
+        existing, released = self.key_start(descriptor.workflow_id, key)
         if existing is not None:
             return existing
         _, root = self.op._registry.resolve_source(command.selector)
@@ -708,7 +729,7 @@ class MachineHost:
             entry=1,
             spec=spec,
         )
-        self._enter(record, request=command.request)
+        self._enter(record, request=command.request, release_key=released)
         return run_id
 
     @staticmethod
@@ -865,10 +886,21 @@ class MachineHost:
         record = self._load(command.run_id)
         request_json = journal_json(command.payload)
         with self.op._state_store.transaction() as connection:
+            # Receipts are deduplicated across every run of the key, so a send repeated
+            # after a fresh start answers the earlier run's receipt and never replays
+            # onto the new run. One indexed read, as before: the key's runs are few.
             replay = connection.execute(
-                "SELECT request_json, response_json FROM wait_receipts "
-                "WHERE run_id=? AND scope='machine' AND address=? AND idempotency_key=?",
-                (record.run_id, command.event, command.idempotency_key),
+                "SELECT receipt.request_json, receipt.response_json FROM runs AS run "
+                "JOIN wait_receipts AS receipt ON receipt.run_id = run.run_id "
+                "WHERE run.workflow_id=? AND run.key=? AND receipt.scope='machine' "
+                "AND receipt.address=? AND receipt.idempotency_key=? "
+                "ORDER BY run.key_released LIMIT 1",
+                (
+                    record.machine,
+                    canonical_key_json(record.key),
+                    command.event,
+                    command.idempotency_key,
+                ),
             ).fetchone()
         if replay is not None:
             if replay["request_json"] != request_json:
@@ -1521,12 +1553,9 @@ class MachineHost:
                 if descriptor.key_fields
                 else None
             )
-            with self.op._state_store.transaction() as connection:
-                existing = (
-                    MachinesTable.find(connection, descriptor.workflow_id, key)
-                    if key is not None
-                    else None
-                )
+            existing = (
+                self.key_start(descriptor.workflow_id, key)[0] if key is not None else None
+            )
             proposed = (
                 "run_" + hashlib.sha256(request.idempotency_key.encode()).hexdigest()[:32]
             )

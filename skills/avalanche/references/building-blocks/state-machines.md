@@ -367,7 +367,9 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
   until the work ends.
 - `machine.send` and `ava.start_run` inside a workflow need the operator. `Workflow.run()` raises
   `RuntimeError: Declared RUN/MACHINE nodes require a scheduler host`; use `workflow.test()`.
-- A machine cannot be rerun from a step. Start a new key, or retry the interrupted state entry.
+- A machine cannot be rerun from a step. Retry an interrupted state entry; once the run failed or
+  was cancelled, start its key again for a fresh run (local operator; earlier runs stay readable
+  by run ID, and sends by key reach the newest run).
 - A step of a state's entry work that fails after its retries fails the run with that step's error
   (`ava run show` reports `failed`). `ava run retry RUN_ID --entry` refuses a failed run; it only
   retries an entry interrupted by an operator restart or code that would not load.

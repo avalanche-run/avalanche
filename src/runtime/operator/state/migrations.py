@@ -722,6 +722,24 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=25,
+        name="fresh start on a released run key",
+        statements=(
+            # A failed or cancelled run releases its key to a fresh start but keeps
+            # it for reads; only the key's current (unreleased) run is unique.
+            "ALTER TABLE runs ADD COLUMN key_released INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (key_released IN (0, 1))",
+            "DROP INDEX runs_by_key",
+            "CREATE UNIQUE INDEX runs_by_key ON runs (workflow_id, key) "
+            "WHERE key IS NOT NULL AND key_released = 0",
+            # Every run of a key, for receipt deduplication across fresh starts.
+            "CREATE INDEX runs_by_key_history ON runs (workflow_id, key) WHERE key IS NOT NULL",
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

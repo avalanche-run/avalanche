@@ -60,7 +60,7 @@ for an event stayed `waiting`, accepted the event, and its 2-second state timer 
 
 To continue a flow run a restart interrupted, rerun it from the step that did not finish:
 `ava run FLOW --rerun-of RUN_ID --from SLUG` ([local.md](local.md#rerun)). A flow with `key=`
-cannot be rerun: start it again under a new key value
+cannot be rerun: start the same key again, which makes a fresh run once its run failed
 ([retries.md](../orchestration/retries.md#run-keys)).
 
 ## Access control

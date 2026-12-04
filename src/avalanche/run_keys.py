@@ -18,6 +18,16 @@ MAX_KEY_DEPTH = 32
 MAX_KEY_NODES = 4096
 MAX_SCHEMA_NODES = 512
 
+# A key's current run in one of these statuses frees the key: the next start of the
+# same key is a fresh run, and the earlier run stays readable by its run ID. A
+# succeeded or unfinished run keeps its key. Every host applies this one rule.
+FRESH_START_STATUSES = frozenset({"failed", "cancelled"})
+
+
+def allows_fresh_start(status: str) -> bool:
+    """Whether a start of a key whose current run has this status starts a new run."""
+    return status in FRESH_START_STATUSES
+
 
 def bounded(value, *, limit=MAX_KEY_NODES):
     pending = [(value, 0)]

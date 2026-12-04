@@ -182,7 +182,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | Steps after the failure show `skipped` with no reason | They never ran because the run failed. | Rerun from the failed step (not possible with `key=`: see [Triggers and run keys](#triggers-and-run-keys)). |
 | A skip did not happen: the step went on, or failed | `ava.skip()` raises `StepSkipped`; a broad `except Exception:` caught it. | Let it propagate. |
 | Run `waiting`, a step stays `running`, a decision `Reconcile uncertain outcome` is open | `on_uncertain="hold"` parked the step. | Answer at the step's node id with `{"kind": "done", "output": ...}`, `{"kind": "retry"}` or `{"kind": "fail"}`. |
-| Nothing resumes after a failure | A failed run is final. | `ava run FLOW --rerun-of RUN_ID --from SLUG`. A workflow with `key=`: start a run with a new key. |
+| Nothing resumes after a failure | A failed run is final. | `ava run FLOW --rerun-of RUN_ID --from SLUG`. A workflow with `key=`: start the same key again for a fresh run (local operator; on Cloud, a new key). |
 
 ## Reruns
 
@@ -195,8 +195,8 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | ... `source_run_active` | The source run is still going. | Wait or cancel it. |
 | `--from and --only need --rerun-of` | Flags without a source run. | Add `--rerun-of RUN_ID`. |
 | The rerun ran old behaviour | It did not: a rerun executes the current code. Reused steps keep their old outputs. | Start from the step whose code changed. |
-| `Machine reruns are not supported; use a new key or retry an interrupted state entry` | Rerun of a state machine. | New key, or `ava run retry RUN_ID --entry`. |
-| `--rerun-of` on a workflow with `key=`: `INVALID_ARGUMENT: missing run key field '<name>'`; or it prints the old run id and nothing starts; or `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` | A keyed run cannot be rerun. The three answers are for: no key fields in `--input`, the key of an existing run, a new key. | Start a new run with a new key: keep an `attempt` (or date) field in `key=` and raise it. |
+| `Machine reruns are not supported; use a new key or retry an interrupted state entry` | Rerun of a state machine. | `ava run retry RUN_ID --entry` for an interrupted entry; for a failed or cancelled run, start its key again (local operator). |
+| `--rerun-of` on a workflow with `key=`: `INVALID_ARGUMENT: missing run key field '<name>'`; or it prints the old run id and nothing starts; or `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` | A keyed run cannot be rerun. The three answers are for: no key fields in `--input`, the key of an existing run, a new key. | Start the key again without `--rerun-of`: a failed or cancelled key starts a fresh run (local operator). On Cloud, keep an `attempt` (or date) field in `key=` and raise it. |
 
 ## Map, skip and branches
 

@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
 from avalanche.machine_spec import MachineSpec
+from avalanche.run_keys import FRESH_START_STATUSES
 from avalanche.run_keys import canonical_json as canonical_key_json
 
 from ..models import RunSnapshot, RunStatus
@@ -211,11 +212,34 @@ class MachinesTable:
 
     @staticmethod
     def find(connection: sqlite3.Connection, machine: str, key: list[JsonValue]) -> str | None:
+        """The key's current run: the newest, which key-addressed reads and sends use."""
+        current = MachinesTable.current(connection, machine, key)
+        return None if current is None else current[0]
+
+    @staticmethod
+    def current(
+        connection: sqlite3.Connection, machine: str, key: list[JsonValue]
+    ) -> tuple[str, str] | None:
+        """The key's current run ID and status, in the one indexed read of ``find``."""
         row = connection.execute(
-            "SELECT run_id FROM runs WHERE workflow_id=? AND key=?",
+            "SELECT run_id, status FROM runs WHERE workflow_id=? AND key=? AND key_released=0",
             (machine, canonical_key_json(key)),
         ).fetchone()
-        return None if row is None else row["run_id"]
+        return None if row is None else (row["run_id"], row["status"])
+
+    @staticmethod
+    def release_key(connection: sqlite3.Connection, run_id: str) -> None:
+        """Free a failed or cancelled run's key for a fresh start, in the claim's write.
+
+        The run keeps its key for reads. The status guard makes this a compare-and-set:
+        if the run is no longer releasable the new claim hits the unique key index.
+        """
+        statuses = tuple(sorted(FRESH_START_STATUSES))
+        connection.execute(
+            "UPDATE runs SET key_released=1 WHERE run_id=? AND key_released=0 "
+            f"AND status IN ({', '.join('?' for _ in statuses)})",
+            (run_id, *statuses),
+        )
 
     @staticmethod
     def write(connection: sqlite3.Connection, record: InstanceRecord) -> None:

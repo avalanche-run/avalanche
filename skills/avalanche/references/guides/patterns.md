@@ -519,9 +519,10 @@ Result: `{"event_id": "evt_1", "idempotency_key": "payment-evt_1", "status": "re
   forever); an idempotency key built from the business id makes the *effect* idempotent across
   retries and across runs. `run.step_key` (`<run_id>:<node_id>`) would only cover the retries
   of one run: a second run has another one.
-- A key is permanent and a keyed run cannot be rerun from a step: a failed run stays the run of
-  its key, and starting again returns it. `attempt` is in the key for that reason: the sender
-  never sends it (default `1`), and a person raises it to start the event again after a fix. See
+- A keyed run cannot be rerun from a step. On the local operator, starting a failed or
+  cancelled key again makes a fresh run; on Avalanche Cloud a failed run still holds its key.
+  `attempt` is in the key for Cloud: the sender never sends it (default `1`), and a person raises
+  it to start the event again after a fix. See
   [../orchestration/retries.md](../orchestration/retries.md#run-keys).
 - An invalid body gets `409 {"error": "workflow could not be started"}` and no run, because the
   workflow is keyed.
