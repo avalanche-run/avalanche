@@ -48,7 +48,6 @@ from ._delta_log import (
 )
 from ._errors import (
     AlreadyConsumedError,
-    NotQuarantinedError,
     ParentMovedError,
     SeqCommittedError,
     TableError,
@@ -81,7 +80,7 @@ from ._models import (
     replace_commit,
     utc_now,
 )
-from ._position import SourceValue, StreamPosition, unit_position
+from ._position import SourceValue, StreamPosition, release_quarantined, unit_position
 from ._uploads import SeqState, reap_seq
 
 logger = logging.getLogger(__name__)
@@ -1092,25 +1091,13 @@ class LocalTableCatalog:
         while True:
             parent = self.table(table_name).latest_version
             position = self.position_of(info.table_id, parent)
-            inputs = {} if isinstance(position.value, SourceValue) else position.value
-            held = [i for i, done in inputs.items() if version in done.quarantined]
-            if not held:
-                raise NotQuarantinedError(
-                    f"input version {version} is not quarantined in {table_name!r}"
-                )
-            (input_id,) = held
-            commit_id = f"{input_id}/{version}"
+            commit_id, after = release_quarantined(table_name, position, version)
             with self._write() as connection:
                 connection.execute(
                     "UPDATE dataflow_units SET attempts = 0, updated_at = ? "
                     "WHERE table_name = ? AND commit_id = ?",
                     (format_timestamp(utc_now()), table_name, commit_id),
                 )
-            done = inputs[input_id]
-            released = done.model_copy(
-                update={"quarantined": tuple(v for v in done.quarantined if v != version)}
-            )
-            after = position.model_copy(update={"value": {**inputs, input_id: released}})
             try:
                 self.commit_control(info.table_id, parent, "retry", after.as_record(), writer)
                 return commit_id

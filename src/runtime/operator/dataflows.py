@@ -19,6 +19,7 @@ from avalanche._dataflow_state import (
     RefreshAnswer,
     RefreshState,
     RefreshTrigger,
+    claimed,
     ended,
     follow_up_backoff,
     triggered,
@@ -124,12 +125,12 @@ class DataflowRefreshes:
         claim = f"reset_{uuid4().hex[:8]}"
         while True:
             state = self._read(name)
-            if state.running is not None:
+            after = claimed(state, claim)
+            if after is None:
                 raise RefreshRunningError(
                     f"data flow {name!r} is refreshing ({state.running}); try again when "
                     "the refresh ends"
                 )
-            after, _ = triggered(state, lambda _generation: claim)
             if self._swap(name, state.generation, after):
                 return claim
 

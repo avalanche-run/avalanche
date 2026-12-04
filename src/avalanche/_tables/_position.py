@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, NonNegativeInt, PositiveInt
 
-from ._errors import AlreadyConsumedError
+from ._errors import AlreadyConsumedError, NotQuarantinedError
 
 
 class _Record(BaseModel):
@@ -76,4 +76,28 @@ def unit_position(parent: StreamPosition, consumes: Mapping[str, int]) -> Stream
         raise AlreadyConsumedError(f"input commit {table_id}/{version} is already done")
     return parent.model_copy(
         update={"value": {**parent.value, table_id: current.with_done(version)}}
+    )
+
+
+def release_quarantined(
+    table_name: str, current: StreamPosition, version: int
+) -> tuple[str, StreamPosition]:
+    """Force-retry: the released commit id and the ``retry`` commit's position.
+
+    Removes input ``version`` from ``quarantined``; ``NotQuarantinedError`` when the
+    position does not hold it. One rule for both hosts.
+    """
+    inputs = {} if isinstance(current.value, SourceValue) else current.value
+    held = [i for i, done in inputs.items() if version in done.quarantined]
+    if not held:
+        raise NotQuarantinedError(
+            f"input version {version} is not quarantined in {table_name!r}"
+        )
+    (input_id,) = held
+    done = inputs[input_id]
+    released = done.model_copy(
+        update={"quarantined": tuple(v for v in done.quarantined if v != version)}
+    )
+    return f"{input_id}/{version}", current.model_copy(
+        update={"value": {**inputs, input_id: released}}
     )

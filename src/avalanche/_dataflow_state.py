@@ -74,6 +74,26 @@ def triggered(
     return started, RefreshAnswer(run_id, queued_follow_up=False)
 
 
+def claimed(state: RefreshState, claim: str) -> RefreshState | None:
+    """The state while an operation that needs the data flow idle (a reset) runs.
+
+    ``None`` when a refresh is running. ``claim`` holds the data flow as if it were a
+    refresh, but starts no run (``started`` stays unset); triggers meanwhile queue
+    one follow-up, which ``ended(state, claim, ...)`` starts.
+    """
+    if state.running is not None:
+        return None
+    return state.model_copy(
+        update={
+            "running": claim,
+            "follow_up": False,
+            "generation": state.generation + 1,
+            "started": None,
+            "running_full": False,
+        }
+    )
+
+
 def ended(
     state: RefreshState, run_id: str, new_run: Callable[[int], str]
 ) -> tuple[RefreshState, str | None] | None:

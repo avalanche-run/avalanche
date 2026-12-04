@@ -200,6 +200,28 @@ def refuse_unforced_full(spec: DataflowSpec, *, full: bool, force: bool) -> None
         )
 
 
+def reset_position(
+    table_name: str, current: StreamPosition | None, input_id: str | None, through: int | None
+) -> StreamPosition:
+    """The position a ``reset`` commits; one rule for both hosts.
+
+    ``through=None`` (a forced full refresh): empty, so every input commit is
+    pending again. ``through=N`` (a reader only): ``through=N`` on ``input_id``,
+    nothing above it done, the quarantined versions up to N kept.
+    """
+    if through is None:
+        return StreamPosition(value={})
+    value = StreamPosition.of(None).value if current is None else current.value
+    if input_id is None or isinstance(value, SourceValue):
+        raise DataflowDefinitionError(
+            f"{table_name!r} is a source: only a reader resets to an input version"
+        )
+    done = value.get(input_id, InputDone())
+    kept = tuple(v for v in done.quarantined if v <= through)
+    done = InputDone(through=through, quarantined=kept)
+    return StreamPosition(value={**value, input_id: done})
+
+
 def reset_streaming_table(
     catalog: TableCatalog,
     table_name: str,
@@ -223,20 +245,9 @@ def reset_streaming_table(
         parent = catalog.table(table_name).latest_version
         if parent == 0:
             return None
-        position = StreamPosition(value={})
-        above = None
-        if through is not None:
-            current = catalog.position_of(info.table_id, parent).value
-            if input_id is None or isinstance(current, SourceValue):
-                raise DataflowDefinitionError(
-                    f"{table_name!r} is a source: only a reader resets to an input version"
-                )
-            done = current.get(input_id, InputDone())
-            kept = tuple(v for v in done.quarantined if v <= through)
-            position = StreamPosition(
-                value={**current, input_id: InputDone(through=through, quarantined=kept)}
-            )
-            above = (input_id, through)
+        current = None if through is None else catalog.position_of(info.table_id, parent)
+        position = reset_position(table_name, current, input_id, through)
+        above = None if through is None or input_id is None else (input_id, through)
         try:
             return catalog.commit_reset(
                 info.table_id,
