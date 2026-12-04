@@ -308,7 +308,7 @@ ava run cancel RUN_ID
 | `ava machine send EVENT --run RUN_ID` | Same options. Do not give the machine name with `--run`. |
 | `ava run show RUN_ID` or `ava run show --flow MACHINE --key FIELD=JSON ...` | `--json`, `--connect` |
 | `ava run history RUN_ID` | `--limit 1..100` (default 20), `--cursor`, `--connect` |
-| `ava run retry RUN_ID --entry` | Retry an interrupted state entry. |
+| `ava run retry RUN_ID --entry` | Retry an interrupted state entry; refused on a failed run. |
 | `ava run links RUN_ID` | Parent and child runs. |
 
 `ava machine send` prints the receipt as JSON. Exit code 1 with a one-line reason on refusal.
@@ -368,6 +368,9 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - `machine.send` and `ava.start_run` inside a workflow need the operator. `Workflow.run()` raises
   `RuntimeError: Declared RUN/MACHINE nodes require a scheduler host`; use `workflow.test()`.
 - A machine cannot be rerun from a step. Start a new key, or retry the interrupted state entry.
+- A step of a state's entry work that fails after its retries fails the run with that step's error
+  (`ava run show` reports `failed`). `ava run retry RUN_ID --entry` refuses a failed run; it only
+  retries an entry interrupted by an operator restart or code that would not load.
 - Calling `.test()` inside a running event loop raises `RuntimeError: use machine.test_async/asend/
   aadvance_time inside an event loop`.
 - An exhausted stub fails with `NonRetryableError: stub exhausted for step <name>`: give one value per

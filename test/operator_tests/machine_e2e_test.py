@@ -37,6 +37,7 @@ def test_operator_native_calls(tmp_path):
     from avalanche.results import decode_workflow_result
     from runtime.operator.models import RunStatus
     from runtime.operator.operator import Operator
+    from runtime.operator.state.machines import MachinesTable
 
     fixture = SDK / "test" / "fixtures" / "local_machine.py"
     source = tmp_path / "source"
@@ -140,6 +141,17 @@ def test_operator_native_calls(tmp_path):
                 "child_run_failed" in (node.error or "")
                 for node in op.get_run(failed).nodes.values()
             )
+            if target == "failing_child_machine":
+                # A failed entry step fails the machine run itself with the step's
+                # error; it is not held as interrupted.
+                (link,) = op.run_links(failed)["children"]
+                child = op.get_run(link.child_run_id)
+                assert child.status == RunStatus.FAILED
+                assert child.error_code == "node_failed"
+                assert child.error_step == "e1.echo_result_1"
+                with op._state_store.transaction() as connection:
+                    machine = MachinesTable.load(connection, child.run_id)
+                assert machine.phase == "closed" and machine.reason is None
 
         # A7: idle machines expose event waits without inspecting node detail.
         idle = op.start_run(

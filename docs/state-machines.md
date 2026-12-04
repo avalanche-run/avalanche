@@ -610,7 +610,9 @@ The database retains machine runs, state entry snapshots, receipts, inbox and ti
 Restarting while waiting re-arms the original deadlines; overdue timers fire
 once through the transition transaction, in deadline order. Restarting in the
 middle of state entry work stops its old process and marks that state entry `interrupted`
-with an unknown outcome. It does **not** repeat side effects automatically:
+with an unknown outcome; so does entry work whose code cannot load. A step of the entry
+work that fails after its retries is a known outcome: the run fails with that step's
+error. An interrupted entry does **not** repeat side effects automatically:
 
 ```sh
 ava run retry RUN_ID --entry  # explicit new entry, same run/key/state

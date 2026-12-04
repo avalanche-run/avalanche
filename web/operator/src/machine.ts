@@ -72,7 +72,9 @@ export interface MachineInstance {
   finished: boolean;
   /**
    * Why the host holds this unfinished run, when it does (local operator):
-   * `outcome_unknown` after a restart interrupted the state's work, `state_missing`
+   * `outcome_unknown` when the state's work stopped before any step reported an
+   * outcome (an operator restart, or its code would not load); a failed step fails
+   * the run instead. `state_missing`
    * when the loaded definition no longer has the run's state. The run's status
    * stays `waiting`; the reason is the only sign.
    */
@@ -89,7 +91,7 @@ export const MACHINE_HELD_REASONS: Record<string, { title: string; detail: strin
   outcome_unknown: {
     title: "Interrupted",
     detail:
-      "the operator restarted during this state's work; retry the entry or cancel the run",
+      "the state's work stopped before reporting an outcome (the operator restarted or its code did not load); retry the entry or cancel the run",
   },
   state_missing: {
     title: "Needs attention",

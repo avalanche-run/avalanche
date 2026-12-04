@@ -1412,24 +1412,34 @@ class MachineHost:
             )
             self._drive(record)
         else:
-            record.reason = "outcome_unknown"
-            entry.disposition = "indeterminate"
-            work = record.spec.work_graphs[record.spec.states[record.state].work]
             run = self.op.get_run(record.run_id)
             assert run is not None
-            known_call_failure = any(
-                run.nodes[f"e{record.entry}.{node_id}"].status == NodeStatus.FAILED
-                for node_id, wait in work.node_waits.items()
-                if wait.kind == "run"
+            prefix = f"e{record.entry}."
+            step_failed = any(
+                node.status == NodeStatus.FAILED
+                for node_id, node in run.nodes.items()
+                if node_id.startswith(prefix)
             )
+            if step_failed:
+                # A step of the entry's work failed after its retries: the outcome is
+                # known, so the run fails with that step's error, as on Delta and in
+                # machine.test().
+                status = RunStatus.FAILED
+            else:
+                # The work never reported a step outcome (its code would not load or
+                # its process was lost): the outcome is unknown, so hold the run for a
+                # Retry entry, as after a restart.
+                record.reason = "outcome_unknown"
+                entry.disposition = "indeterminate"
+                status = RunStatus.WAITING
 
-            def park(connection: sqlite3.Connection) -> None:
+            def finish(connection: sqlite3.Connection) -> None:
                 MachinesTable.write_state_entry(connection, record.run_id, entry)
+                if status == RunStatus.FAILED:
+                    MachinesTable.cancel_timers(connection, record.run_id)
                 self._stop_ticks(connection, record)
 
-            self._commit(
-                record, park, RunStatus.FAILED if known_call_failure else RunStatus.WAITING
-            )
+            self._commit(record, finish, status)
 
     def _restart(self) -> None:
         with self.op._state_store.transaction() as connection:
