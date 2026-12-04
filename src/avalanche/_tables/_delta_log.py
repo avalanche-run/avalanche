@@ -3,7 +3,8 @@
 Each version ``v`` is ``_delta_log/{v:020d}.json`` under the table's folder: one
 compact JSON action per line. Version 0 holds ``commitInfo``, ``protocol`` and
 ``metaData``; an append holds ``commitInfo``, one ``txn`` (writer id, seq) and
-one ``add`` per data file; a replace also holds one ``remove`` per retired file.
+one ``add`` per data file; a replace also holds one ``remove`` per retired file;
+a control op (``reset``, ``quarantine``, ``retry``) holds ``commitInfo`` only.
 Our own fields ride in ``commitInfo.avalanche``, so
 outside Delta readers (deltalake, DuckDB, Spark) read the table as is.
 
@@ -23,6 +24,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, JsonValue, NonNegativeInt
 
 from ._models import (
+    CONTROL_OPS,
     CommitFile,
     CommitOp,
     CommitRecord,
@@ -108,24 +110,41 @@ def encode_commit(
     needs timestamp_ntz.
     """
     replace = record.op == "replace"
+    millis = _millis(record.committed_at)
+    ours: Action = {
+        "committed_at": format_timestamp(record.committed_at),
+        "consumes": dict(record.consumes),
+        "op": record.op,
+        "parent": record.parent,
+        "position": record.position,
+        "schema_sha256": record.schema_sha256,
+        "writer": record.writer.model_dump(mode="json"),
+    }
+    if record.op in CONTROL_OPS:
+        # A position change without data: commitInfo only, so outside readers see
+        # the same rows at this version as at its parent.
+        if record.add or record.retire or retired_bytes or schema_change:
+            raise ValueError(f"a {record.op} commit carries no files")
+        return _lines(
+            {
+                "commitInfo": {
+                    "avalanche": ours,
+                    "isBlindAppend": True,
+                    "operation": f"AVALANCHE {record.op.upper()}",
+                    "operationParameters": {},
+                    "timestamp": millis,
+                }
+            }
+        )
     if not replace and (record.op != "append" or record.retire):
         raise ValueError(f"only appends and replaces are log entries, not {record.op!r}")
     sizes = dict(retired_bytes or {})
     if set(sizes) != set(record.retire):
         raise ValueError("retired_bytes must give the size of exactly the retired files")
-    millis = _millis(record.committed_at)
     actions: list[Action] = [
         {
             "commitInfo": {
-                "avalanche": {
-                    "committed_at": format_timestamp(record.committed_at),
-                    "consumes": dict(record.consumes),
-                    "op": record.op,
-                    "parent": record.parent,
-                    "position": record.position,
-                    "schema_sha256": record.schema_sha256,
-                    "writer": record.writer.model_dump(mode="json"),
-                },
+                "avalanche": ours,
                 "isBlindAppend": not replace,
                 "operation": "WRITE",
                 "operationParameters": {"mode": "Overwrite" if replace else "Append"},

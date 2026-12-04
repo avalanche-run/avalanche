@@ -48,6 +48,13 @@ class ParentMovedError(TableError):
     """
 
 
+class AlreadyConsumedError(TableError):
+    """A streaming-table unit for an input commit the table's position already has done.
+
+    Racing units for one input commit leave exactly one commit; the others get this.
+    """
+
+
 class TableOwnedError(TableError):
     """An append or writer on a data-flow table: only its data flow's refresh writes it."""
 

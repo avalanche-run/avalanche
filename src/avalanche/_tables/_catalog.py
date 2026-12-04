@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from pydantic import JsonValue
+
 from avalanche._frames import LAKE_FOLDER_NAME
 from avalanche._usage import TableUsage
 
@@ -44,6 +46,7 @@ from ._delta_log import (
     encode_create,
 )
 from ._errors import (
+    AlreadyConsumedError,
     ParentMovedError,
     SeqCommittedError,
     TableError,
@@ -57,6 +60,7 @@ from ._models import (
     CommitFile,
     CommitRecord,
     CommitWriter,
+    ControlOp,
     DroppedTable,
     RegisteredTable,
     TableColumn,
@@ -74,6 +78,7 @@ from ._models import (
     replace_commit,
     utc_now,
 )
+from ._position import StreamPosition, unit_position
 from ._uploads import SeqState, reap_seq
 
 if TYPE_CHECKING:
@@ -392,12 +397,68 @@ class LocalTableCatalog:
             table_id, tuple(files), writer, replace=(parent, dict(consumes), schema)
         )
 
+    def commit_unit(
+        self,
+        table_id: str,
+        parent: int,
+        files: Sequence[CommitFile],
+        consumes: Mapping[str, int],
+        position: Mapping[str, JsonValue] | None,
+        writer: CommitWriter,
+    ) -> TableVersion:
+        """Append one streaming-table unit's ``files`` with its new position.
+
+        A reader unit (``consumes`` names one input commit) gets the latest
+        commit's position plus that input, read in the commit's transaction, so
+        it rebases onto a moved parent; if the input is already done it raises
+        ``AlreadyConsumedError`` after deleting the files it uploaded under its
+        own writer prefix. A source unit (``consumes`` empty) stores
+        ``position`` and needs ``parent`` to be the latest version.
+        """
+        try:
+            return self._commit(
+                table_id, tuple(files), writer, unit=(parent, dict(consumes), position)
+            )
+        except AlreadyConsumedError:
+            folder, own = self.table_folder(table_id), f"data/{writer.id}/"
+            for file in files:
+                if file.key.startswith(own):
+                    (folder / file.key).unlink(missing_ok=True)
+            raise
+
+    def commit_control(
+        self,
+        table_id: str,
+        parent: int,
+        op: ControlOp,
+        position: Mapping[str, JsonValue],
+        writer: CommitWriter,
+    ) -> TableVersion:
+        """Commit a position change without data (``reset``, ``quarantine``, ``retry``).
+
+        Raises ``ParentMovedError`` when ``parent`` is not the latest version.
+        """
+        return self._commit(table_id, (), writer, control=(parent, op, dict(position)))
+
+    def _position_at(
+        self, connection: sqlite3.Connection, table_id: str, version: int
+    ) -> StreamPosition:
+        if version == 0:
+            return StreamPosition.of(None)
+        (record,) = connection.execute(
+            "SELECT record FROM table_versions WHERE table_id = ? AND version = ?",
+            (table_id, version),
+        ).fetchone()
+        return StreamPosition.of(decode_commit(table_id, version, record.encode()).position)
+
     def _commit(
         self,
         table_id: str,
         files: tuple[CommitFile, ...],
         writer: CommitWriter,
         replace: tuple[int, dict[str, int], TableLayout | None] | None = None,
+        unit: tuple[int, dict[str, int], Mapping[str, JsonValue] | None] | None = None,
+        control: tuple[int, ControlOp, dict[str, JsonValue]] | None = None,
     ) -> TableVersion:
         with self._write() as connection:
             row = connection.execute(
@@ -431,10 +492,22 @@ class LocalTableCatalog:
                 raise TableError(
                     f"table {name!r} is append-only; only data-flow tables are replaced"
                 )
-            if replace is not None and replace[0] != latest:
+            single_writer = replace or control or (unit if unit and not unit[1] else None)
+            if single_writer is not None and single_writer[0] != latest:
                 raise ParentMovedError(
-                    f"table {name!r} moved: its latest version is {latest}, not {replace[0]}"
+                    f"table {name!r} moved: its latest version is {latest}, "
+                    f"not {single_writer[0]}"
                 )
+            position = None if control is None else control[2]
+            if unit is not None:
+                # At most once per input commit: checked against the latest position
+                # under this transaction (one indexed read), never by scanning.
+                _, consumes, given = unit
+                if consumes:
+                    parent_position = self._position_at(connection, table_id, latest)
+                    position = unit_position(parent_position, consumes).as_record()
+                elif given is not None:
+                    position = dict(given)
             if self._upload_state(connection, table_id, writer.id, writer.seq).expired:
                 raise TableError("upload_expired: files were deleted; the step may retry")
             parsed = TableDefinition.model_validate_json(definition)
@@ -444,6 +517,14 @@ class LocalTableCatalog:
             changed: TableDefinition | None = None
             if replace is None:
                 record = next_commit(table_id, latest, schema_sha256, files, writer)
+                if unit is not None or control is not None:
+                    record = record.model_copy(
+                        update={
+                            "op": "append" if control is None else control[1],
+                            "consumes": {} if unit is None else unit[1],
+                            "position": position,
+                        }
+                    )
                 data = encode_commit(record)
                 rows, size = rows + added_rows, size + added_bytes
                 file_count += len(files)

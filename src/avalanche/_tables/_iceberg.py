@@ -64,7 +64,7 @@ from pyiceberg.table.update import (
 
 from ._catalog import write_file
 from ._errors import TableSchemaError
-from ._models import CommitRecord, TableDefinition
+from ._models import CONTROL_OPS, CommitRecord, TableDefinition
 from ._schema import decode_schema, delta_layout
 
 METADATA_FOLDER_NAME = "metadata"
@@ -186,6 +186,10 @@ def _append(
     replace that changes the schema first makes the new schema current.
     """
     version = record.version
+    if record.op in CONTROL_OPS:
+        # A position change without data: no snapshot, the same metadata as the parent.
+        _write_metadata(folder, version, metadata)
+        return metadata
     replace = record.op == "replace"
     if replace and definition.schema_sha256 != metadata.properties.get(_SCHEMA_PROPERTY):
         schema_id = max(known.schema_id for known in metadata.schemas) + 1

@@ -31,6 +31,9 @@ _SHA256 = r"[0-9a-f]{64}"
 _NAME = re.compile(TABLE_NAME_PATTERN)
 
 type CommitOp = Literal["append", "replace", "reset", "quarantine", "retry"]
+type ControlOp = Literal["reset", "quarantine", "retry"]
+CONTROL_OPS: frozenset[str] = frozenset({"reset", "quarantine", "retry"})
+"""Ops that change a streaming table's position without data: no files."""
 
 
 def check_table_name(name: str) -> str:

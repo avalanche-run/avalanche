@@ -12,9 +12,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Protocol
 
+from pydantic import JsonValue
+
 from ._models import (
     CommitFile,
     CommitWriter,
+    ControlOp,
     RegisteredTable,
     TableColumn,
     TableLayout,
@@ -118,6 +121,36 @@ class TableCatalog(Protocol):
         from the parent's, the commit changes the table's schema from this
         version on, and earlier versions keep theirs.
         """
+        ...
+
+    def commit_unit(
+        self,
+        table_id: str,
+        parent: int,
+        files: Sequence[CommitFile],
+        consumes: Mapping[str, int],
+        position: Mapping[str, JsonValue] | None,
+        writer: CommitWriter,
+    ) -> TableVersion:
+        """Append a streaming-table unit's ``files`` (already stored) with its position.
+
+        A reader unit consumes one input commit: the host re-reads the latest
+        position under the commit and raises ``AlreadyConsumedError`` (after
+        deleting the unit's own uploaded files) when the input is done, else
+        rebases onto a moved parent. A source unit stores ``position`` on
+        ``parent``. A lost reply's retry gets its own version back.
+        """
+        ...
+
+    def commit_control(
+        self,
+        table_id: str,
+        parent: int,
+        op: ControlOp,
+        position: Mapping[str, JsonValue],
+        writer: CommitWriter,
+    ) -> TableVersion:
+        """Commit a position change without files on ``parent`` (the latest version)."""
         ...
 
     def hold(self, holder: str, table_id: str, run_id: str, version: int | None) -> int:

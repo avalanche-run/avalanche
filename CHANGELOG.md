@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Internal, not exported yet: streaming-table commits. Each commit records the
+  table's position (which input commits it has done), and a unit commit for an
+  input commit that is already done is refused with `AlreadyConsumedError`, so
+  two racing units leave one commit; the refused unit deletes the files it
+  uploaded. Position changes without data (`reset`, `quarantine`, `retry`) are
+  commits with no files, which deltalake and DuckDB read as the same rows, and
+  the iceberg extra writes no snapshot for them.
+
 - operator-ui exports its Data flows list (`DataflowsScreen`) and the shared
   run label `DATAFLOW_REFRESH_LABEL`, so another host (the Delta console) shows
   the same screen and label. The screen takes the host's note on how triggers

@@ -20,6 +20,7 @@ from ._delta_log import (
     protocol_of,
 )
 from ._errors import (
+    AlreadyConsumedError,
     SeqCommittedError,
     StorageLimitError,
     TableError,
@@ -68,6 +69,7 @@ __all__ = [
     "LocalTableCatalog",
     "LogSnapshot",
     "RegisteredTable",
+    "AlreadyConsumedError",
     "SeqCommittedError",
     "StorageLimitError",
     "Table",
