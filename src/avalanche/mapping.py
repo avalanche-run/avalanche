@@ -48,6 +48,10 @@ class AcceptedItemError(RuntimeError):
     """
 
 
+ACCEPTED_ITEM_CODE = "map_item_accepted"
+"""How a host that reports failures by code names an ``AcceptedItemError`` (Delta)."""
+
+
 class MapItemsFailed(RuntimeError):  # noqa: N818 - public map API name
     """A map has no downstream value if any item failed terminally."""
 

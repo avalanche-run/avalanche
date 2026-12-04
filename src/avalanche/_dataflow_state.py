@@ -112,6 +112,10 @@ def ended(
             "generation": generation,
             "started": None if follow_up is None else generation,
             "running_full": False,  # a follow-up is a normal refresh
+            # A follow-up that starts now no longer waits for a backoff.
+            "follow_up_not_before": (
+                state.follow_up_not_before if follow_up is None else None
+            ),
         }
     )
     return after, follow_up
