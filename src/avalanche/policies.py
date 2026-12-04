@@ -7,8 +7,9 @@ must commit an attempt-start fence for hold/fail before entering user code.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
@@ -16,11 +17,32 @@ UncertaintyPolicy = Literal["retry", "hold", "fail"]
 MAX_GENERATION = 8
 
 
+_FAILURE_CODE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+
+
 class NonRetryableError(Exception):
-    """A known terminal failure; remaining automatic retries are skipped."""
+    """A known terminal failure; remaining automatic retries are skipped.
+
+    A subclass may name its failure with ``code``, a stable snake_case word that
+    every host shows with the step's error.
+    """
 
     retryable = False
     outcome_unknown = False
+    code: ClassVar[str | None] = None
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        if cls.code is not None and not _FAILURE_CODE.fullmatch(cls.code):
+            raise TypeError(
+                f"{cls.__name__}.code must be snake_case of at most 64 characters, "
+                f"got {cls.code!r}"
+            )
+
+
+def failure_code(exc: BaseException) -> str | None:
+    """The code a step's failure names itself by, or ``None`` for an unnamed one."""
+    return exc.code if isinstance(exc, NonRetryableError) else None
 
 
 class OutcomeUnknownError(Exception):

@@ -510,6 +510,7 @@ def node_snapshot_to_v2(
         revision=node.revision,
         reused_from_run_id=node.reused_from_run_id,
         skip_reason=node.skip_reason,
+        error_code=node.error_code,
     )
     if node.map_parent is not None:
         message.map_parent = node.map_parent
@@ -833,6 +834,7 @@ def update_envelope_to_v2(
                         step_io=change.step_io,
                         reused_from_run_id=change.reused_from_run_id,
                         skip_reason=change.skip_reason,
+                        error_code=change.error_code,
                         retry=change.retry,
                     ),
                 ),
@@ -1214,6 +1216,7 @@ def node_snapshot_from_v2(msg: pb.NodeSnapshotV2) -> NodeSnapshot:
             msg.reused_from_run_id if msg.HasField("reused_from_run_id") else None
         ),
         skip_reason=msg.skip_reason if msg.HasField("skip_reason") else None,
+        error_code=msg.error_code if msg.HasField("error_code") else None,
         retry=step_retry_from_v2(msg),
     )
 
@@ -1417,6 +1420,7 @@ def operator_update_envelope_from_v2(
                 node.reused_from_run_id if node.HasField("reused_from_run_id") else None
             ),
             skip_reason=node.skip_reason if node.HasField("skip_reason") else None,
+            error_code=node.error_code if node.HasField("error_code") else None,
             retry=step_retry_from_v2(node),
         )
     elif payload == "activity_appended":

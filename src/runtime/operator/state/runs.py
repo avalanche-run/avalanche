@@ -177,6 +177,7 @@ class _NodeRow(BaseModel):
     map_index: NonNegativeInt | None
     reused_from_run_id: str | None
     skip_reason: str | None
+    error_code: str | None
     attempt: PositiveInt | None
     max_attempts: PositiveInt | None
     last_attempt_error: str | None
@@ -233,6 +234,7 @@ _NODE_COLUMNS = (
     "map_index",
     "reused_from_run_id",
     "skip_reason",
+    "error_code",
     "attempt",
     "max_attempts",
     "last_attempt_error",
@@ -402,7 +404,7 @@ class RunsTable:
         nodes: dict[str, list[_NodeRow]] = {}
         for row in connection.execute(
             "SELECT run_id, node_id, name, node_type, status, started_at, ended_at, error, "
-            "step_io_json, map_parent, map_index, reused_from_run_id, skip_reason, "
+            "step_io_json, map_parent, map_index, reused_from_run_id, skip_reason, error_code, "
             "attempt, max_attempts, last_attempt_error, revision "
             f"FROM {_NODES} "
             "ORDER BY run_id, position"
@@ -523,6 +525,7 @@ def _node_values(
             node.map_index,
             node.reused_from_run_id,
             node.skip_reason,
+            node.error_code,
             None if node.retry is None else node.retry.attempt,
             None if node.retry is None else node.retry.max_attempts,
             None if node.retry is None else node.retry.last_attempt_error,
@@ -575,6 +578,7 @@ def _loaded_run(row: _RunRow, node_rows: Collection[_NodeRow]) -> LoadedRun:
             else child_label(run.topology, node.map_parent, node.map_index),
             reused_from_run_id=node.reused_from_run_id,
             skip_reason=node.skip_reason,
+            error_code=node.error_code,
             # The three columns are written together, from a step's first retry on.
             retry=StepRetry(node.attempt, node.max_attempts, node.last_attempt_error)
             if node.attempt is not None

@@ -1759,6 +1759,13 @@ export interface NodeSnapshotV2 {
      * @generated from protobuf field: optional string label = 20
      */
     label?: string;
+    /**
+     * Status "failed" only: the code the step's failure names itself by, such as
+     * agent_declared_failure. Unset for an unnamed failure.
+     *
+     * @generated from protobuf field: optional string error_code = 21
+     */
+    errorCode?: string;
 }
 /**
  * A bounded, display-only rendering of one value, never the value itself. Cut
@@ -8134,7 +8141,8 @@ class NodeSnapshotV2$Type extends MessageType<NodeSnapshotV2> {
             { no: 17, name: "attempt", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 18, name: "max_attempts", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 19, name: "last_attempt_error", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 20, name: "label", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 20, name: "label", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 21, name: "error_code", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<NodeSnapshotV2>): NodeSnapshotV2 {
@@ -8215,6 +8223,9 @@ class NodeSnapshotV2$Type extends MessageType<NodeSnapshotV2> {
                 case /* optional string label */ 20:
                     message.label = reader.string();
                     break;
+                case /* optional string error_code */ 21:
+                    message.errorCode = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8287,6 +8298,9 @@ class NodeSnapshotV2$Type extends MessageType<NodeSnapshotV2> {
         /* optional string label = 20; */
         if (message.label !== undefined)
             writer.tag(20, WireType.LengthDelimited).string(message.label);
+        /* optional string error_code = 21; */
+        if (message.errorCode !== undefined)
+            writer.tag(21, WireType.LengthDelimited).string(message.errorCode);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

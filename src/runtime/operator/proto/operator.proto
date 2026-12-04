@@ -701,6 +701,9 @@ message NodeSnapshotV2 {
   optional string last_attempt_error = 19;
   // Mapped children only: the item's display label, when the map declares labels.
   optional string label = 20;
+  // Status "failed" only: the code the step's failure names itself by, such as
+  // agent_declared_failure. Unset for an unnamed failure.
+  optional string error_code = 21;
 }
 
 enum StepValuePreviewKindV2 {

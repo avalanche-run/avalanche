@@ -740,6 +740,18 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=26,
+        name="step failure codes",
+        statements=(
+            # The code a failed step's error names itself by, such as
+            # agent_declared_failure. NULL for an unnamed failure and other statuses.
+            "ALTER TABLE run_nodes ADD COLUMN error_code TEXT",
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

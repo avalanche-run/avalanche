@@ -3097,6 +3097,7 @@ class GrpcStateProvider:
                     node.step_io = change.step_io
                     node.reused_from_run_id = change.reused_from_run_id
                     node.skip_reason = change.skip_reason
+                    node.error_code = change.error_code
                     node.retry = change.retry
                     node.revision = change.revision
                     run.nodes = dict(current.nodes)
@@ -3450,6 +3451,7 @@ def _run_from_created(operator_instance_id: str, created: RunCreated) -> RunStat
             event_page_token=item.event_page_token,
             reused_from_run_id=item.reused_from_run_id,
             skip_reason=item.skip_reason,
+            error_code=item.error_code,
             retry=item.retry,
         )
         for item in created.nodes

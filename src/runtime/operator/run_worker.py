@@ -41,7 +41,7 @@ from avalanche.integrations.accounts import install_account_source
 from avalanche.integrations.providers import CatalogBindings, install_catalog_bindings
 from avalanche.machine import Machine
 from avalanche.mapping import NodesExpanded
-from avalanche.policies import Event
+from avalanche.policies import Event, failure_code
 from avalanche.references import local_run_workspace
 from avalanche.reruns import (
     NotReusableStepOutput,
@@ -438,6 +438,7 @@ def _run_worker(
                         "node_id": show_groups.get(node_id, node_id),
                         "timestamp": time.monotonic(),
                         "error": _bounded_event_text(f"{type(exc).__name__}: {exc}", 65_536),
+                        **({"error_code": code} if (code := failure_code(exc)) else {}),
                     },
                 )
 

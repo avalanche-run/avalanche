@@ -1690,6 +1690,7 @@ class Operator:
                 step_io=node.step_io,
                 reused_from_run_id=node.reused_from_run_id,
                 skip_reason=node.skip_reason,
+                error_code=node.error_code,
                 retry=node.retry,
                 trace=self._trace_descriptors.get((run.run_id, node.node_id)),
                 revision=self._node_revisions.get(
@@ -4204,7 +4205,10 @@ class Operator:
                                 run.error_code = "node_failed"
                                 run.error_step = error_step(node.node_id)
                                 run.error_message = error_message(
-                                    "node_failed", node.node_id, error_type=event["error_type"]
+                                    "node_failed",
+                                    node.node_id,
+                                    error_type=event["error_type"],
+                                    reason=event.get("error_code", "step_failed"),
                                 )
                             elif reducer.failure_node == node.node_id:
                                 reducer.failure_node = None
@@ -4219,6 +4223,11 @@ class Operator:
                                 node.ended_at = event["timestamp"]
                                 node.error = (
                                     event["error"] if status == NodeStatus.FAILED else None
+                                )
+                                node.error_code = (
+                                    event.get("error_code")
+                                    if status == NodeStatus.FAILED
+                                    else None
                                 )
                                 node.skip_reason = (
                                     event["reason"] if status == NodeStatus.SKIPPED else None
@@ -5093,6 +5102,7 @@ class Operator:
                             step_io=node.step_io,
                             reused_from_run_id=node.reused_from_run_id,
                             skip_reason=node.skip_reason,
+                            error_code=node.error_code,
                             retry=node.retry,
                         )
                     )
@@ -6186,6 +6196,8 @@ def _validate_run_event(event: object, *, validate_result: bool = True) -> str:
         expected = {"type", "node_id", "timestamp"}
         if event_type == "node_failed":
             expected.update({"error", "error_type"})
+            if "error_code" in event:
+                expected.add("error_code")
         if event_type == "node_skipped":
             expected.add("reason")
         if event_type == "node_succeeded" and "saved_output" in event:
@@ -6196,6 +6208,8 @@ def _validate_run_event(event: object, *, validate_result: bool = True) -> str:
         if event_type == "node_failed":
             _string_field(event, "error", maximum_length=_MAX_EVENT_MESSAGE_LENGTH)
             _string_field(event, "error_type", maximum_length=256)
+            if "error_code" in event:
+                _string_field(event, "error_code", maximum_length=64)
         if event_type == "node_skipped":
             _string_field(event, "reason", maximum_length=_MAX_EVENT_FIELD_LENGTH)
     elif event_type == "agent_evidence":
