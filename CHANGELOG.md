@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A full refresh of a data flow with streaming tables is refused unless forced
+  (`ava dataflow refresh NAME --full --force`; `--full` alone exits 2): it
+  resets each streaming table (removing its rows) and reprocesses every input
+  commit, repeating agent and vendor calls. `ava table reset TABLE
+  --input-version N` makes the next refresh reprocess the input commits above
+  N; rows already written from them stay, so they may appear twice. A reset is
+  refused while a refresh runs. See
+  [Streaming tables](docs/api/streaming-tables.md#full-refresh-and-reset).
+
 - Added: `step.map(..., max_parallel=N, labels=[...])` (also on
   `ava.agent.step.map`). `max_parallel` (1 to 64) caps how many items of the map
   run at once; `labels` gives each item a display name in the run views

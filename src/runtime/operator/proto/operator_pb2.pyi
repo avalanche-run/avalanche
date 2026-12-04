@@ -717,12 +717,28 @@ class StartRunResponseV2(_message.Message):
     def __init__(self, run_id: _Optional[str] = ..., read_state: _Optional[str] = ..., key_json: _Optional[str] = ...) -> None: ...
 
 class RefreshDataflowRequestV2(_message.Message):
-    __slots__ = ("name", "full")
+    __slots__ = ("name", "full", "force")
     NAME_FIELD_NUMBER: _ClassVar[int]
     FULL_FIELD_NUMBER: _ClassVar[int]
+    FORCE_FIELD_NUMBER: _ClassVar[int]
     name: str
     full: bool
-    def __init__(self, name: _Optional[str] = ..., full: bool = ...) -> None: ...
+    force: bool
+    def __init__(self, name: _Optional[str] = ..., full: bool = ..., force: bool = ...) -> None: ...
+
+class ResetPositionRequest(_message.Message):
+    __slots__ = ("table", "input_version")
+    TABLE_FIELD_NUMBER: _ClassVar[int]
+    INPUT_VERSION_FIELD_NUMBER: _ClassVar[int]
+    table: str
+    input_version: int
+    def __init__(self, table: _Optional[str] = ..., input_version: _Optional[int] = ...) -> None: ...
+
+class ResetPositionResponse(_message.Message):
+    __slots__ = ("version",)
+    VERSION_FIELD_NUMBER: _ClassVar[int]
+    version: int
+    def __init__(self, version: _Optional[int] = ...) -> None: ...
 
 class RefreshDataflowResponseV2(_message.Message):
     __slots__ = ("run_id", "queued_follow_up")

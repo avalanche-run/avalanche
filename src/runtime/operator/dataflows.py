@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from avalanche._dataflow import DataflowSpec
+from avalanche._dataflow import DataflowSpec, RefreshRunningError
 from avalanche._dataflow_state import (
     RefreshAnswer,
     RefreshState,
@@ -114,6 +114,24 @@ class DataflowRefreshes:
                 if not answer.queued_follow_up:
                     self._launch(name, answer.run_id, trigger, full, cause)
                 return answer
+
+    def claim(self, name: str) -> str:
+        """Mark ``name`` busy for an operation that needs it idle (a reset); its id.
+
+        Raises ``RefreshRunningError`` while a refresh runs. Triggers during the claim
+        queue one follow-up, which ``ended(claim)`` starts, as after a refresh.
+        """
+        claim = f"reset_{uuid4().hex[:8]}"
+        while True:
+            state = self._read(name)
+            if state.running is not None:
+                raise RefreshRunningError(
+                    f"data flow {name!r} is refreshing ({state.running}); try again when "
+                    "the refresh ends"
+                )
+            after, _ = triggered(state, lambda _generation: claim)
+            if self._swap(name, state.generation, after):
+                return claim
 
     def ended(self, run_id: str) -> None:
         """``run_id`` ended: release its holds, clear it and start the follow-up, if any."""

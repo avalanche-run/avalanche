@@ -445,6 +445,32 @@ class LocalTableCatalog:
         """
         return self._commit(table_id, (), writer, control=(parent, op, dict(position)))
 
+    def commit_reset(
+        self,
+        table_id: str,
+        parent: int,
+        position: Mapping[str, JsonValue],
+        writer: CommitWriter,
+        *,
+        retire_all: bool,
+        above: tuple[str, int] | None,
+    ) -> TableVersion:
+        """Commit a streaming table's ``reset`` to ``position``.
+
+        ``retire_all`` (a forced full refresh) retires every live file of ``parent``.
+        In the same transaction it deletes the table's unit records: those of input
+        ``above = (input table id, N)`` with a version above N, or all of them when
+        ``above`` is ``None``, so a reprocessed commit starts again at attempt 1.
+        Raises ``ParentMovedError`` when ``parent`` is not the latest version.
+        """
+        return self._commit(
+            table_id,
+            (),
+            writer,
+            control=(parent, "reset", dict(position)),
+            reset=(retire_all, above),
+        )
+
     def _position_at(
         self, connection: sqlite3.Connection, table_id: str, version: int
     ) -> StreamPosition:
@@ -464,6 +490,7 @@ class LocalTableCatalog:
         replace: tuple[int, dict[str, int], TableLayout | None] | None = None,
         unit: tuple[int, dict[str, int], Mapping[str, JsonValue] | None] | None = None,
         control: tuple[int, ControlOp, dict[str, JsonValue]] | None = None,
+        reset: tuple[bool, tuple[str, int] | None] | None = None,
     ) -> TableVersion:
         with self._write() as connection:
             row = connection.execute(
@@ -530,9 +557,26 @@ class LocalTableCatalog:
                             "position": position,
                         }
                     )
-                data = encode_commit(record)
-                rows, size = rows + added_rows, size + added_bytes
-                file_count += len(files)
+                if reset is not None and reset[0]:
+                    live = connection.execute(
+                        "SELECT key, bytes FROM table_files WHERE table_id = ? "
+                        "AND retired_version IS NULL ORDER BY added_version, key",
+                        (table_id,),
+                    ).fetchall()
+                    record = record.model_copy(update={"retire": tuple(k for k, _ in live)})
+                    data = encode_commit(record, dict(live))
+                    connection.execute(
+                        "UPDATE table_files SET retired_version = ? WHERE table_id = ? "
+                        "AND retired_version IS NULL",
+                        (record.version, table_id),
+                    )
+                    rows, size, file_count = 0, 0, 0
+                else:
+                    data = encode_commit(record)
+                    rows, size = rows + added_rows, size + added_bytes
+                    file_count += len(files)
+                if reset is not None:
+                    _delete_units(connection, name, reset[1])
             else:
                 _, consumes, layout = replace
                 current = _definition_at(connection, table_id, latest, parsed)
@@ -1288,6 +1332,22 @@ def _table_info(row: tuple[object, ...]) -> TableInfo:
             "updated_at": datetime.fromisoformat(updated),
             "append_only": append_only,
         }
+    )
+
+
+def _delete_units(
+    connection: sqlite3.Connection, table_name: str, above: tuple[str, int] | None
+) -> None:
+    """Delete a reset table's unit records: all, or those of one input above version N."""
+    if above is None:
+        connection.execute("DELETE FROM dataflow_units WHERE table_name = ?", (table_name,))
+        return
+    input_id, version = above
+    prefix = f"{input_id}/"
+    connection.execute(
+        "DELETE FROM dataflow_units WHERE table_name = ? AND substr(commit_id, 1, ?) = ? "
+        "AND CAST(substr(commit_id, ?) AS INTEGER) > ?",
+        (table_name, len(prefix), prefix, len(prefix) + 1, version),
     )
 
 

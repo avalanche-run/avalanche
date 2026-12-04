@@ -41,6 +41,8 @@ from avalanche._dataflow import (
     DataflowSpec,
     RefreshInput,
     pending_versions,
+    refuse_unforced_full,
+    reset_streaming_table,
 )
 from avalanche._frames import (
     LAKE_FOLDER_NAME,
@@ -2545,11 +2547,19 @@ class Operator:
             _close_event_queue(event_queue)
             raise
 
-    def refresh_dataflow(self, name: str, *, full: bool = False) -> RefreshAnswer:
-        """Refresh data flow ``name`` now, or queue one follow-up if a refresh runs."""
+    def refresh_dataflow(
+        self, name: str, *, full: bool = False, force: bool = False
+    ) -> RefreshAnswer:
+        """Refresh data flow ``name`` now, or queue one follow-up if a refresh runs.
+
+        A full refresh of a data flow with streaming tables needs ``force``
+        (``FullRefreshRefusedError``): it resets them and reprocesses every input.
+        """
         descriptor = self._registry.resolve(name)
         if descriptor.kind != "dataflow":
             raise DataflowNotFoundError(f"{name} is not a data flow")
+        spec = DataflowSpec.model_validate_json(descriptor.dataflow_spec_json)
+        refuse_unforced_full(spec, full=full, force=force)
         return self._dataflows.trigger(descriptor.display_name, "manual", full=full)
 
     def quarantined_commits(self, table: str | None) -> list[tuple[str, QuarantinedCommit]]:
@@ -2593,6 +2603,42 @@ class Operator:
         commit_id = self._tables.retry_quarantined(table, version, writer)
         logger.info("force-retry %s %s", table, commit_id)
         return commit_id, self._dataflows.trigger(owners[0], "manual")
+
+    def reset_streaming_position(self, table: str, input_version: int) -> int:
+        """Reset streaming table ``table`` to input version N; the reset's version.
+
+        Its position becomes ``through=N``, so the next refresh reprocesses the input
+        commits above N; output rows from them stay (append-only). Refused with
+        ``RefreshRunningError`` while its data flow refreshes.
+        """
+        for descriptor in self._registry.descriptors():
+            if descriptor.kind != "dataflow":
+                continue
+            spec = DataflowSpec.model_validate_json(descriptor.dataflow_spec_json)
+            entry = next((e for e in spec.tables if e.name == table), None)
+            if entry is not None:
+                break
+        else:
+            raise TableNotFoundError(f"no data flow computes table {table!r}")
+        if entry.reads_commits is None:
+            raise ValueError(f"{table!r} does not read input commits: only a reader resets")
+        source = self._tables.table(entry.reads_commits)
+        if not 0 <= input_version <= source.latest_version:
+            raise ValueError(
+                f"input version {input_version} is not in 0..{source.latest_version} "
+                f"of {source.name!r}"
+            )
+        claim = self._dataflows.claim(descriptor.display_name)
+        try:
+            writer = CommitWriter(id=f"w_{uuid4().hex}", run=claim, step="reset", seq=0)
+            version = reset_streaming_table(
+                self._tables, table, source.table_id, input_version, writer
+            )
+        finally:
+            self._dataflows.ended(claim)
+        if version is None:
+            raise ValueError(f"{table!r} has no version yet: nothing to reset")
+        return version
 
     def table_versions(self) -> dict[str, int]:
         """The latest version of every named table."""
@@ -2663,7 +2709,8 @@ class Operator:
             name,
             TriggerKind.SCHEDULED if trigger == "schedule" else TriggerKind.MANUAL,
             run_id=run_id,
-            input=RefreshInput(full=full).model_dump(),
+            # refresh_dataflow refused an unforced full one: a full here is forced.
+            input=RefreshInput(full=full, force=full).model_dump(),
             _refresh=True,
         )
         with self._state_store.transaction() as connection:

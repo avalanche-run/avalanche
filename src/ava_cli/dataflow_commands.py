@@ -35,6 +35,12 @@ def add_dataflow_commands(parser: argparse.ArgumentParser) -> None:
             command.add_argument("name", help="data flow name")
         if name == "refresh":
             command.add_argument("--full", action="store_true", help="recompute every table")
+            command.add_argument(
+                "--force",
+                action="store_true",
+                help="with --full: reset streaming tables and reprocess every input commit "
+                "(agent and vendor calls repeat)",
+            )
             command.add_argument("--wait", action="store_true", help="wait until it ends")
         command.add_argument("--json", action="store_true", help="emit JSON")
         command.add_argument("--connect", default="localhost:7433", metavar="HOST:PORT")
@@ -114,9 +120,20 @@ def _run(args: argparse.Namespace) -> int:
                 )
                 print(json.dumps(_info_json(_find(stub, args.name))))
             else:
-                answer = stub.RefreshDataflow(
-                    pb.RefreshDataflowRequestV2(name=args.name, full=args.full), timeout=30
+                if args.force and not args.full:
+                    raise ValueError("--force only applies with --full")
+                request = pb.RefreshDataflowRequestV2(
+                    name=args.name, full=args.full, force=args.force
                 )
+                try:
+                    answer = stub.RefreshDataflow(request, timeout=30)
+                except grpc.RpcError as exc:
+                    if exc.code() != grpc.StatusCode.FAILED_PRECONDITION or not (
+                        exc.details().startswith("full_refresh_refused")
+                    ):
+                        raise
+                    print(exc.details(), file=sys.stderr)
+                    return 2
                 if args.json:
                     print(
                         json.dumps(

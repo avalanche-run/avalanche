@@ -53,6 +53,10 @@ service OperatorServiceV2 {
   // Refresh a data flow now. When a refresh is already running, queue one
   // follow-up refresh instead (any number of requests queue exactly one).
   rpc RefreshDataflow(RefreshDataflowRequestV2) returns (RefreshDataflowResponseV2);
+  // Reset a streaming table to an input version: the next refresh reprocesses the
+  // input commits above it (output rows from them stay). Refused while its data
+  // flow refreshes (FAILED_PRECONDITION).
+  rpc ResetPosition(ResetPositionRequest) returns (ResetPositionResponse);
   // Every discovered data flow: its triggers, state, tables and last refreshes.
   // Enable or disable its schedule and on_commit triggers with SetScheduleEnabled.
   rpc ListDataflows(ListDataflowsRequestV2) returns (ListDataflowsResponseV2);
@@ -475,6 +479,18 @@ message StartRunResponseV2 {
 message RefreshDataflowRequestV2 {
   string name = 1;
   bool full = 2; // recompute every table, even those whose inputs did not change
+  // allow a full refresh to reset and reprocess streaming tables; without it such a
+  // refresh is refused (FAILED_PRECONDITION, details start "full_refresh_refused")
+  bool force = 3;
+}
+
+message ResetPositionRequest {
+  string table = 1; // the streaming table
+  int64 input_version = 2; // every input commit up to this one counts as done
+}
+
+message ResetPositionResponse {
+  int64 version = 1; // the table version of the reset commit
 }
 
 message RefreshDataflowResponseV2 {

@@ -186,11 +186,11 @@ def _append(
     replace that changes the schema first makes the new schema current.
     """
     version = record.version
-    if record.op in CONTROL_OPS:
+    if record.op in CONTROL_OPS and not record.retire:
         # A position change without data: no snapshot, the same metadata as the parent.
         _write_metadata(folder, version, metadata)
         return metadata
-    replace = record.op == "replace"
+    replace = record.op == "replace" or bool(record.retire)  # a forced reset empties it
     if replace and definition.schema_sha256 != metadata.properties.get(_SCHEMA_PROPERTY):
         schema_id = max(known.schema_id for known in metadata.schemas) + 1
         new_schema = _iceberg_schema(definition).model_copy(update={"schema_id": schema_id})

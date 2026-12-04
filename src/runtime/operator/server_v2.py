@@ -22,7 +22,7 @@ import grpc
 from pydantic_core import to_jsonable_python
 from ulid import ULID
 
-from avalanche._dataflow import DataflowNotFoundError, DataflowSpec
+from avalanche._dataflow import DataflowError, DataflowNotFoundError, DataflowSpec
 from avalanche._frames import MAX_PREVIEW_ROWS, FrameRef
 from avalanche._tables import NotQuarantinedError, TableNotFoundError
 from avalanche.integrations.providers import (
@@ -1359,11 +1359,15 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         if not request.name:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, "name is required")
         try:
-            answer = self._op.refresh_dataflow(request.name, full=request.full)
+            answer = self._op.refresh_dataflow(
+                request.name, full=request.full, force=request.force
+            )
         except AmbiguousWorkflow as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, _ambiguous_detail(exc))
         except (UnknownWorkflow, DataflowNotFoundError) as exc:
             context.abort(grpc.StatusCode.NOT_FOUND, exc.args[0])
+        except DataflowError as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
         return pb.RefreshDataflowResponseV2(
             run_id=answer.run_id, queued_follow_up=answer.queued_follow_up
         )
@@ -1399,6 +1403,17 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         return pb.RetryInputCommitResponseV2(
             commit_id=commit_id, run_id=answer.run_id, queued_follow_up=answer.queued_follow_up
         )
+
+    def ResetPosition(self, request, context):  # noqa: N802
+        try:
+            version = self._op.reset_streaming_position(request.table, request.input_version)
+        except TableNotFoundError as exc:
+            context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
+        except DataflowError as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+        except ValueError as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        return pb.ResetPositionResponse(version=version)
 
     def ListDataflows(self, request, context):  # noqa: N802
         response = pb.ListDataflowsResponseV2()

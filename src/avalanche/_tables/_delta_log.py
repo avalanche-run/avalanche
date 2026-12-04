@@ -122,19 +122,24 @@ def encode_commit(
     }
     if record.op in CONTROL_OPS:
         # A position change without data: commitInfo only, so outside readers see
-        # the same rows at this version as at its parent.
-        if record.add or record.retire or retired_bytes or schema_change:
+        # the same rows at this version as at its parent. A forced full refresh's
+        # ``reset`` is the one control op that also retires (removes) every live file.
+        if record.add or schema_change or (record.op != "reset" and record.retire):
             raise ValueError(f"a {record.op} commit carries no files")
+        sizes = dict(retired_bytes or {})
+        if set(sizes) != set(record.retire):
+            raise ValueError("retired_bytes must give the size of exactly the retired files")
         return _lines(
             {
                 "commitInfo": {
                     "avalanche": ours,
-                    "isBlindAppend": True,
+                    "isBlindAppend": not record.retire,
                     "operation": f"AVALANCHE {record.op.upper()}",
                     "operationParameters": {},
                     "timestamp": millis,
                 }
-            }
+            },
+            *(_remove(key, sizes[key], millis) for key in record.retire),
         )
     if not replace and (record.op != "append" or record.retire):
         raise ValueError(f"only appends and replaces are log entries, not {record.op!r}")
@@ -167,17 +172,7 @@ def encode_commit(
         if protocol != protocol_of(old.delta_schema) and protocol["minReaderVersion"] == 3:
             actions.append({"protocol": protocol})
         actions.append(_metadata(new, append_only=False))
-    actions.extend(
-        {
-            "remove": {
-                "dataChange": True,
-                "deletionTimestamp": millis,
-                "path": key,
-                "size": sizes[key],
-            }
-        }
-        for key in record.retire
-    )
+    actions.extend(_remove(key, sizes[key], millis) for key in record.retire)
     actions.extend(
         {
             "add": {
@@ -193,6 +188,12 @@ def encode_commit(
         for added in record.add
     )
     return _lines(*actions)
+
+
+def _remove(key: str, size: int, millis: int) -> Action:
+    return {
+        "remove": {"dataChange": True, "deletionTimestamp": millis, "path": key, "size": size}
+    }
 
 
 def decode_commit(table_id: str, version: int, data: bytes) -> CommitRecord:

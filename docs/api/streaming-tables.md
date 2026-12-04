@@ -85,6 +85,26 @@ def support():
   `localhost:7433`). A version that is not quarantined is refused with
   `NotQuarantinedError` and nothing changes.
 
+## Full refresh and reset
+
+A streaming table never recomputes on its own: its rows come from calls you may
+not want to repeat (agents, paid vendors).
+
+- `ava dataflow refresh NAME --full` is refused (exit code 2) when the data flow
+  has streaming tables. `--full --force` resets each streaming table, which
+  removes all its rows, then reprocesses every input commit: every agent and
+  vendor call happens again. Outside readers (Delta Lake, Iceberg) see an empty
+  table at the reset version and only the new rows after it.
+- `ava table reset TABLE --input-version N` marks the input commits up to N as
+  done and the ones above N as pending, so the next refresh reprocesses exactly
+  N+1 onward. Rows already written from inputs above N **stay**: a streaming
+  table is append-only, so those inputs' rows may appear twice. Commits
+  quarantined at or below N stay quarantined; their attempt counts above N
+  start again at 1.
+- A reset needs the data flow idle: while a refresh runs it is refused; try
+  again when the refresh ends. Triggers that arrive during a reset queue one
+  follow-up refresh.
+
 ## Sources
 
 - A source has no `ava.NewCommit` parameter. It is a generator with one

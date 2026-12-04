@@ -61,6 +61,8 @@ from .step_interface import (
 if TYPE_CHECKING:
     import pyarrow as pa
 
+    from ._tables._host import TableCatalog
+
 logger = logging.getLogger(__name__)
 
 type TableKind = Literal["table", "streaming_table"]
@@ -169,6 +171,83 @@ def group_label(input_id: str, group: list[int]) -> str:
 
 class DataflowNotFoundError(LookupError):
     """No data flow has the given name."""
+
+
+class DataflowError(RuntimeError):
+    """A data-flow operation is refused in the data flow's current state."""
+
+
+class FullRefreshRefusedError(DataflowError):
+    """A full refresh of a data flow with streaming tables was asked without ``force``."""
+
+
+class RefreshRunningError(DataflowError):
+    """The operation needs the data flow idle, and a refresh is running."""
+
+
+def refuse_unforced_full(spec: DataflowSpec, *, full: bool, force: bool) -> None:
+    """Refuse a full refresh that would reprocess streaming tables unless forced.
+
+    A forced one resets every streaming table and calls its code (agents, vendors)
+    again for every input commit, so it must be asked for explicitly.
+    """
+    streaming = [e.name for e in spec.tables if e.kind == "streaming_table"]
+    if full and streaming and not force:
+        raise FullRefreshRefusedError(
+            f"full_refresh_refused: a full refresh of {spec.name!r} resets the streaming "
+            f"tables {streaming} and reprocesses every input commit (agent and vendor "
+            "calls repeat); ask again with --full --force"
+        )
+
+
+def reset_streaming_table(
+    catalog: TableCatalog,
+    table_name: str,
+    input_id: str | None,
+    through: int | None,
+    writer: CommitWriter,
+) -> int | None:
+    """Commit one ``reset`` of a streaming table; the new version, or ``None`` if empty.
+
+    ``through=None`` (a forced full refresh): an empty position and every live file
+    retired, so every input commit is pending again. ``through=N`` (reset to a
+    version, a reader only): position ``through=N``, nothing above it done, the
+    quarantined versions up to N kept; later output rows stay (append-only).
+    Unit records above the reset point are deleted in the same commit.
+    """
+    try:
+        info = catalog.table(table_name)
+    except TableNotFoundError:
+        return None
+    while True:
+        parent = catalog.table(table_name).latest_version
+        if parent == 0:
+            return None
+        position = StreamPosition(value={})
+        above = None
+        if through is not None:
+            current = catalog.position_of(info.table_id, parent).value
+            if input_id is None or isinstance(current, SourceValue):
+                raise DataflowDefinitionError(
+                    f"{table_name!r} is a source: only a reader resets to an input version"
+                )
+            done = current.get(input_id, InputDone())
+            kept = tuple(v for v in done.quarantined if v <= through)
+            position = StreamPosition(
+                value={**current, input_id: InputDone(through=through, quarantined=kept)}
+            )
+            above = (input_id, through)
+        try:
+            return catalog.commit_reset(
+                info.table_id,
+                parent,
+                position.as_record(),
+                writer,
+                retire_all=through is None,
+                above=above,
+            ).version
+        except ParentMovedError:
+            continue
 
 
 class DataflowTableSpec(BaseModel):
@@ -497,6 +576,8 @@ class RefreshInput(BaseModel):
 
     full: bool = False
     """Recompute every table, even those whose inputs did not change."""
+    force: bool = False
+    """Allow a full refresh to reset and reprocess the streaming tables."""
 
 
 def unchanged_reason(version: int) -> str:
@@ -575,8 +656,11 @@ class DataflowWorkflow(Workflow):
         refresh is full, one read of its latest commit record; no data file is read.
         """
         refresh = RefreshInput.model_validate(input_value or {})
+        refuse_unforced_full(self.dataflow_spec, full=refresh.full, force=refresh.force)
         scope = require_table_scope()
         catalog = scope.catalog
+        if refresh.full:
+            self._reset_streaming()
         reads = {
             function.name: {
                 read.table.name: catalog.hold(
@@ -618,6 +702,27 @@ class DataflowWorkflow(Workflow):
             self.node_slugs[entry.node_id]: entry.name for entry in self.dataflow_spec.tables
         }
         self._prepared = True
+
+    def _reset_streaming(self) -> None:
+        """A forced full refresh: one ``reset`` per streaming table, retiring its files.
+
+        Committed before planning, so the plan finds every input commit pending.
+        Cost per streaming table: one table lookup and one commit.
+        """
+        scope = require_table_scope()
+        for function in self.table_functions:
+            if function.kind != "streaming_table":
+                continue
+            writer = CommitWriter(
+                id=_writer_id(scope.run_id, function.name, "full_reset"),
+                run=scope.run_id,
+                step="full_reset",
+                seq=0,
+            )
+            input_id = (
+                None if function.source else scope.registered(function.commit_read.table).id
+            )
+            reset_streaming_table(scope.catalog, function.name, input_id, None, writer)
 
     def _plan_streaming(self) -> dict[str, bool]:
         """Fill each streaming table's mapped step: its pending input commits, grouped.

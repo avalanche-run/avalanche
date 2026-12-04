@@ -131,6 +131,11 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.RefreshDataflowRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.RefreshDataflowResponseV2.FromString,
                 _registered_method=True)
+        self.ResetPosition = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/ResetPosition',
+                request_serializer=operator__pb2.ResetPositionRequest.SerializeToString,
+                response_deserializer=operator__pb2.ResetPositionResponse.FromString,
+                _registered_method=True)
         self.ListDataflows = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/ListDataflows',
                 request_serializer=operator__pb2.ListDataflowsRequestV2.SerializeToString,
@@ -350,6 +355,15 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ResetPosition(self, request, context):
+        """Reset a streaming table to an input version: the next refresh reprocesses the
+        input commits above it (output rows from them stay). Refused while its data
+        flow refreshes (FAILED_PRECONDITION).
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def ListDataflows(self, request, context):
         """Every discovered data flow: its triggers, state, tables and last refreshes.
         Enable or disable its schedule and on_commit triggers with SetScheduleEnabled.
@@ -546,6 +560,11 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.RefreshDataflow,
                     request_deserializer=operator__pb2.RefreshDataflowRequestV2.FromString,
                     response_serializer=operator__pb2.RefreshDataflowResponseV2.SerializeToString,
+            ),
+            'ResetPosition': grpc.unary_unary_rpc_method_handler(
+                    servicer.ResetPosition,
+                    request_deserializer=operator__pb2.ResetPositionRequest.FromString,
+                    response_serializer=operator__pb2.ResetPositionResponse.SerializeToString,
             ),
             'ListDataflows': grpc.unary_unary_rpc_method_handler(
                     servicer.ListDataflows,
@@ -1099,6 +1118,33 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/RefreshDataflow',
             operator__pb2.RefreshDataflowRequestV2.SerializeToString,
             operator__pb2.RefreshDataflowResponseV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ResetPosition(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/ResetPosition',
+            operator__pb2.ResetPositionRequest.SerializeToString,
+            operator__pb2.ResetPositionResponse.FromString,
             options,
             channel_credentials,
             insecure,

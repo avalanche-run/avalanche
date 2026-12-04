@@ -154,6 +154,23 @@ class TableCatalog(Protocol):
         """Commit a position change without files on ``parent`` (the latest version)."""
         ...
 
+    def commit_reset(
+        self,
+        table_id: str,
+        parent: int,
+        position: Mapping[str, JsonValue],
+        writer: CommitWriter,
+        *,
+        retire_all: bool,
+        above: tuple[str, int] | None,
+    ) -> TableVersion:
+        """Commit ``reset`` to ``position`` on ``parent``; ``retire_all`` removes live files.
+
+        The table's unit records above the reset point go with it (``above`` =
+        input id and N, or ``None`` for all).
+        """
+        ...
+
     def hold(self, holder: str, table_id: str, run_id: str, version: int | None) -> int:
         """The version ``holder`` reads: its pin (taken now at the latest) or ``version``."""
         ...

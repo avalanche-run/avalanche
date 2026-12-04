@@ -969,7 +969,7 @@ export class GrpcWebOperatorApi implements OperatorApi {
   }
 
   async refreshDataflow(name: string, full = false): Promise<DataflowRefreshAnswer> {
-    const answer = await this.client.refreshDataflow({ name, full }).response;
+    const answer = await this.client.refreshDataflow({ name, full, force: false }).response;
     return { runId: answer.runId, queuedFollowUp: answer.queuedFollowUp };
   }
 

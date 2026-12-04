@@ -1121,6 +1121,35 @@ export interface RefreshDataflowRequestV2 {
      * @generated from protobuf field: bool full = 2
      */
     full: boolean; // recompute every table, even those whose inputs did not change
+    /**
+     * allow a full refresh to reset and reprocess streaming tables; without it such a
+     * refresh is refused (FAILED_PRECONDITION, details start "full_refresh_refused")
+     *
+     * @generated from protobuf field: bool force = 3
+     */
+    force: boolean;
+}
+/**
+ * @generated from protobuf message avalanche.operator.ResetPositionRequest
+ */
+export interface ResetPositionRequest {
+    /**
+     * @generated from protobuf field: string table = 1
+     */
+    table: string; // the streaming table
+    /**
+     * @generated from protobuf field: int64 input_version = 2
+     */
+    inputVersion: string; // every input commit up to this one counts as done
+}
+/**
+ * @generated from protobuf message avalanche.operator.ResetPositionResponse
+ */
+export interface ResetPositionResponse {
+    /**
+     * @generated from protobuf field: int64 version = 1
+     */
+    version: string; // the table version of the reset commit
 }
 /**
  * @generated from protobuf message avalanche.operator.RefreshDataflowResponseV2
@@ -6285,13 +6314,15 @@ class RefreshDataflowRequestV2$Type extends MessageType<RefreshDataflowRequestV2
     constructor() {
         super("avalanche.operator.RefreshDataflowRequestV2", [
             { no: 1, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "full", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 2, name: "full", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "force", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<RefreshDataflowRequestV2>): RefreshDataflowRequestV2 {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.name = "";
         message.full = false;
+        message.force = false;
         if (value !== undefined)
             reflectionMergePartial<RefreshDataflowRequestV2>(this, message, value);
         return message;
@@ -6306,6 +6337,9 @@ class RefreshDataflowRequestV2$Type extends MessageType<RefreshDataflowRequestV2
                     break;
                 case /* bool full */ 2:
                     message.full = reader.bool();
+                    break;
+                case /* bool force */ 3:
+                    message.force = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6325,6 +6359,9 @@ class RefreshDataflowRequestV2$Type extends MessageType<RefreshDataflowRequestV2
         /* bool full = 2; */
         if (message.full !== false)
             writer.tag(2, WireType.Varint).bool(message.full);
+        /* bool force = 3; */
+        if (message.force !== false)
+            writer.tag(3, WireType.Varint).bool(message.force);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6335,6 +6372,108 @@ class RefreshDataflowRequestV2$Type extends MessageType<RefreshDataflowRequestV2
  * @generated MessageType for protobuf message avalanche.operator.RefreshDataflowRequestV2
  */
 export const RefreshDataflowRequestV2 = new RefreshDataflowRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ResetPositionRequest$Type extends MessageType<ResetPositionRequest> {
+    constructor() {
+        super("avalanche.operator.ResetPositionRequest", [
+            { no: 1, name: "table", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "input_version", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ResetPositionRequest>): ResetPositionRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.table = "";
+        message.inputVersion = "0";
+        if (value !== undefined)
+            reflectionMergePartial<ResetPositionRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ResetPositionRequest): ResetPositionRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string table */ 1:
+                    message.table = reader.string();
+                    break;
+                case /* int64 input_version */ 2:
+                    message.inputVersion = reader.int64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ResetPositionRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string table = 1; */
+        if (message.table !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.table);
+        /* int64 input_version = 2; */
+        if (message.inputVersion !== "0")
+            writer.tag(2, WireType.Varint).int64(message.inputVersion);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.ResetPositionRequest
+ */
+export const ResetPositionRequest = new ResetPositionRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ResetPositionResponse$Type extends MessageType<ResetPositionResponse> {
+    constructor() {
+        super("avalanche.operator.ResetPositionResponse", [
+            { no: 1, name: "version", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ResetPositionResponse>): ResetPositionResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.version = "0";
+        if (value !== undefined)
+            reflectionMergePartial<ResetPositionResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ResetPositionResponse): ResetPositionResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* int64 version */ 1:
+                    message.version = reader.int64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ResetPositionResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* int64 version = 1; */
+        if (message.version !== "0")
+            writer.tag(1, WireType.Varint).int64(message.version);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.ResetPositionResponse
+ */
+export const ResetPositionResponse = new ResetPositionResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class RefreshDataflowResponseV2$Type extends MessageType<RefreshDataflowResponseV2> {
     constructor() {
@@ -11245,6 +11384,7 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "GetIntegrationIcon", options: {}, I: GetIntegrationIconRequestV2, O: IntegrationIconV2 },
     { name: "SetScheduleEnabled", options: {}, I: SetScheduleEnabledRequestV2, O: FlowInfoV2 },
     { name: "RefreshDataflow", options: {}, I: RefreshDataflowRequestV2, O: RefreshDataflowResponseV2 },
+    { name: "ResetPosition", options: {}, I: ResetPositionRequest, O: ResetPositionResponse },
     { name: "ListDataflows", options: {}, I: ListDataflowsRequestV2, O: ListDataflowsResponseV2 },
     { name: "ListQuarantine", options: {}, I: ListQuarantineRequestV2, O: ListQuarantineResponseV2 },
     { name: "RetryInputCommit", options: {}, I: RetryInputCommitRequestV2, O: RetryInputCommitResponseV2 },

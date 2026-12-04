@@ -101,6 +101,43 @@ def add_table_commands(table: argparse.ArgumentParser) -> None:
         command.add_argument("--json", action="store_true", help="print JSON")
         add_state_db_argument(command)
 
+    reset = commands.add_parser(
+        "reset",
+        help="reset a streaming table to an input version; refused while a refresh runs",
+        description=(
+            "Count every input commit up to N as done and the ones above N as pending, "
+            "so the next refresh reprocesses them. Output rows already written from "
+            "inputs above N stay (streaming tables are append-only), so they may appear "
+            "twice. Needs the running operator."
+        ),
+    )
+    reset.add_argument("name", metavar="NAME", help="streaming table name")
+    reset.add_argument(
+        "--input-version", type=_whole_number("input version"), required=True, metavar="N"
+    )
+    reset.add_argument("--connect", default="localhost:7433", metavar="HOST:PORT")
+    reset.set_defaults(handler=_run_reset)
+
+
+def _run_reset(args: argparse.Namespace) -> int:
+    import grpc
+
+    from runtime.operator.proto import operator_pb2 as pb
+    from runtime.operator.proto import operator_pb2_grpc as pb_grpc
+
+    request = pb.ResetPositionRequest(table=args.name, input_version=args.input_version)
+    try:
+        with grpc.insecure_channel(args.connect) as channel:
+            answer = pb_grpc.OperatorServiceV2Stub(channel).ResetPosition(request, timeout=30)
+    except grpc.RpcError as exc:
+        print(f"ava table reset: {exc.details()}", file=sys.stderr)
+        return 1
+    print(
+        f"reset {args.name} to input version {args.input_version} (version "
+        f"{answer.version}); the next refresh reprocesses the input commits above it"
+    )
+    return 0
+
 
 def _run_ls(args: argparse.Namespace) -> int:
     def ls(catalog: LocalTableCatalog) -> int:
