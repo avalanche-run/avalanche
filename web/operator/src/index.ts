@@ -97,6 +97,8 @@ export { submittedRunInput } from "./workflowInput";
 export { liveAgentTrace, recordedAgentTrace } from "./agentTrace/recorded";
 export type { RecordedAgentTrace } from "./agentTrace/recorded";
 export type * from "./machine";
+// The statuses a host may retry a machine run from a state in (the fresh-start rule).
+export { MACHINE_RETRY_FROM_STATUSES } from "./machine";
 // Machine run pieces, for hosts composing the run page (the console port).
 export {
   MachineRunActions,

@@ -144,6 +144,11 @@ export interface MachineStateEntry {
    * recorded before hosts kept it, which a retry from the entry cannot use.
    */
   data?: { payload: JsonValue };
+  /**
+   * Set by a host that keeps every entry's data without returning it on this read
+   * (Delta): the entry can be retried from although `data` is absent.
+   */
+  data_recorded?: boolean;
 }
 /** One run of a state entry's hooks: its entry hook (undefined), reaction M, or its exit hook. */
 export type HookRun = number | "exit";

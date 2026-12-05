@@ -410,8 +410,13 @@ Only the key's newest run can be retried, and only while it is `failed` or
 `entry_not_visited` (a state entry the run never reached), or `state_missing`
 (the state is no longer in the definition). A run recorded before Avalanche
 kept each state's data offers only its last state
-(`entry_data_not_recorded` for the others). Retry from a state is on the local
-operator; Avalanche Cloud support follows.
+(`entry_data_not_recorded` for the others).
+
+On Avalanche Cloud, `delta machine retry RUN_ID --from N` does the same (leave out
+`--from` for the last state), and the run page offers **Retry from this state** on
+each state entry. Over the API it is `POST
+/v1/orgs/{org}/projects/{project}/machines/{machine}/instances/{key}/retries` with
+`{"run_id": ..., "entry": N}`, both optional.
 
 Key-to-run identity survives the expiry of terminal evidence under the host's
 normal retention policy: reads return `read_state="expired"`, not an empty

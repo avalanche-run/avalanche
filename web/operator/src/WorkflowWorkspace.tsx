@@ -1,5 +1,5 @@
 import { capText } from "./capText";
-import type { HookRun } from "./machine";
+import type { HookRun, MachineStateEntry } from "./machine";
 import {
   type CSSProperties,
   type ReactNode,
@@ -1141,10 +1141,10 @@ export function WorkflowWorkspaceSurface({
               // from; the run's last entry always can (its data is the run's current data).
               disabled={
                 (entryRetry?.runId === machineRunId && entryRetry.busy) ||
-                (stateEntry.data === undefined && stateEntry.entry !== machineInstance.entry)
+                (!entryDataRecorded(stateEntry) && stateEntry.entry !== machineInstance.entry)
               }
               title={
-                stateEntry.data === undefined && stateEntry.entry !== machineInstance.entry
+                !entryDataRecorded(stateEntry) && stateEntry.entry !== machineInstance.entry
                   ? "This state's data was recorded before retries from a state; retry from the last state"
                   : "Start a new run of this key in this state, with the data it was entered with"
               }
@@ -1930,4 +1930,9 @@ export function WorkflowWorkspace({
       />
     </IntegrationsProvider>
   );
+}
+
+/** Whether the host kept the data a state entry was entered with, so it can be retried from. */
+function entryDataRecorded(entry: MachineStateEntry): boolean {
+  return entry.data !== undefined || entry.data_recorded === true;
 }
