@@ -321,7 +321,7 @@ With PredictRLM, `ava.File` and `ava.Workspace` inputs are mounted in the agent 
 
 ## Errors
 
-Import agent errors from `avalanche.agent`. `AgentStepError` and `AgentStepExecutionError` are separate direct `RuntimeError` subclasses; `AgentStepCallError` subclasses `AgentStepError`, and `AgentOutputError` subclasses `AgentStepExecutionError`.
+Import agent errors from `avalanche.agent`. `AgentStepError` and `AgentStepExecutionError` are separate direct `RuntimeError` subclasses; `AgentStepCallError` subclasses `AgentStepError`; `AgentOutputError` and `AgentDeclaredFailureError` subclass `AgentStepExecutionError`, and `AgentDeclaredFailureError` is also an `ava.NonRetryableError`.
 
 | Error | Caller-visible condition |
 | --- | --- |
@@ -330,6 +330,7 @@ Import agent errors from `avalanche.agent`. `AgentStepError` and `AgentStepExecu
 | `TypeError` | Missing/invalid signature, outputless signature, invalid skills/tools declaration, or forbidden workflow-default keys. Signature validation may occur during workflow metadata resolution or the first agent call rather than decoration. |
 | Dependency construction errors | Invalid upstream options or incompatible skill/tool configuration. Predictor construction occurs before the call's execution-error wrapper, so these propagate directly. |
 | `AgentOutputError` | The runtime's outputs do not match the signature: a field is missing or has the wrong type, or a PredictRLM `ava.File` output cannot be read back. Raised after the invocation's trace is recorded; no evaluation is submitted. Signature mismatches chain the Pydantic `ValidationError` as their cause. |
+| `AgentDeclaredFailureError` | The agent called the built-in `fail_step(reason)` tool, offered on every agent step unless `allow_failure=False`. The runtime stops the run, the trace ends with stop reason `ended_by_tool`, and `reason` holds the agent's text. Its `code` is `agent_declared_failure`; the step is not retried. |
 | `AgentStepExecutionError` | Ordinary exception from the predictor's asynchronous call. Includes step/signature identity and input type names; chains the original exception as its cause. |
 | `asyncio.CancelledError` | Cancellation propagates without conversion. |
 

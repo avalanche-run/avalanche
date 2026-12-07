@@ -293,7 +293,10 @@ async def test_a_session_maps_onto_outputs_turns_and_live_events(replay):
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
     assert options.tools == []
-    assert options.allowed_tools == ["mcp__avalanche__lookup_bonus"]
+    assert options.allowed_tools == [
+        "mcp__avalanche__lookup_bonus",
+        "mcp__avalanche__fail_step",
+    ]
     schema = options.output_format["schema"]
     assert schema["properties"]["total"] == {"title": "Total", "type": "integer"}
     assert schema["properties"]["run_summary"]["type"] == "string"

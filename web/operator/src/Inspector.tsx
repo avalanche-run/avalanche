@@ -132,6 +132,11 @@ type NodeSourceState = {
   | { status: "error"; error: string }
 );
 
+// Labels for failure codes a step's error names itself by; other codes show as words.
+const ERROR_CODE_LABELS: Readonly<Record<string, string>> = {
+  agent_declared_failure: "Agent declared failure",
+  decision_timeout: "Decision timed out",
+};
 const DETAIL_CACHE_MAX_ENTRIES = 8;
 const NO_INTEGRATIONS: IntegrationDeclaration[] = [];
 
@@ -1006,6 +1011,11 @@ function AgentAndStepInspector({
                   </p>
                 ))}
               </div>
+            )}
+            {node?.status === "failed" && node.errorCode && (
+              <p className="node-error-code mt-2 mb-0 text-[9px] font-semibold text-danger uppercase">
+                {ERROR_CODE_LABELS[node.errorCode] ?? node.errorCode.replaceAll("_", " ")}
+              </p>
             )}
             {node?.error && (
               <p

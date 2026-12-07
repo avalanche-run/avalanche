@@ -35,6 +35,7 @@ ava.agent_step(
     evaluations=None,
     retries=7,
     on_uncertain="retry",
+    allow_failure=True,
 )
 ```
 
@@ -48,6 +49,7 @@ ava.agent_step(
 | `evaluations` | `ava.Evaluations` | `None` | Judgments recorded on each successful call. See [evaluations.md](evaluations.md). |
 | `retries` | `int >= 0` | `7` | Extra executions of the whole step after a failure. Capped at 7 (8 attempts). |
 | `on_uncertain` | `"retry"`, `"hold"`, `"fail"` | `"retry"` | What to do when the step raises `ava.OutcomeUnknownError`. |
+| `allow_failure` | `bool` | `True` | Offer the agent a `fail_step(reason)` tool to say it cannot do the task. See [Declaring failure](#declaring-failure). |
 
 Model, iteration limits, sandbox and similar settings are **not** step options: they belong
 to the runtime. `ava.agent_step(Sig, lm="...")` raises
@@ -141,7 +143,8 @@ Inside a workflow body, `ava.agent.step` creates an agent node without a functio
 
 ```python
 ava.agent.step(Signature, inputs={"text": some_future}, slug=None, runtime=None, tools=(),
-               skills=(), integrations=(), evaluations=None, retries=7, on_uncertain="retry")
+               skills=(), integrations=(), evaluations=None, retries=7, on_uncertain="retry",
+               allow_failure=True)
 ava.agent.step.map(Signature, items, max_items=None, fail_fast=True, slug=None, ..., **broadcast)
 ```
 
@@ -174,6 +177,34 @@ have happened. Agent runtimes never raise it themselves; raise it from the step 
 
 Details: [../orchestration/retries.md](../orchestration/retries.md).
 
+### Declaring failure
+
+Every agent step offers its agent a `fail_step(reason)` tool, next to the step's own tools.
+An agent that cannot do the task (a required input is missing, unreadable or contradictory)
+calls it instead of inventing an answer that fits the signature.
+
+- The run stops at once. The step fails with `ava.agent.AgentDeclaredFailureError`, whose
+  `reason` is the agent's text. It is an `ava.NonRetryableError`, so the step is **not
+  retried**: another attempt on the same inputs would reach the same verdict.
+- The tool tells the model to call it only when the task cannot be done, not when it is unsure.
+  A blank reason, or one over 2,000 characters, is refused back to the agent, which can try again.
+- The step and run show Failed with the code `agent_declared_failure`: "Agent declared failure"
+  above the reason in the operator UI, "The agent in step X declared failure" in
+  `ava run list`, and `error_code` in `ava run show`. The trace ends with stop reason
+  `ended_by_tool`, and its last turn shows the `fail_step` call.
+- To handle it, catch the error in the step body and return a fallback:
+
+  ```python
+  try:
+      result = await agent(ticket=ticket)
+  except ava.agent.AgentDeclaredFailureError as failure:
+      return Triage(category="other", summary=f"needs a person: {failure.reason}")
+  ```
+
+- In a `.map`, only that item fails, as with any error; `fail_fast=False` keeps the others.
+- `allow_failure=False` removes the tool, for a step that must always answer. The name
+  `fail_step` is reserved while the tool is offered: a step tool with that name is refused.
+
 ### Errors
 
 | Error | Base | When |
@@ -182,6 +213,7 @@ Details: [../orchestration/retries.md](../orchestration/retries.md).
 | `ava.agent.AgentStepCallError` | `AgentStepError` | The agent was called a second time in one execution. |
 | `ava.agent.AgentStepExecutionError` | `RuntimeError` | The agent call failed (model, CLI, SDK, limits). |
 | `ava.agent.AgentOutputError` | `AgentStepExecutionError` | The outputs do not match the signature. |
+| `ava.agent.AgentDeclaredFailureError` | `AgentStepExecutionError`, `ava.NonRetryableError` | The agent called `fail_step`; `reason` holds why. Not retried. |
 
 ## Example
 

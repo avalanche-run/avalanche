@@ -273,6 +273,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | `AgentStepCallError: agent step '...' called its agent more than once` | Two `await agent(...)` in one step. | Two agent steps. |
 | Warning `finished without calling its agent`, no trace | The step body returned before awaiting the agent. | Fine for a guard (empty input). Otherwise call it once, or make it an `@ava.step`. |
 | `AgentStepError: ... missing input fields ['x']; unexpected input fields ['y']` | The agent call's keywords do not match the signature's input fields. | Pass every input field by its exact name. |
+| `AgentDeclaredFailureError: ... the agent declared failure: <reason>` (no retry) | The agent called `fail_step`: it judged the task impossible with these inputs. | Read the reason; fix the input, or catch the error for a fallback. |
 | `AgentOutputError` (then retries) | The model's outputs do not match the signature types (strict). | Simplify the output types, describe fields with `desc`, check the trace. |
 | `The JSPI backend does not support host directory mounts` | A PredictRLM step with `ava.File`/`ava.Workspace` fields on the default sandbox. | `interpreter=ava.agent.DirectPythonBackend()` or `sandbox_backend="sbx"`. |
 | `runs on PredictRLM, which does not support ava.agent.Skill yet` (when the step runs) | `skills=[ava.agent.Skill]` on PredictRLM. | Use Claude or OpenAI, or `PredictRLM(skills=[...])`. |

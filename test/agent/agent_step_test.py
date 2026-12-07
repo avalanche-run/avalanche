@@ -17,6 +17,7 @@ from pydantic import BaseModel, ValidationError
 
 import avalanche as ava
 from avalanche.agent import AgentStepError, AgentStepExecutionError, capture_agent_evidence
+from avalanche.agent.steps import fail_step
 from avalanche.runtimes import PredictRLM
 
 predict_rlm_runtime = importlib.import_module("avalanche.runtimes.predict_rlm.runtime")
@@ -166,7 +167,8 @@ async def test_tools_without_a_name_reach_the_predictor(monkeypatch):
 
     await agent(person=Person(id=1, name="Ada"))
 
-    assert built == [tuple(tools)]
+    # Every agent step is also offered fail_step, last.
+    assert built == [(*tools, fail_step)]
 
 
 @pytest.mark.asyncio

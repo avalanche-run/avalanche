@@ -306,6 +306,7 @@ function applyEnvelope(
               stepIo: changed.stepIo,
               reusedFromRunId: changed.reusedFromRunId,
               skipReason: changed.skipReason,
+              errorCode: changed.errorCode,
               attempt: changed.attempt,
               maxAttempts: changed.maxAttempts,
               lastAttemptError: changed.lastAttemptError,

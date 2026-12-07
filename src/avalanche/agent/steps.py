@@ -127,9 +127,6 @@ class AgentDeclaredFailureError(AgentStepExecutionError, NonRetryableError):
 
 _FAIL_STEP = "fail_step"
 _FAIL_STEP_REASON_LIMIT = 2000
-# Off until the declared-failure path is proven end to end; nothing outside
-# Avalanche's own proofs sets it.
-_OFFER_FAIL_STEP = False
 
 
 def fail_step(reason: str) -> str:
@@ -271,8 +268,11 @@ class Agent:
         tools: tuple[Callable[..., Any], ...] = (),
         skills: Sequence[Skill] = (),
         integration_tools: tuple[IntegrationTool, ...] = (),
+        allow_failure: bool = True,
     ) -> None:
         self._signature_declaration = signature
+        # Whether the agent is offered fail_step; the step checked the name is free.
+        self._allow_failure = allow_failure
         self._step_name = step_name
         # PredictRLM when no runtime is given; built lazily, so nothing loads here.
         self._runtime = runtime
@@ -389,12 +389,7 @@ class Agent:
                 )
                 for tool in self._integration_tools
             )
-            if _OFFER_FAIL_STEP:
-                if any(tool.name == _FAIL_STEP for tool in tools):
-                    raise AgentStepError(
-                        f"agent step {self._step_name!r}: the tool name {_FAIL_STEP!r} is "
-                        "reserved for declaring failure; rename the step's tool"
-                    )
+            if self._allow_failure:
                 tools += (_FAIL_STEP_TOOL,)
             self._signature, self._tools = signature, tools
         return self._signature
@@ -431,7 +426,16 @@ class _AgentStepSpec(Generic[InputT, OutputT]):
         public_signature: inspect.Signature,
         evaluations: Evaluations[InputT, OutputT] | None,
         integrations: tuple[Integration, ...] = (),
+        allow_failure: bool = True,
     ) -> None:
+        if not isinstance(allow_failure, bool):
+            raise TypeError(f"agent step {step_name!r}: allow_failure must be True or False")
+        if allow_failure and any(_callable_name(tool) == _FAIL_STEP for tool in tools):
+            raise AgentStepError(
+                f"agent step {step_name!r}: the tool name {_FAIL_STEP!r} is reserved for "
+                "declaring failure; rename the step's tool, or pass allow_failure=False"
+            )
+        self.allow_failure = allow_failure
         self.step_name = step_name
         self.signature = signature
         self.runtime = runtime
@@ -467,6 +471,7 @@ class _AgentStepSpec(Generic[InputT, OutputT]):
             tools=self.tools,
             skills=self.skills,
             integration_tools=integration_tools,
+            allow_failure=self.allow_failure,
         )
 
     def field_schema_metadata(self) -> dict[str, list[dict[str, str]]]:
@@ -512,7 +517,10 @@ class _AgentStepSpec(Generic[InputT, OutputT]):
                 inputs=_field_declarations(signature.input_fields),
                 outputs=_field_declarations(signature.output_fields),
             ),
-            tools=tool_declarations({_callable_name(tool): tool for tool in self.tools}),
+            tools=tool_declarations(
+                {_callable_name(tool): tool for tool in self.tools}
+                | ({_FAIL_STEP: fail_step} if self.allow_failure else {})
+            ),
             skills=skill_declarations(self.skills),
             runtime=runtime_declaration,
         )
@@ -661,6 +669,7 @@ def agent_step(
     evaluations: Evaluations[InputT, OutputT] | None = None,
     retries: int = 7,
     on_uncertain: UncertaintyPolicy = "retry",
+    allow_failure: bool = True,
     **removed: object,
 ) -> Callable[[Callable[..., Any]], Node]:
     """Register a bodyful workflow step with an injected callable Agent.
@@ -671,6 +680,8 @@ def agent_step(
     ``skills`` are ``ava.agent.Skill`` objects the agent may load when needed.
     ``integrations`` are ``ava.Connector`` instances and ``ava.MCP`` servers; a
     Connector's tools reach the agent as ``<integration>__<tool>``.
+    ``allow_failure`` offers the agent a ``fail_step(reason)`` tool: calling it
+    fails the step with ``AgentDeclaredFailureError``, without retry.
     """
     _reject_nested_agent_decorator()
     if signature is None:
@@ -695,6 +706,7 @@ def agent_step(
             public_signature=public_signature,
             evaluations=evaluations,
             integrations=declared,
+            allow_failure=allow_failure,
         )
 
         async def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -776,6 +788,7 @@ def _step(
     evaluations: Evaluations[InputT, OutputT] | None = None,
     retries: int = 7,
     on_uncertain: UncertaintyPolicy = "retry",
+    allow_failure: bool = True,
     **removed: object,
 ) -> NodeFuture | Callable[[Callable[..., Any]], Node]:
     """Invoke an inline agent in a workflow, or declare a bodyful agent outside it."""
@@ -791,6 +804,7 @@ def _step(
             evaluations=evaluations,
             retries=retries,
             on_uncertain=on_uncertain,
+            allow_failure=allow_failure,
             **removed,
         )
 
@@ -807,6 +821,7 @@ def _step(
         signature, slug, runtime, tools, skills, evaluations, removed,
         StepPolicy(retries=retries, on_uncertain=on_uncertain),
         integrations,
+        allow_failure,
     )
     return node(**inputs) if inputs is not None else node()
 
@@ -821,6 +836,7 @@ def _inline_agent_node(
     removed: Mapping[str, object],
     policy: StepPolicy,
     integrations: Sequence[Integration] = (),
+    allow_failure: bool = True,
 ) -> _InlineAgentNode:
     step_runtime, step_tools, step_skills = _step_configuration(
         owner="ava.agent.step", runtime=runtime, tools=tools, skills=skills, removed=removed
@@ -851,6 +867,7 @@ def _inline_agent_node(
         public_signature=public_signature,
         evaluations=evaluations,
         integrations=declared,
+        allow_failure=allow_failure,
     )
 
     async def invoke(*args: Any, **kwargs: Any) -> Any:
@@ -902,6 +919,7 @@ class _StepFactory:
         evaluations: Evaluations[I, O] | None = None,
         retries: int = 7,
         on_uncertain: UncertaintyPolicy = "retry",
+        allow_failure: bool = True,
         **broadcast: B,
     ) -> MapFuture:
         """Map signature input fields positionally; remaining fields are broadcast."""
@@ -910,6 +928,7 @@ class _StepFactory:
             signature, slug, runtime, tools, skills, evaluations, {},
             StepPolicy(retries=retries, on_uncertain=on_uncertain),
             integrations,
+            allow_failure,
         )
         return node.map(
             *mapped, max_items=max_items, fail_fast=fail_fast,

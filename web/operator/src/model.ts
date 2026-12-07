@@ -445,6 +445,11 @@ export interface NodeSnapshotMsg {
   reusedFromNodeId?: string;
   /** Status "skipped" only: why; unset when the run stopped before the step ran. */
   skipReason?: string;
+  /**
+   * Status "failed" only: the code the failure names itself by, such as
+   * "agent_declared_failure"; unset for an unnamed failure.
+   */
+  errorCode?: string;
   /** The current attempt, counted from 1; unset when the host does not report attempts. */
   attempt?: number;
   /** The most attempts the host will run for this step. */
@@ -1155,6 +1160,11 @@ export interface NodeStatusChanged {
   reusedFromRunId?: string;
   /** Status "skipped" only: why; unset when the run stopped before the step ran. */
   skipReason?: string;
+  /**
+   * Status "failed" only: the code the failure names itself by, such as
+   * "agent_declared_failure"; unset for an unnamed failure.
+   */
+  errorCode?: string;
   /** The current attempt, counted from 1; unset when the host does not report attempts. */
   attempt?: number;
   /** The most attempts the host will run for this step. */

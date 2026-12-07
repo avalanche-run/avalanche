@@ -246,7 +246,7 @@ async def test_a_run_maps_onto_outputs_turns_and_live_events(scripted):
     ]
     started = observed[1].native
     assert started == AgentStarted(
-        agent_name="total", model=MODEL, tools=("lookup_bonus",), builtin_tools=()
+        agent_name="total", model=MODEL, tools=("lookup_bonus", "fail_step"), builtin_tools=()
     )
     assert [
         e.turn for e in _live(observed) if isinstance(e.common, ToolStarted | ToolFinished)
@@ -275,7 +275,7 @@ async def test_the_agent_gets_the_instructions_inputs_answer_schema_and_settings
     assert set(schema["required"]) == {"total", "run_summary"}
     assert call.output_schema.is_strict_json_schema()
     assert call.model_settings.temperature == 0.25
-    assert [tool.name for tool in call.tools] == ["lookup_bonus"]
+    assert [tool.name for tool in call.tools] == ["lookup_bonus", "fail_step"]
     assert scripted.names == [MODEL]
 
 
@@ -1003,7 +1003,11 @@ async def test_skills_are_listed_in_the_instructions_and_read_through_tools(scri
     assert result.outputs.code_word == "PELICAN-4217"
     instructions = model.first_call.system_instructions
     assert "- project-codes: Looks up project code words." in instructions
-    assert [tool.name for tool in model.first_call.tools] == ["load_skill", "read_skill_file"]
+    assert [tool.name for tool in model.first_call.tools] == [
+        "fail_step",
+        "load_skill",
+        "read_skill_file",
+    ]
     (load,) = result.trace.turns[0].tool_calls
     assert "Read references/codes.md and answer from it." in load.result
     assert "- references/codes.md" in load.result

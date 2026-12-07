@@ -430,7 +430,7 @@ Agent step options:
 | `retries`, `on_uncertain` | `7`, `"retry"` | as for plain steps |
 | `inputs`, `slug` | `None` | (`ava.agent.step` only) field bindings; stable step name |
 
-Exceptions: `ava.agent.AgentStepError`, `AgentStepCallError`, `AgentStepExecutionError`, `AgentOutputError`, `SkillFormatError`. See [errors.md](errors.md#agent-steps).
+Exceptions: `ava.agent.AgentStepError`, `AgentStepCallError`, `AgentStepExecutionError`, `AgentOutputError`, `AgentDeclaredFailureError`, `SkillFormatError`. See [errors.md](errors.md#agent-steps).
 
 ## Runtimes
 
