@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import type { OperatorApi, QuarantinedCommit } from "./api";
 import type { NodeSnapshotMsg, RunSnapshotMsg } from "./model";
-import { RunStatus, statusTone } from "./RunStatusBadge";
+import { RunStatus, stepTone } from "./RunStatusBadge";
+import { agentCouldNotFinish } from "./stepFailure";
 
 const NAV_BUTTON =
   "inline-flex cursor-pointer items-center gap-1 rounded border border-line bg-panel px-1.5 py-1 font-mono text-[10px] text-secondary hover:border-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-acid disabled:cursor-not-allowed disabled:opacity-45";
@@ -49,9 +50,16 @@ export function MapRunIo({
   const [selected, setSelected] = useState<{ parentId: string; index: number }>();
   const index = selected?.parentId === parentId ? Math.min(selected.index, count - 1) : 0;
   const tones = Array.from({ length: count }, (_, i) =>
-    items.has(i) ? statusTone(items.get(i)?.status) : undefined,
+    items.has(i) ? stepTone(items.get(i)!) : undefined,
   );
-  const failed = tones.flatMap((tone, i) => (tone === "danger" ? [i] : []));
+  // "Next failed" steps through every failed item, an agent that couldn't finish too.
+  const couldNotFinish = new Set(
+    Array.from({ length: count }, (_, i) => i).filter((i) => agentCouldNotFinish(items.get(i))),
+  );
+  const failed = tones.flatMap((tone, i) =>
+    tone === "danger" || couldNotFinish.has(i) ? [i] : [],
+  );
+  const crashed = failed.length - couldNotFinish.size;
   const succeeded = tones.filter((tone) => tone === "success" || tone === "reused").length;
   const running = tones.filter((tone) => tone === "active").length;
   const skipped = tones.filter((tone) => tone === "skipped").length;
@@ -80,8 +88,9 @@ export function MapRunIo({
             {count} {count === 1 ? "item" : "items"}
           </strong>
           : {succeeded} succeeded
-          {failed.length > 0 && (
-            <span className="text-run-status-danger"> · {failed.length} failed</span>
+          {crashed > 0 && <span className="text-run-status-danger"> · {crashed} failed</span>}
+          {couldNotFinish.size > 0 && (
+            <span className="text-amber"> · {couldNotFinish.size} couldn't finish</span>
           )}
           {running > 0 && <> · {running} running</>}
           {skipped > 0 && <span className="text-run-status-skipped"> · {skipped} skipped</span>}
@@ -110,7 +119,7 @@ export function MapRunIo({
           >
             {tones.map((tone, i) => (
               <option key={i} value={i}>
-                {`${itemName(i)}${tone === "danger" ? " · failed" : tone === undefined ? " · not started" : tone === "active" ? " · running" : tone === "skipped" ? " · skipped" : ""}`}
+                {`${itemName(i)}${couldNotFinish.has(i) ? " · couldn't finish" : tone === "danger" ? " · failed" : tone === undefined ? " · not started" : tone === "active" ? " · running" : tone === "skipped" ? " · skipped" : ""}`}
               </option>
             ))}
           </select>
@@ -140,7 +149,11 @@ export function MapRunIo({
         <header className="map-item-heading flex min-w-0 items-center gap-2 font-mono text-[11px] text-ink">
           {capText(
             <>
-              <RunStatus status={item?.status ?? "pending"} glyphOnly />
+              <RunStatus
+                status={item?.status ?? "pending"}
+                errorCode={item?.errorCode}
+                glyphOnly
+              />
               <strong className="font-semibold">{itemName(index)}</strong>
               <span className="text-[10px] text-muted">{item?.nodeId}</span>
             </>,

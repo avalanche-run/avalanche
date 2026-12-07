@@ -3,6 +3,7 @@ import { AlertCircle, Clock } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { subscribeRunningGlyph } from "./glyphClock";
+import { AGENT_COULD_NOT_FINISH_LABEL, agentCouldNotFinish } from "./stepFailure";
 
 export type StatusTone =
   "active" | "warning" | "success" | "danger" | "reused" | "skipped" | "neutral";
@@ -32,6 +33,11 @@ const statusTones: Record<string, Tone> = {
 export function statusTone(status: string | undefined): StatusTone {
   const normalized = (status ?? "").toLowerCase();
   return Object.hasOwn(statusTones, normalized) ? statusTones[normalized] : "neutral";
+}
+
+/** A step's tone: its status's, except an agent that couldn't finish reads as a warning. */
+export function stepTone(step: { status?: string; errorCode?: string }): StatusTone {
+  return agentCouldNotFinish(step) ? "warning" : statusTone(step.status);
 }
 
 export const statusToneColor: Record<StatusTone, string> = {
@@ -76,8 +82,11 @@ export function RunStatus({
   glyphOnly = false,
   expanded = false,
   waitKind,
+  errorCode,
 }: {
   status: string;
+  /** A failed step's own failure code; an agent that couldn't finish reads as a warning. */
+  errorCode?: string;
   glyphOnly?: boolean;
   /** The 11px word/glyph row used by the expanded runs panel. */
   expanded?: boolean;
@@ -86,9 +95,15 @@ export function RunStatus({
   const normalized = status.toLowerCase();
   const waiting =
     normalized === "waiting" || (waitKind !== undefined && statusTone(status) === "active");
-  const tone = waiting ? (waitKind === "decision" ? "warning" : "neutral") : statusTone(status);
-  const glyph =
-    tone === "active"
+  const couldNotFinish = agentCouldNotFinish({ status: normalized, errorCode });
+  const tone = waiting
+    ? waitKind === "decision"
+      ? "warning"
+      : "neutral"
+    : stepTone({ status: normalized, errorCode });
+  const glyph = couldNotFinish
+    ? "!"
+    : tone === "active"
       ? "◐"
       : tone === "success"
         ? "✓"
@@ -108,7 +123,9 @@ export function RunStatus({
   }, [tone, waiting]);
   return (
     <span
-      aria-label={glyphOnly ? status : undefined}
+      aria-label={
+        glyphOnly ? (couldNotFinish ? AGENT_COULD_NOT_FINISH_LABEL : status) : undefined
+      }
       data-status={status}
       data-tone={tone}
       className={`run-status-text ${expanded ? "run-status-text--expanded" : ""} inline-flex items-center gap-1.5 whitespace-nowrap font-mono font-normal tracking-[0.06em] uppercase ${toneClasses[tone]}`}

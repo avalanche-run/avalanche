@@ -63,6 +63,7 @@ import {
 import { arcMatches, type GraphHighlight } from "./timelineEntries";
 import type { FlowInfoMsg, NodeSnapshotMsg, TriggerKind, WorkflowTopologyMsg } from "./model";
 import { skipLabel } from "./skipLabel";
+import { AGENT_COULD_NOT_FINISH_LABEL, agentCouldNotFinish } from "./stepFailure";
 import {
   AgentDeclaration as AgentDeclarationSchema,
   type FieldDeclaration,
@@ -92,7 +93,13 @@ import {
 } from "./useGraphOrientation";
 import { ClaudeLogo, isClaudeRuntime } from "./ClaudeLogo";
 import { ReusedFromLink } from "./RerunDialog";
-import { RunStatus, statusTone, statusToneColor, type WaitKind } from "./RunStatusBadge";
+import {
+  RunStatus,
+  statusTone,
+  statusToneColor,
+  stepTone,
+  type WaitKind,
+} from "./RunStatusBadge";
 import type { WaitCard } from "./RunWaitPanel";
 import { callNodeState, foldCalls } from "./callNodes";
 import {
@@ -160,6 +167,8 @@ interface CardData extends Record<string, unknown> {
   composites?: Record<string, number>;
   identity?: string;
   status?: string;
+  /** Status "failed" only: the code the failure names itself by. */
+  errorCode?: string;
   waitKind?: WaitKind;
   error?: string;
   startedAt?: number;
@@ -167,7 +176,7 @@ interface CardData extends Record<string, unknown> {
   runningElapsedSeconds?: number;
   declaration?: AgentFieldSchemas;
   instructionLine?: string;
-  mapItems?: { id: string; status?: string; waitKind?: WaitKind }[];
+  mapItems?: { id: string; status?: string; errorCode?: string; waitKind?: WaitKind }[];
   /** A state machine's current state (machine mode only). */
   current?: boolean;
   /** Keeps state identity visible even when task details are collapsed. */
@@ -191,7 +200,7 @@ type MapItemDot = NonNullable<CardData["mapItems"]>[number];
 /** How a map item's dot reads: its run state, or not started yet. */
 function mapItemTone(item: MapItemDot) {
   if (item.status === undefined) return undefined;
-  const tone = statusTone(item.status);
+  const tone = stepTone(item);
   const waiting =
     item.status.toLowerCase() === "waiting" || (item.waitKind && tone === "active");
   return waiting ? (item.waitKind === "decision" ? "warning" : "neutral") : tone;
@@ -210,9 +219,16 @@ function MapItemDots({ items }: { items: MapItemDot[] }) {
     ...(
       [
         [count((tone) => tone === "danger"), "failed"],
+        [items.filter(agentCouldNotFinish).length, "couldn't finish"],
         [count((tone) => tone === "skipped"), "skipped"],
         [count((tone) => tone === "active"), "running"],
-        [count((tone) => tone === "warning" || tone === "neutral"), "waiting"],
+        [
+          tones.filter(
+            (tone, index) =>
+              (tone === "warning" || tone === "neutral") && !agentCouldNotFinish(items[index]),
+          ).length,
+          "waiting",
+        ],
         [count((tone) => tone === undefined), "not started"],
       ] as const
     )
@@ -454,14 +470,20 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
   const state = data.status ?? "pending";
   const waiting =
     state === "waiting" || (data.waitKind !== undefined && statusTone(state) === "active");
+  const couldNotFinish = agentCouldNotFinish({ status: state, errorCode: data.errorCode });
   const stateColor =
     statusToneColor[
-      waiting ? (data.waitKind === "decision" ? "warning" : "neutral") : statusTone(state)
+      waiting
+        ? data.waitKind === "decision"
+          ? "warning"
+          : "neutral"
+        : stepTone({ status: state, errorCode: data.errorCode })
     ];
   return (
     <article
       className={`node-card ${data.machineState ? "node-card--machine" : ""} ${data.current ? "node-card--current" : ""} ${showDescription ? "node-card--description" : ""} ${isCompact ? `node-card--compact ${hasEvaluationRow ? "min-h-[130px]" : "min-h-[100px]"} justify-center gap-0 px-4 py-3` : "min-h-[130px] gap-2 p-4"} relative flex w-[360px] cursor-pointer flex-col items-stretch rounded border text-left motion-reduce:transition-none ${designationClass} ${state === "reused" ? "border-dashed" : state === "skipped" ? "border-dotted" : ""}`}
       data-node-state={state}
+      data-could-not-finish={couldNotFinish || undefined}
       data-node-wait={waiting ? data.waitKind : undefined}
       data-current={data.current || undefined}
       style={
@@ -570,7 +592,12 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           {capText(
             <>
               {(!data.machineState || data.status) && (
-                <RunStatus status={state} waitKind={data.waitKind} glyphOnly />
+                <RunStatus
+                  status={state}
+                  errorCode={data.errorCode}
+                  waitKind={data.waitKind}
+                  glyphOnly
+                />
               )}{" "}
               {data.label}
               {data.identity && ` ${data.identity}`}
@@ -652,6 +679,13 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           onOpen={data.onOpenReusedSource}
           className={`nodrag relative z-[3] ${isCompact ? "text-sm" : ""}`}
         />
+      )}
+      {couldNotFinish && (
+        <span
+          className={`node-could-not-finish pointer-events-none relative z-[3] font-mono text-amber ${isCompact ? "text-sm" : "text-[9px]"}`}
+        >
+          {AGENT_COULD_NOT_FINISH_LABEL}
+        </span>
       )}
       {state === "skipped" && data.skipReason && (
         <span
@@ -1626,7 +1660,12 @@ function GraphCanvasView({
             nodeId in topology.mapSpecs && expansions[nodeId] !== undefined
               ? Array.from({ length: expansions[nodeId] }, (_, index) => {
                   const id = `${nodeId}[${index}]`;
-                  return { id, status: runtimeNodes[id]?.status, waitKind: waitKindFor(id) };
+                  return {
+                    id,
+                    status: runtimeNodes[id]?.status,
+                    errorCode: runtimeNodes[id]?.errorCode,
+                    waitKind: waitKindFor(id),
+                  };
                 })
               : undefined,
           identity:
@@ -1645,6 +1684,7 @@ function GraphCanvasView({
           composites:
             evaluation?.status === "completed" ? evaluation.result.composites : undefined,
           status: runtimeNode?.status,
+          errorCode: runtimeNode?.errorCode,
           waitKind: waitKindFor(nodeId),
           reusedFromRunId,
           onOpenReusedSource:

@@ -22,6 +22,7 @@ import type {
 import { machineHeld } from "./machine";
 import type { NodeSnapshotMsg, RunSnapshotMsg } from "./model";
 import type { WaitCard } from "./RunWaitPanel";
+import { AGENT_COULD_NOT_FINISH_LABEL, agentCouldNotFinish } from "./stepFailure";
 
 export type TimelineKind =
   | "run-started"
@@ -180,7 +181,10 @@ function stepEntries(
   nodes.forEach((node, index) => {
     const name = stepName(node, base.entry || undefined);
     const attempts = node.attempt ?? 0;
-    const done = STEP_DONE[node.status];
+    // An agent that couldn't finish its task ends as a warning, not as an error.
+    const done = agentCouldNotFinish(node)
+      ? { verb: "ran", word: AGENT_COULD_NOT_FINISH_LABEL.toLowerCase(), tone: "warn" as const }
+      : STEP_DONE[node.status];
     if (node.endedAt > 0 && done) {
       const offset = toOffset(node.endedAt);
       entries.push({

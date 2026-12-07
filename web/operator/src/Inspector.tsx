@@ -59,6 +59,7 @@ import { skipLabel } from "./skipLabel";
 import { WorkflowInputInspector } from "./WorkflowInputInspector";
 import type { InputDraft } from "./useInputDraft";
 import { INPUT_NODE_ID } from "./workflowInput";
+import { agentCouldNotFinish, errorCodeLabel } from "./stepFailure";
 
 interface InspectorProps {
   api: OperatorApi;
@@ -132,11 +133,6 @@ type NodeSourceState = {
   | { status: "error"; error: string }
 );
 
-// Labels for failure codes a step's error names itself by; other codes show as words.
-const ERROR_CODE_LABELS: Readonly<Record<string, string>> = {
-  agent_could_not_finish: "Agent couldn't finish",
-  decision_timeout: "Decision timed out",
-};
 const DETAIL_CACHE_MAX_ENTRIES = 8;
 const NO_INTEGRATIONS: IntegrationDeclaration[] = [];
 
@@ -891,16 +887,21 @@ function AgentAndStepInspector({
     : traceHeader
       ? traceDurationSeconds(traceHeader.durationMs)
       : nodeSeconds;
+  // An agent that couldn't finish its task reads as a warning; other failures as errors.
+  const couldNotFinish = agentCouldNotFinish(node);
+  const failureTone = couldNotFinish ? "text-amber" : "text-danger";
   const nodeStatusClass =
     node?.status === "success"
       ? "status-success text-success"
-      : node?.status === "failed"
-        ? "status-failed text-failed"
-        : node?.status === "reused"
-          ? "text-run-status-reused"
-          : node?.status === "skipped"
-            ? "text-run-status-skipped"
-            : "text-muted";
+      : couldNotFinish
+        ? "status-could-not-finish text-amber"
+        : node?.status === "failed"
+          ? "status-failed text-failed"
+          : node?.status === "reused"
+            ? "text-run-status-reused"
+            : node?.status === "skipped"
+              ? "text-run-status-skipped"
+              : "text-muted";
   const nodeName = run
     ? run.topology?.displayNames[nodeId] || node?.name || nodeId
     : workflow?.displayNames[nodeId] || nodeId;
@@ -1013,13 +1014,15 @@ function AgentAndStepInspector({
               </div>
             )}
             {node?.status === "failed" && node.errorCode && (
-              <p className="node-error-code mt-2 mb-0 text-[9px] font-semibold text-danger uppercase">
-                {ERROR_CODE_LABELS[node.errorCode] ?? node.errorCode.replaceAll("_", " ")}
+              <p
+                className={`node-error-code mt-2 mb-0 text-[9px] font-semibold uppercase ${failureTone}`}
+              >
+                {errorCodeLabel(node.errorCode)}
               </p>
             )}
             {node?.error && (
               <p
-                className="mt-2 mb-0 line-clamp-3 text-[9px] text-danger [overflow-wrap:anywhere]"
+                className={`mt-2 mb-0 line-clamp-3 text-[9px] [overflow-wrap:anywhere] ${failureTone}`}
                 title={node.error}
               >
                 {node.error}
