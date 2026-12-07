@@ -118,7 +118,7 @@ def build_report():
 - A code mistake in an agent step (wrong signature field, bad output type) is retried 8 times
   by default. While developing, set `retries=0` to fail fast.
 - An agent that calls its `fail_step` tool fails the step at once, without retry
-  (`AgentDeclaredFailureError`). See
+  (`AgentCouldNotFinishError`). See
   [../building-blocks/agent-steps.md](../building-blocks/agent-steps.md#declaring-failure).
 
 ### Rules

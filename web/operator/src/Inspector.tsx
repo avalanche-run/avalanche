@@ -134,7 +134,7 @@ type NodeSourceState = {
 
 // Labels for failure codes a step's error names itself by; other codes show as words.
 const ERROR_CODE_LABELS: Readonly<Record<string, string>> = {
-  agent_declared_failure: "Agent declared failure",
+  agent_could_not_finish: "Agent couldn't finish",
   decision_timeout: "Decision timed out",
 };
 const DETAIL_CACHE_MAX_ENTRIES = 8;

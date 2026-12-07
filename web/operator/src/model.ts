@@ -447,7 +447,7 @@ export interface NodeSnapshotMsg {
   skipReason?: string;
   /**
    * Status "failed" only: the code the failure names itself by, such as
-   * "agent_declared_failure"; unset for an unnamed failure.
+   * "agent_could_not_finish"; unset for an unnamed failure.
    */
   errorCode?: string;
   /** The current attempt, counted from 1; unset when the host does not report attempts. */
@@ -1162,7 +1162,7 @@ export interface NodeStatusChanged {
   skipReason?: string;
   /**
    * Status "failed" only: the code the failure names itself by, such as
-   * "agent_declared_failure"; unset for an unnamed failure.
+   * "agent_could_not_finish"; unset for an unnamed failure.
    */
   errorCode?: string;
   /** The current attempt, counted from 1; unset when the host does not report attempts. */

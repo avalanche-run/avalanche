@@ -4,13 +4,13 @@
 
 - Added: an agent step can declare that it cannot do its task. Every agent step
   offers its agent a `fail_step(reason)` tool; calling it stops the run and
-  fails the step with `ava.agent.AgentDeclaredFailureError` (code
-  `agent_declared_failure`, the agent's `reason`), without retry, instead of an
+  fails the step with `ava.agent.AgentCouldNotFinishError` (code
+  `agent_could_not_finish`, the agent's `reason`), without retry, instead of an
   answer invented to fit the signature. `allow_failure=False` on
   `ava.agent_step`, `ava.agent.step` and `ava.agent.step.map` removes the tool.
   A failure that names itself with `ava.NonRetryableError.code` is recorded on
   the step: `error_code` in `ava run show`, a label in the operator UI, and the
-  run message ("The agent in step X declared failure") in `ava run list`. The
+  run message ("The agent in step X couldn't finish") in `ava run list`. The
   local state database gains `run_nodes.error_code` (migration 26).
 
 - Added: `@ava.workflow(run_name="Review PR {pr_number}")` names each run from

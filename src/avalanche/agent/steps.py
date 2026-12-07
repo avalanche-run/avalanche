@@ -111,17 +111,17 @@ class AgentRunEndedError(AgentStepExecutionError):
         self.result = result
 
 
-class AgentDeclaredFailureError(AgentStepExecutionError, NonRetryableError):
+class AgentCouldNotFinishError(AgentStepExecutionError, NonRetryableError):
     """The agent declared that it cannot complete its task, and said why.
 
     The step fails without retry: another attempt on the same inputs would
     usually reach the same verdict.
     """
 
-    code = "agent_declared_failure"
+    code = "agent_could_not_finish"
 
     def __init__(self, step_name: str, reason: str) -> None:
-        super().__init__(f"agent step {step_name!r}: the agent declared failure: {reason}")
+        super().__init__(f"agent step {step_name!r}: the agent couldn't finish: {reason}")
         self.reason = reason
 
 
@@ -342,7 +342,7 @@ class Agent:
             # returned the reason it checked.
             if ended.tool != _FAIL_STEP or not isinstance(ended.result, str):
                 raise
-            raise AgentDeclaredFailureError(self._step_name, ended.result) from ended
+            raise AgentCouldNotFinishError(self._step_name, ended.result) from ended
         if not events.terminated:
             raise AgentStepError(
                 f"agent step {self._step_name!r}: runtime {self._runtime.kind!r} "
@@ -681,7 +681,7 @@ def agent_step(
     ``integrations`` are ``ava.Connector`` instances and ``ava.MCP`` servers; a
     Connector's tools reach the agent as ``<integration>__<tool>``.
     ``allow_failure`` offers the agent a ``fail_step(reason)`` tool: calling it
-    fails the step with ``AgentDeclaredFailureError``, without retry.
+    fails the step with ``AgentCouldNotFinishError``, without retry.
     """
     _reject_nested_agent_decorator()
     if signature is None:

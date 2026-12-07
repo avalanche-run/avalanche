@@ -183,13 +183,13 @@ Every agent step offers its agent a `fail_step(reason)` tool, next to the step's
 An agent that cannot do the task (a required input is missing, unreadable or contradictory)
 calls it instead of inventing an answer that fits the signature.
 
-- The run stops at once. The step fails with `ava.agent.AgentDeclaredFailureError`, whose
+- The run stops at once. The step fails with `ava.agent.AgentCouldNotFinishError`, whose
   `reason` is the agent's text. It is an `ava.NonRetryableError`, so the step is **not
   retried**: another attempt on the same inputs would reach the same verdict.
 - The tool tells the model to call it only when the task cannot be done, not when it is unsure.
   A blank reason, or one over 2,000 characters, is refused back to the agent, which can try again.
-- The step and run show Failed with the code `agent_declared_failure`: "Agent declared failure"
-  above the reason in the operator UI, "The agent in step X declared failure" in
+- The step and run show Failed with the code `agent_could_not_finish`: "Agent couldn't finish"
+  above the reason in the operator UI, "The agent in step X couldn't finish" in
   `ava run list`, and `error_code` in `ava run show`. The trace ends with stop reason
   `ended_by_tool`, and its last turn shows the `fail_step` call.
 - To handle it, catch the error in the step body and return a fallback:
@@ -197,7 +197,7 @@ calls it instead of inventing an answer that fits the signature.
   ```python
   try:
       result = await agent(ticket=ticket)
-  except ava.agent.AgentDeclaredFailureError as failure:
+  except ava.agent.AgentCouldNotFinishError as failure:
       return Triage(category="other", summary=f"needs a person: {failure.reason}")
   ```
 
@@ -213,7 +213,7 @@ calls it instead of inventing an answer that fits the signature.
 | `ava.agent.AgentStepCallError` | `AgentStepError` | The agent was called a second time in one execution. |
 | `ava.agent.AgentStepExecutionError` | `RuntimeError` | The agent call failed (model, CLI, SDK, limits). |
 | `ava.agent.AgentOutputError` | `AgentStepExecutionError` | The outputs do not match the signature. |
-| `ava.agent.AgentDeclaredFailureError` | `AgentStepExecutionError`, `ava.NonRetryableError` | The agent called `fail_step`; `reason` holds why. Not retried. |
+| `ava.agent.AgentCouldNotFinishError` | `AgentStepExecutionError`, `ava.NonRetryableError` | The agent called `fail_step`; `reason` holds why. Not retried. |
 
 ## Example
 

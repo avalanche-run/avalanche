@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from .skills import Skill, SkillFormatError
     from .steps import (
         Agent,
-        AgentDeclaredFailureError,
+        AgentCouldNotFinishError,
         AgentOutputError,
         AgentStepCallError,
         AgentStepError,
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 # ``declaration``, ``skills`` and ``trace`` import without DSPy or PredictRLM.
 _EXPORTS = {
     "Agent": ".steps",
-    "AgentDeclaredFailureError": ".steps",
+    "AgentCouldNotFinishError": ".steps",
     "AgentOutputError": ".steps",
     "AgentResult": ".contract",
     "AgentTrace": ".trace",
@@ -67,7 +67,7 @@ _EXPORTS = {
 
 __all__ = [
     "Agent",
-    "AgentDeclaredFailureError",
+    "AgentCouldNotFinishError",
     "AgentDefaults",
     "AgentEvidenceEvent",
     "AgentEvidenceListener",

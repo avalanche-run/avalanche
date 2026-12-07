@@ -314,7 +314,7 @@ class NodeState:
     # before the step ran.
     skip_reason: str | None = None
     # Status "failed" only: the code the step's failure names itself by, such as
-    # agent_declared_failure. Unset for an unnamed failure.
+    # agent_could_not_finish. Unset for an unnamed failure.
     error_code: str | None = None
     # Set from a step's first retry on; unset while it is on its first attempt.
     retry: StepRetry | None = None
@@ -521,7 +521,7 @@ class NodeSnapshot:
     # before the step ran.
     skip_reason: str | None = None
     # Status "failed" only: the code the step's failure names itself by, such as
-    # agent_declared_failure. Unset for an unnamed failure.
+    # agent_could_not_finish. Unset for an unnamed failure.
     error_code: str | None = None
     # Set from a step's first retry on; unset while it is on its first attempt.
     retry: StepRetry | None = None
@@ -880,7 +880,7 @@ class NodeStatusChanged:
     # before the step ran.
     skip_reason: str | None = None
     # Status "failed" only: the code the step's failure names itself by, such as
-    # agent_declared_failure. Unset for an unnamed failure.
+    # agent_could_not_finish. Unset for an unnamed failure.
     error_code: str | None = None
     # Set from a step's first retry on; unset while it is on its first attempt.
     retry: StepRetry | None = None

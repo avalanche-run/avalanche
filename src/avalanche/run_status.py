@@ -61,7 +61,7 @@ LIFECYCLE_STATUS_MAP: dict[str, HumanStatus] = {
 ERROR_TEMPLATES = {
     "node_failed_type": "{error_type} in step {step}",
     "node_failed": "Step {step} failed ({reason})",
-    "agent_declared_failure": "The agent in step {step} declared failure",
+    "agent_could_not_finish": "The agent in step {step} couldn't finish",
     "node_timeout": "Step {step} timed out",
     "worker_lost": "Worker lost while running step {step}",
     "wait_expired_step": "A wait expired in step {step}",
@@ -120,8 +120,8 @@ def error_message(
     if code == "node_failed":
         if reason == "node_timeout":
             template = "node_timeout"
-        elif reason == "agent_declared_failure":
-            template = "agent_declared_failure"
+        elif reason == "agent_could_not_finish":
+            template = "agent_could_not_finish"
         elif error_type is not None and _ERROR_TYPE.fullmatch(error_type):
             template = "node_failed_type"
     elif code == "wait_expired" and step is not None:

@@ -1761,7 +1761,7 @@ export interface NodeSnapshotV2 {
     label?: string;
     /**
      * Status "failed" only: the code the step's failure names itself by, such as
-     * agent_declared_failure. Unset for an unnamed failure.
+     * agent_could_not_finish. Unset for an unnamed failure.
      *
      * @generated from protobuf field: optional string error_code = 21
      */
