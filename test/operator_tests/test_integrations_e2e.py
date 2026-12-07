@@ -645,8 +645,10 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
             ]
             assert all(request["authorized"] for request in servers.entries("request"))
 
-            # Only allowed tools were offered, under one name on every runtime.
+            # Only allowed tools were offered, under one name on every runtime, with
+            # the built-in fail_step every agent step offers by default.
             allowed = {
+                "fail_step",
                 "kb__search",
                 "kb__broken",
                 "kb__window",
@@ -2101,7 +2103,10 @@ def named_catalog():
                 )
                 answers = provider.get_run_result(run.run_id)
                 assert "refunds-0" in answers[0] and "pong" in answers[1]
-                assert set(models.offered["openai"]) == {name for name, _ in calls}
+                # The step's integration tools, and the built-in fail_step.
+                assert set(models.offered["openai"]) == {name for name, _ in calls} | {
+                    "fail_step"
+                }
         assert [(call["tool"], call.get("query")) for call in service.mcp.entries("call")] == [
             ("search", "refunds"),
             ("ping", None),
