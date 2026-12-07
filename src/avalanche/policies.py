@@ -45,6 +45,11 @@ def failure_code(exc: BaseException) -> str | None:
     return exc.code if isinstance(exc, NonRetryableError) else None
 
 
+def is_failure_code(value: object) -> bool:
+    """Whether ``value`` is a well-formed failure code; hosts check codes they did not make."""
+    return isinstance(value, str) and _FAILURE_CODE.fullmatch(value) is not None
+
+
 class OutcomeUnknownError(Exception):
     """An external operation may have completed; apply on_uncertain policy."""
 

@@ -78,7 +78,7 @@ from avalanche.integrations.providers import (
 )
 from avalanche.local_waits import WaitRefusalError
 from avalanche.mapping import MapSpec, NodesExpanded
-from avalanche.policies import MAX_GENERATION, NonRetryableError
+from avalanche.policies import MAX_GENERATION, NonRetryableError, is_failure_code
 from avalanche.references import read_stored_trees
 from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex
 from avalanche.run_input import INPUT_INVALID
@@ -6251,8 +6251,8 @@ def _validate_run_event(event: object, *, validate_result: bool = True) -> str:
         if event_type == "node_failed":
             _string_field(event, "error", maximum_length=_MAX_EVENT_MESSAGE_LENGTH)
             _string_field(event, "error_type", maximum_length=256)
-            if "error_code" in event:
-                _string_field(event, "error_code", maximum_length=64)
+            if "error_code" in event and not is_failure_code(event["error_code"]):
+                raise _CoordinatorProtocolError("invalid node failure code")
         if event_type == "node_skipped":
             _string_field(event, "reason", maximum_length=_MAX_EVENT_FIELD_LENGTH)
     elif event_type == "agent_evidence":
