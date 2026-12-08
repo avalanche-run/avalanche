@@ -72,14 +72,25 @@ missing integration and unreachable provider have separate messages. Custom
 Connectors and MCP servers need no catalog provider.
 
 When using the Delta provider, the local operator and hosted runs use the same
-server-enforced tool set, one read-only vendor endpoint per tool, returning the
+server-enforced tool set, one vendor endpoint per tool (read-only except
+the Google Drive write tools), returning the
 vendor's JSON as is: Slack `get-team-info` and `list-channels`, HubSpot
 `list-deals`, Linear `graphql`, Notion `search`, Jira
 `list-accessible-sites` and `list-projects`, Gmail (`catalog.gmail`)
 `get-profile`, `list-labels`, `list-messages`, `get-message` and
-`get-thread`, and Google Drive (`catalog.google_drive`) `list-files`,
-`get-file` and `export-file`. Your `allow` can narrow that set,
-not expand it. Slack consent requests `team:read`, `channels:read`,
+`get-thread`, and Google Drive (`catalog.google_drive`), which reads and
+writes: `list-files`, `get-file` and `export-file` read; `create-folder`,
+`create-file`, `update-file` (text content), `update-file-metadata` and
+`trash-file` (to the trash, restorable for 30 days) write. Your `allow` can
+narrow that set, not expand it. A step that only reads Drive names the read
+tools:
+
+```python
+drive = ava.Catalog("google_drive", allow=["list-files", "get-file", "export-file"])
+```
+
+Google Drive consent asks for full Drive access whatever `allow` says,
+because Nango's managed Google app is approved for the `drive` scope only. Slack consent requests `team:read`, `channels:read`,
 `groups:read`, `im:read` and `mpim:read` (all conversation types supported by
 the listing endpoint). The provider applies each vendor's scopes on connect and
 reconnect.
