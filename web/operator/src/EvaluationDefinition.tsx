@@ -19,8 +19,8 @@ export function EvaluationDefinition({ raw }: { raw: string | undefined }) {
   return (
     <section aria-label="Evaluation declaration" className="min-w-0">
       <p className="mt-0 mb-3 text-[11px] leading-relaxed text-muted">
-        Operator-only, nonblocking evaluations run after the agent succeeds. They do not gate
-        workflow execution or change its result. This is configuration, not a run result.
+        Evaluations judge the agent call after it succeeds, within their timeout. They never
+        fail the step or change its result. This is configuration, not a run result.
       </p>
       {declaration ? (
         <>
