@@ -75,7 +75,7 @@ from .defaults import AgentDefaults, effective_runtime, reject_removed_arguments
 from .kinds import RuntimeKind
 from .live import AgentEvent, AgentLiveEvent, AgentTraceFinished, AgentTraceUnavailable
 from .native import NativeEvent
-from .signature import resolve_signature
+from .signature import resolve_signature, signature_description
 from .skills import Skill
 from .trace import AgentTraceHeader, AgentTraceStatus, retained_fields
 
@@ -483,9 +483,9 @@ class _AgentStepSpec(Generic[InputT, OutputT]):
         }
 
     def signature_instruction_line(self) -> str:
-        """Return the first non-empty signature instruction line."""
+        """Return the first non-empty line of the signature's own instructions."""
         signature = resolve_signature(self.signature, name=self.step_name)
-        instructions = str(getattr(signature, "instructions", "") or "")
+        instructions = signature_description(signature)
         return next(
             (line.strip() for line in instructions.splitlines() if line.strip()),
             "",
@@ -513,7 +513,7 @@ class _AgentStepSpec(Generic[InputT, OutputT]):
         return AgentDeclaration(
             signature=SignatureDeclaration(
                 name=getattr(signature, "__name__", type(signature).__name__),
-                instructions=str(getattr(signature, "instructions", "") or ""),
+                instructions=signature_description(signature),
                 inputs=_field_declarations(signature.input_fields),
                 outputs=_field_declarations(signature.output_fields),
             ),

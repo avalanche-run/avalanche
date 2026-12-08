@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: an `ava.Signature` subclass without a docstring no longer takes
+  `ava.Signature`'s own class docstring as its instructions. Its agent gets
+  DSPy's default instructions, as a plain `dspy.Signature` does, and its step
+  card and declaration show no description.
 - Changed: an evaluation's `timeout` (default 10 s) now also bounds the whole
   evaluation of one agent call, not only each classifier request. An
   evaluation that runs past it is recorded as failed with "Evaluation timed
