@@ -144,6 +144,9 @@ class IntegrationProvider(Protocol):
     ProviderUnavailableError for outages, AccountLoginExpiredError for a revoked
     connection, and IntegrationNotConnectedError for a missing connection.
     ``open_tool_session`` is called once per step start, for all its names.
+    ``allow`` maps a relay key to the only tools the step may call (see
+    ``catalog_allow``); the provider's relay must refuse any other tool with
+    ``catalog_tool_not_allowed``. A key left out allows every tool.
     The returned pass is never renewed; the next call after expiry is retryable.
     """
 
@@ -152,7 +155,9 @@ class IntegrationProvider(Protocol):
     def login_status(self, login_id: str) -> CatalogLogin: ...
     def disconnect(self, name: str) -> None: ...
     def connections(self) -> Sequence[CatalogConnection]: ...
-    def open_tool_session(self, step: str, names: tuple[str, ...]) -> CatalogToolSession: ...
+    def open_tool_session(
+        self, step: str, names: tuple[str, ...], *, allow: Mapping[str, list[str]] | None = None
+    ) -> CatalogToolSession: ...
 
 
 @runtime_checkable
@@ -180,7 +185,11 @@ class NamedIntegrationProvider(IntegrationProvider, Protocol):
         kind: Literal["shared", "per_user"] = "shared",
     ) -> CatalogLogin: ...
     def open_bound_tool_session(
-        self, step: str, bindings: Mapping[str, ConnectionInstance]
+        self,
+        step: str,
+        bindings: Mapping[str, ConnectionInstance],
+        *,
+        allow: Mapping[str, list[str]] | None = None,
     ) -> CatalogToolSession: ...
 
 

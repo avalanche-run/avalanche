@@ -8,6 +8,7 @@ the workflow.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -114,6 +115,32 @@ IntegrationDeclaration = Annotated[
 ]
 
 
+CATALOG_TOOL_NOT_ALLOWED = "catalog_tool_not_allowed"
+"""The refusal code when a step calls a built-in tool its ``allow`` leaves out."""
+
+
+def catalog_allow(declarations: Iterable[object]) -> dict[str, list[str]]:
+    """Map each built-in's relay key to the tools one step allows.
+
+    The relay key is the connection slug when the step names one, else the
+    built-in's name. A key a step declares without ``allow`` is left out:
+    the step may call every tool of that built-in.
+    """
+    allow: dict[str, set[str] | None] = {}
+    for item in declarations:
+        if not isinstance(item, CatalogDeclaration):
+            continue
+        key = item.connection or item.name
+        prior = allow.get(key, set())
+        allow[key] = None if item.allow is None or prior is None else prior | set(item.allow)
+    return {key: sorted(tools) for key, tools in allow.items() if tools is not None}
+
+
+def catalog_tool_allowed(allow: Mapping[str, Sequence[str]], key: str, tool: str) -> bool:
+    """The one rule every host applies before a built-in tool runs."""
+    return key not in allow or tool in allow[key]
+
+
 class StepIntegrations(BaseModel):
     """Every integration one step declares, in declaration order."""
 
@@ -124,6 +151,9 @@ class StepIntegrations(BaseModel):
 
 __all__ = [
     "ApiKeyDeclaration",
+    "CATALOG_TOOL_NOT_ALLOWED",
+    "catalog_allow",
+    "catalog_tool_allowed",
     "ConnectorAuthDeclaration",
     "ConnectorDeclaration",
     "CatalogDeclaration",

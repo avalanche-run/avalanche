@@ -77,7 +77,9 @@ class LegacyProvider:
     def disconnect(self, name: str) -> None:
         self._read("/disconnect?" + urlencode({"name": name}))
 
-    def open_tool_session(self, step: str, names: tuple[str, ...]) -> CatalogToolSession:
+    def open_tool_session(
+        self, step: str, names: tuple[str, ...], *, allow: Mapping[str, list[str]] | None = None
+    ) -> CatalogToolSession:
         reply = _SessionReply.model_validate_json(
             self._read("/session?" + urlencode({"step": step, "names": ",".join(names)}))
         )
@@ -109,7 +111,11 @@ class NamedProvider(LegacyProvider):
         )
 
     def open_bound_tool_session(
-        self, step: str, bindings: Mapping[str, ConnectionInstance]
+        self,
+        step: str,
+        bindings: Mapping[str, ConnectionInstance],
+        *,
+        allow: Mapping[str, list[str]] | None = None,
     ) -> CatalogToolSession:
         reply = _SessionReply.model_validate_json(
             self._read(

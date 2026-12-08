@@ -51,6 +51,7 @@ from .core import (
     StepAccounts,
     _no_account_store,
 )
+from .declaration import catalog_allow
 from .providers import (
     CatalogToolSession,
     NamedIntegrationProvider,
@@ -162,8 +163,13 @@ class MCPConnections:
         # MCP thread's event loop, never nested inside the agent's running loop.
         step_name, servers, accounts = self._step_name, self._declarations, self._accounts
         builtins = tuple(server.name for server in servers if isinstance(server, Catalog))
-        if self._bindings is None and self._delivered is None and any(
-            isinstance(server, Catalog) and server.connection is not None for server in servers
+        if (
+            self._bindings is None
+            and self._delivered is None
+            and any(
+                isinstance(server, Catalog) and server.connection is not None
+                for server in servers
+            )
         ):
             raise IntegrationError(
                 "Named catalog connections require a named-capable local operator."
@@ -191,7 +197,13 @@ class MCPConnections:
             if problem is not None:
                 problem.raise_for_step(step_name, command)
             try:
-                session = provider.open_tool_session(step_name, builtins)
+                allow = catalog_allow(
+                    server.declaration() for server in servers if isinstance(server, Catalog)
+                )
+                # Only pass allow when a step narrows, so older providers keep working.
+                session = provider.open_tool_session(
+                    step_name, builtins, **({"allow": allow} if allow else {})
+                )
             except AccountLoginExpiredError as expired:
                 raise IntegrationReconnectError(
                     step_name, expired.name, command, expired.reason
@@ -204,8 +216,11 @@ class MCPConnections:
                     key = server.connection if server.connection is not None else server.name
                     # The provider checks the selected instance again at step start.
                     # One scoped session per key lets two slugs reach different accounts.
+                    allow = catalog_allow([server.declaration()])
                     session = named_provider.open_bound_tool_session(
-                        step_name, {key: self._bindings[(server.name, server.connection)]}
+                        step_name,
+                        {key: self._bindings[(server.name, server.connection)]},
+                        **({"allow": allow} if allow else {}),
                     )
                 assert session is not None
                 relay_key = server.name
@@ -215,7 +230,8 @@ class MCPConnections:
                     _Server(
                         declaration=MCP(
                             relay_key,
-                            url=session.url, allow=server.allow,
+                            url=session.url,
+                            allow=server.allow,
                         ),
                         tool_prefix=server.tool_prefix,
                         account=None,

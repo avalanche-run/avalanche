@@ -90,7 +90,11 @@ drive = ava.Catalog("google_drive", allow=["list-files", "get-file", "export-fil
 ```
 
 Google Drive consent asks for full Drive access whatever `allow` says,
-because Nango's managed Google app is approved for the `drive` scope only. Slack consent requests `team:read`, `channels:read`,
+because Nango's managed Google app is approved for the `drive` scope only.
+`allow` limits which tools the step can call: the step's tool session
+carries its `allow`, and the relay refuses any other tool with HTTP 403
+`catalog_tool_not_allowed:<name>:<tool>`, on the local operator and on
+Delta alike. A built-in without `allow` keeps every tool. Slack consent requests `team:read`, `channels:read`,
 `groups:read`, `im:read` and `mpim:read` (all conversation types supported by
 the listing endpoint). The provider applies each vendor's scopes on connect and
 reconnect.
