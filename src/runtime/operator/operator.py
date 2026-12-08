@@ -3837,6 +3837,11 @@ class Operator:
                 for node_id in node_ids
                 if node_id in prepared["agent_runtime_kinds"]
             ),
+            agent_models=tuple(
+                (node_id, prepared["agent_models"][node_id])
+                for node_id in node_ids
+                if node_id in prepared["agent_models"]
+            ),
             standard_step_docstring_lines=tuple(
                 (node_id, prepared["standard_step_docstring_lines"][node_id])
                 for node_id in node_ids
@@ -6017,6 +6022,7 @@ def _validate_preparation_event(event: object) -> str:
                 "agent_field_schemas_json",
                 "agent_instruction_lines",
                 "agent_runtime_kinds",
+                "agent_models",
                 "standard_step_docstring_lines",
                 "classifier_metadata_json",
                 "evaluation_metadata_json",
@@ -6052,6 +6058,7 @@ def _validate_preparation_event(event: object) -> str:
         )
         agent_instruction_lines = _string_mapping(event, "agent_instruction_lines")
         agent_runtime_kinds = _string_mapping(event, "agent_runtime_kinds")
+        agent_models = _string_mapping(event, "agent_models")
         standard_step_docstring_lines = _string_mapping(event, "standard_step_docstring_lines")
         classifier_metadata_json = _classifier_metadata_mapping(
             event["classifier_metadata_json"]
@@ -6102,6 +6109,8 @@ def _validate_preparation_event(event: object) -> str:
             raise _CoordinatorProtocolError(
                 "field 'agent_runtime_kinds' must name exactly the agent nodes"
             )
+        if not set(agent_models) <= set(agent_runtime_kinds):
+            raise _CoordinatorProtocolError("field 'agent_models' must name only agent nodes")
         unknown_instruction_nodes = set(agent_instruction_lines).difference(node_ids)
         if unknown_instruction_nodes:
             unknown = min(unknown_instruction_nodes)

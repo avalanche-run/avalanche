@@ -39,7 +39,8 @@ import {
   type NodeSnapshotMsg,
   type RunSnapshotMsg,
 } from "./model";
-import { ClaudeLogo, isClaudeRuntime } from "./ClaudeLogo";
+import { AgentRuntimeBadge } from "./AgentRuntimeBadge";
+import { declaredModelName } from "./agentRuntime";
 import { Markdown } from "./Markdown";
 import { PythonSource } from "./PythonSource";
 import { InspectorFields, InspectorResources } from "./InspectorDefinition";
@@ -168,16 +169,6 @@ function traceDurationSeconds(durationMs: string) {
     throw new Error("Trace duration must be a non-negative number");
   }
   return parsed / 1000;
-}
-
-function declaredModelName(value: unknown): string | undefined {
-  if (!isUnknownRecord(value)) return undefined;
-  const identity = value.identity;
-  if (typeof identity === "string") return identity;
-  if (!isUnknownRecord(identity)) return undefined;
-  if (typeof identity.name === "string") return identity.name;
-  if (typeof identity.model === "string") return identity.model;
-  return typeof identity.type === "string" ? identity.type : undefined;
 }
 
 export function Inspector(props: InspectorProps) {
@@ -422,11 +413,11 @@ function AgentAndStepInspector({
     () => parseAgentDeclaration(rawAgentDeclaration),
     [rawAgentDeclaration],
   );
-  const runsOnClaude =
-    isAgentNode &&
-    isClaudeRuntime(
-      run ? run.topology?.agentRuntimeKinds[nodeId ?? ""] : workflowDeclaration?.runtimeKind,
-    );
+  const runtimeKind = isAgentNode
+    ? run
+      ? run.topology?.agentRuntimeKinds[nodeId ?? ""]
+      : workflowDeclaration?.runtimeKind
+    : undefined;
   const historicalFieldSchemas = useMemo(
     () => parseAgentFieldSchemas(rawHistoricalFieldSchemas),
     [rawHistoricalFieldSchemas],
@@ -982,16 +973,10 @@ function AgentAndStepInspector({
                 {node.lastAttemptError && ` · previous: ${node.lastAttemptError}`}
               </p>
             )}
-            {runsOnClaude && (
-              <p className="inspector-runtime m-0 mt-1.5 inline-flex items-center gap-1.5 rounded border border-claude/30 bg-claude/10 px-1.5 py-0.5 font-mono text-[9px] text-claude">
-                {capText(
-                  <>
-                    <ClaudeLogo className="size-3" />
-                    Claude Agent SDK
-                  </>,
-                )}
-              </p>
-            )}
+            <AgentRuntimeBadge
+              kind={runtimeKind}
+              model={run ? run.topology?.agentModels?.[nodeId ?? ""] : declaredMainModel}
+            />
             {composites && (
               <CompositeSummary
                 composites={composites}

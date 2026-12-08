@@ -460,7 +460,7 @@ class MapSpecV2(_message.Message):
     def __init__(self, mapped_args: _Optional[_Iterable[str]] = ..., broadcast_args: _Optional[_Iterable[str]] = ..., max_items: _Optional[int] = ..., inherited: bool = ..., fail_fast: bool = ..., max_parallel: _Optional[int] = ..., item_labels: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class WorkflowTopologyV2(_message.Message):
-    __slots__ = ("node_ids", "graph", "node_types", "display_names", "agent_field_schemas_json", "agent_instruction_lines", "standard_step_docstring_lines", "classifier_metadata_json", "step_interface_json", "evaluation_metadata_json", "agent_runtime_kinds", "input_declaration_json", "map_specs")
+    __slots__ = ("node_ids", "graph", "node_types", "display_names", "agent_field_schemas_json", "agent_instruction_lines", "standard_step_docstring_lines", "classifier_metadata_json", "step_interface_json", "evaluation_metadata_json", "agent_runtime_kinds", "input_declaration_json", "map_specs", "agent_models")
     class GraphEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -538,6 +538,13 @@ class WorkflowTopologyV2(_message.Message):
         key: str
         value: MapSpecV2
         def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[MapSpecV2, _Mapping]] = ...) -> None: ...
+    class AgentModelsEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: str
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[str] = ...) -> None: ...
     NODE_IDS_FIELD_NUMBER: _ClassVar[int]
     GRAPH_FIELD_NUMBER: _ClassVar[int]
     NODE_TYPES_FIELD_NUMBER: _ClassVar[int]
@@ -551,6 +558,7 @@ class WorkflowTopologyV2(_message.Message):
     AGENT_RUNTIME_KINDS_FIELD_NUMBER: _ClassVar[int]
     INPUT_DECLARATION_JSON_FIELD_NUMBER: _ClassVar[int]
     MAP_SPECS_FIELD_NUMBER: _ClassVar[int]
+    AGENT_MODELS_FIELD_NUMBER: _ClassVar[int]
     node_ids: _containers.RepeatedScalarFieldContainer[str]
     graph: _containers.MessageMap[str, NodeEdgesV2]
     node_types: _containers.ScalarMap[str, str]
@@ -564,7 +572,8 @@ class WorkflowTopologyV2(_message.Message):
     agent_runtime_kinds: _containers.ScalarMap[str, str]
     input_declaration_json: str
     map_specs: _containers.MessageMap[str, MapSpecV2]
-    def __init__(self, node_ids: _Optional[_Iterable[str]] = ..., graph: _Optional[_Mapping[str, NodeEdgesV2]] = ..., node_types: _Optional[_Mapping[str, str]] = ..., display_names: _Optional[_Mapping[str, str]] = ..., agent_field_schemas_json: _Optional[_Mapping[str, str]] = ..., agent_instruction_lines: _Optional[_Mapping[str, str]] = ..., standard_step_docstring_lines: _Optional[_Mapping[str, str]] = ..., classifier_metadata_json: _Optional[_Mapping[str, str]] = ..., step_interface_json: _Optional[_Mapping[str, str]] = ..., evaluation_metadata_json: _Optional[_Mapping[str, str]] = ..., agent_runtime_kinds: _Optional[_Mapping[str, str]] = ..., input_declaration_json: _Optional[str] = ..., map_specs: _Optional[_Mapping[str, MapSpecV2]] = ...) -> None: ...
+    agent_models: _containers.ScalarMap[str, str]
+    def __init__(self, node_ids: _Optional[_Iterable[str]] = ..., graph: _Optional[_Mapping[str, NodeEdgesV2]] = ..., node_types: _Optional[_Mapping[str, str]] = ..., display_names: _Optional[_Mapping[str, str]] = ..., agent_field_schemas_json: _Optional[_Mapping[str, str]] = ..., agent_instruction_lines: _Optional[_Mapping[str, str]] = ..., standard_step_docstring_lines: _Optional[_Mapping[str, str]] = ..., classifier_metadata_json: _Optional[_Mapping[str, str]] = ..., step_interface_json: _Optional[_Mapping[str, str]] = ..., evaluation_metadata_json: _Optional[_Mapping[str, str]] = ..., agent_runtime_kinds: _Optional[_Mapping[str, str]] = ..., input_declaration_json: _Optional[str] = ..., map_specs: _Optional[_Mapping[str, MapSpecV2]] = ..., agent_models: _Optional[_Mapping[str, str]] = ...) -> None: ...
 
 class ScanTargetV2(_message.Message):
     __slots__ = ("alias", "target_path", "kind")

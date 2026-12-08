@@ -1,11 +1,14 @@
-"""A run's topology names each agent node's runtime, workflow defaults applied."""
+"""A run's topology names each agent node's runtime and model, workflow defaults applied."""
 
 from __future__ import annotations
 
 import avalanche as ava
 from runtime.operator.convert_v2 import workflow_topology_from_v2, workflow_topology_to_v2
 from runtime.operator.models import WorkflowTopology
-from runtime.operator.registry import agent_runtime_kinds_for_workflow
+from runtime.operator.registry import (
+    agent_models_for_workflow,
+    agent_runtime_kinds_for_workflow,
+)
 
 
 class Echo(ava.Signature):
@@ -30,7 +33,9 @@ async def on_default(text: str, *, agent: ava.Agent) -> str:
     return (await agent(text=text)).outputs.echoed
 
 
-@ava.agent_step(Echo, runtime=ava.runtimes.PredictRLM(max_iterations=3))
+@ava.agent_step(
+    Echo, runtime=ava.runtimes.PredictRLM(max_iterations=3, lm="anthropic/claude-opus-5-5")
+)
 async def on_predict_rlm(text: str, *, agent: ava.Agent) -> str:
     return (await agent(text=text)).outputs.echoed
 
@@ -59,8 +64,18 @@ def test_agent_runtime_kinds_follow_each_step_and_the_workflow_default():
         "on_predict_rlm_1": "predict_rlm",
         "on_openai_1": "openai_agent",
     }
+    models = agent_models_for_workflow(workflow, node_ids)
+    # A step that leaves the model to its runtime (here the workflow default) has none.
+    assert models == {
+        "on_claude_1": "claude-haiku-5-5",
+        "on_predict_rlm_1": "anthropic/claude-opus-5-5",
+        "on_openai_1": "gpt-5.4-mini",
+    }
     topology = WorkflowTopology(
-        node_ids=tuple(node_ids), agent_runtime_kinds=tuple(sorted(kinds.items()))
+        node_ids=tuple(node_ids),
+        agent_runtime_kinds=tuple(sorted(kinds.items())),
+        agent_models=tuple(sorted(models.items())),
     )
     restored = workflow_topology_from_v2(workflow_topology_to_v2(topology))
     assert dict(restored.agent_runtime_kinds) == kinds
+    assert dict(restored.agent_models) == models

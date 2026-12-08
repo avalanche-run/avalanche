@@ -782,6 +782,15 @@ export interface WorkflowTopologyV2 {
     mapSpecs: {
         [key: string]: MapSpecV2;
     };
+    /**
+     * Each agent node's declared main model, when the step or workflow sets one,
+     * such as "claude-opus-5-5" or "anthropic/claude-opus-5-5".
+     *
+     * @generated from protobuf field: map<string, string> agent_models = 14
+     */
+    agentModels: {
+        [key: string]: string;
+    };
 }
 /**
  * @generated from protobuf message avalanche.operator.ScanTargetV2
@@ -5140,7 +5149,8 @@ class WorkflowTopologyV2$Type extends MessageType<WorkflowTopologyV2> {
             { no: 10, name: "evaluation_metadata_json", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 11, name: "agent_runtime_kinds", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 12, name: "input_declaration_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "map_specs", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "message", T: () => MapSpecV2 } }
+            { no: 13, name: "map_specs", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "message", T: () => MapSpecV2 } },
+            { no: 14, name: "agent_models", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } }
         ]);
     }
     create(value?: PartialMessage<WorkflowTopologyV2>): WorkflowTopologyV2 {
@@ -5158,6 +5168,7 @@ class WorkflowTopologyV2$Type extends MessageType<WorkflowTopologyV2> {
         message.agentRuntimeKinds = {};
         message.inputDeclarationJson = "";
         message.mapSpecs = {};
+        message.agentModels = {};
         if (value !== undefined)
             reflectionMergePartial<WorkflowTopologyV2>(this, message, value);
         return message;
@@ -5205,6 +5216,9 @@ class WorkflowTopologyV2$Type extends MessageType<WorkflowTopologyV2> {
                     break;
                 case /* map<string, avalanche.operator.MapSpecV2> map_specs */ 13:
                     this.binaryReadMap13(message.mapSpecs, reader, options);
+                    break;
+                case /* map<string, string> agent_models */ 14:
+                    this.binaryReadMap14(message.agentModels, reader, options);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5393,6 +5407,22 @@ class WorkflowTopologyV2$Type extends MessageType<WorkflowTopologyV2> {
         }
         map[key ?? ""] = val ?? MapSpecV2.create();
     }
+    private binaryReadMap14(map: WorkflowTopologyV2["agentModels"], reader: IBinaryReader, options: BinaryReadOptions): void {
+        let len = reader.uint32(), end = reader.pos + len, key: keyof WorkflowTopologyV2["agentModels"] | undefined, val: WorkflowTopologyV2["agentModels"][any] | undefined;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case 1:
+                    key = reader.string();
+                    break;
+                case 2:
+                    val = reader.string();
+                    break;
+                default: throw new globalThis.Error("unknown map entry field for avalanche.operator.WorkflowTopologyV2.agent_models");
+            }
+        }
+        map[key ?? ""] = val ?? "";
+    }
     internalBinaryWrite(message: WorkflowTopologyV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* repeated string node_ids = 1; */
         for (let i = 0; i < message.nodeIds.length; i++)
@@ -5441,6 +5471,9 @@ class WorkflowTopologyV2$Type extends MessageType<WorkflowTopologyV2> {
             MapSpecV2.internalBinaryWrite(message.mapSpecs[k], writer, options);
             writer.join().join();
         }
+        /* map<string, string> agent_models = 14; */
+        for (let k of globalThis.Object.keys(message.agentModels))
+            writer.tag(14, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.agentModels[k]).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

@@ -117,6 +117,36 @@ def agent_runtime_kinds_for_workflow(workflow: Workflow, node_ids: list[str]) ->
     return kinds_by_node
 
 
+def agent_models_for_workflow(workflow: Workflow, node_ids: list[str]) -> dict[str, str]:
+    """Each agent invocation's declared main model, workflow defaults applied.
+
+    A node is absent when its runtime picks the model itself. Mirrors operator-ui's
+    ``declaredModelName``, which reads the same declarations on hosts that serve them.
+    """
+    models_by_node: dict[str, str] = {}
+    for node_id in node_ids:
+        spec = getattr(workflow.nodes[node_id].node.fn, "__agent_step__", None)
+        if spec is None:
+            continue
+        runtime = spec.declaration(workflow.agent_defaults).runtime
+        if runtime.kind == "predict_rlm":
+            identity = getattr(runtime.models.main, "identity", None)
+            if isinstance(identity, dict):
+                identity = next(
+                    (
+                        identity[key]
+                        for key in ("name", "model", "type")
+                        if isinstance(identity.get(key), str)
+                    ),
+                    None,
+                )
+        else:
+            identity = runtime.model
+        if isinstance(identity, str) and identity:
+            models_by_node[node_id] = identity
+    return models_by_node
+
+
 def agent_instruction_lines_for_workflow(
     workflow: Workflow, node_ids: list[str]
 ) -> dict[str, str]:

@@ -336,6 +336,9 @@ message WorkflowTopologyV2 {
   // it, as JSON. Empty when the workflow declares no input.
   string input_declaration_json = 12;
   map<string, MapSpecV2> map_specs = 13;
+  // Each agent node's declared main model, when the step or workflow sets one,
+  // such as "claude-opus-5-5" or "anthropic/claude-opus-5-5".
+  map<string, string> agent_models = 14;
 }
 
 message ScanTargetV2 {

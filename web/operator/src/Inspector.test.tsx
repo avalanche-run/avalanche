@@ -977,7 +977,11 @@ describe("retained run inspection", () => {
     });
     const claudeRun = RunSnapshotMsg.create({
       ...run,
-      topology: { ...run.topology!, agentRuntimeKinds: { [node.nodeId]: "claude_agent" } },
+      topology: {
+        ...run.topology!,
+        agentRuntimeKinds: { [node.nodeId]: "claude_agent" },
+        agentModels: { [node.nodeId]: "claude-opus-5-5" },
+      },
     });
     const header = () =>
       screen
@@ -1007,6 +1011,10 @@ describe("retained run inspection", () => {
       );
       expect(within(header()).getByText(/claude agent sdk/i)).toBeVisible();
     }
+    // A run names the model it pinned, as a short Claude model name.
+    expect(header().querySelector(".inspector-runtime")).toHaveTextContent(
+      /^Claude Agent SDK\|Opus 5\.5$/,
+    );
   });
 
   it("shows a common header for runtimes without PredictRLM details", () => {
@@ -1242,7 +1250,10 @@ describe("retained run inspection", () => {
     const header = screen
       .getByRole("complementary", { name: "Node declaration" })
       .querySelector("header")!;
-    expect(header).not.toHaveTextContent("configured-main");
+    // The runtime badge names the main model as declared; the Models section has both.
+    expect(header.querySelector(".inspector-runtime")).toHaveTextContent(
+      /^Agent\|configured-main$/,
+    );
     expect(header).not.toHaveTextContent("configured-sub");
     const models = screen.getByRole("region", { name: "Models" });
     expect(models).toHaveTextContent("configured-main");

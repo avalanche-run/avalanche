@@ -129,6 +129,7 @@ def _seed_run(
             "agent_field_schemas_json": {},
             "agent_instruction_lines": {},
             "agent_runtime_kinds": {},
+            "agent_models": {},
             "standard_step_docstring_lines": {},
             "classifier_metadata_json": {
                 node_id: declaration_json for node_id in ("classify", "other")

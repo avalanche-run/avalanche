@@ -676,6 +676,8 @@ export interface WorkflowTopologyMsg {
   };
   /** Each agent node's runtime kind, such as "predict_rlm" or "claude_agent". */
   agentRuntimeKinds: Record<string, string>;
+  /** Each agent node's declared main model, when one is set, such as "claude-opus-5-5". */
+  agentModels: Record<string, string>;
   /** Classifier declarations pinned to the executing workflow definition. */
   classifierMetadataJson: Record<string, string>;
   /** Evaluation declarations pinned to the executing workflow definition. */
@@ -698,6 +700,7 @@ export const WorkflowTopologyMsg = {
       agentInstructionLines: {},
       standardStepDocstringLines: {},
       agentRuntimeKinds: {},
+      agentModels: {},
       classifierMetadataJson: {},
       evaluationMetadataJson: {},
       stepInterfaceJson: {},

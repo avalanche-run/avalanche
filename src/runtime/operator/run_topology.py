@@ -65,6 +65,7 @@ def expand_run(run: RunState, expansion: NodesExpanded) -> tuple[str, ...]:
         agent_field_schemas_json=inherit(topology.agent_field_schemas_json),
         agent_instruction_lines=inherit(topology.agent_instruction_lines),
         agent_runtime_kinds=inherit(topology.agent_runtime_kinds),
+        agent_models=inherit(topology.agent_models),
         standard_step_docstring_lines=inherit(topology.standard_step_docstring_lines),
         classifier_metadata_json=inherit(topology.classifier_metadata_json),
         evaluation_metadata_json=inherit(topology.evaluation_metadata_json),
