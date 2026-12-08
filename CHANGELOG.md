@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Changed: an evaluation's `timeout` (default 10 s) now also bounds the whole
+  evaluation of one agent call, not only each classifier request. An
+  evaluation that runs past it is recorded as failed with "Evaluation timed
+  out after N s", and the agent step is unaffected. Hosts judge a captured
+  agent call through one shared function, so the local operator and other
+  hosts apply the same rules.
+
 - Added: an agent step can declare that it cannot do its task. Every agent step
   offers its agent a `fail_step(reason)` tool; calling it stops the run and
   fails the step with `ava.agent.AgentCouldNotFinishError` (code

@@ -1,7 +1,8 @@
-"""Process-local handoff of an agent step's evaluation to an operator collector."""
+"""Process-local handoff of an agent step's evaluation, and its one shared judgment."""
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 from collections.abc import Callable, Iterator, Mapping
@@ -10,10 +11,10 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TypeVar, cast
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from .agent.trace import AgentTrace
-from .evaluations import EvalContext, Evaluations
+from .evaluations import EvalContext, EvaluationResult, Evaluations
 
 InputT = TypeVar("InputT")
 OutputT = TypeVar("OutputT")
@@ -35,6 +36,53 @@ class EvaluationCaptureError:
 
     submission: EvaluationSubmission
     error: str
+
+
+class EvaluationOutcome(BaseModel):
+    """One judged agent call: its result or the reason it has none, as validated JSON."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    result: EvaluationResult | None = None
+    error: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_outcome(self) -> EvaluationOutcome:
+        if (self.result is None) == (self.error is None):
+            raise ValueError("Evaluation outcome requires either a result or an error")
+        return self
+
+
+async def evaluate_submission(submission: EvaluationSubmission) -> EvaluationOutcome:
+    """Judge one captured agent call, as every host does; failures become the outcome.
+
+    The resolved ``timeout`` bounds the whole evaluation (selectors, classifier
+    requests and composites), not only each request. An evaluation that runs past
+    it, or fails, is recorded as an error and never fails the agent step.
+    """
+    if submission.error is not None:
+        return EvaluationOutcome(error=submission.error)
+    if submission.context is None:
+        raise TypeError("an evaluation submission without an error carries its context")
+    try:
+        runtime = submission.evaluations.runtime(submission.runtime_defaults)
+    except Exception as error:
+        return EvaluationOutcome(error=_error_message(error))
+    try:
+        async with asyncio.timeout(runtime.timeout) as deadline:
+            result = await submission.evaluations.evaluate(
+                submission.context, runtime_defaults=submission.runtime_defaults
+            )
+    except TimeoutError as error:
+        if not deadline.expired():
+            return EvaluationOutcome(error=_error_message(error))
+        return EvaluationOutcome(
+            error=f"Evaluation timed out after {runtime.timeout:g} s; "
+            "raise the evaluation's timeout= to give it longer"
+        )
+    except Exception as error:
+        return EvaluationOutcome(error=_error_message(error))
+    return EvaluationOutcome(result=result)
 
 
 EvaluationSubmitCallback = Callable[[EvaluationSubmission], None]
@@ -159,7 +207,9 @@ def capture_step_evaluations(
 
 __all__ = [
     "EvaluationCaptureError",
+    "EvaluationOutcome",
     "EvaluationSubmission",
     "EvaluationSubmitCallback",
     "capture_evaluations",
+    "evaluate_submission",
 ]

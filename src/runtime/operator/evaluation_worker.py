@@ -26,8 +26,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from avalanche.classifier.adapter import adapter_for
 from avalanche.dag import Workflow
-from avalanche.evaluation_capture import EvaluationSubmission
-from avalanche.evaluations import EvalContext, EvaluationResult, Evaluations
+from avalanche.evaluation_capture import (
+    EvaluationOutcome,
+    EvaluationSubmission,
+    evaluate_submission,
+)
+from avalanche.evaluations import EvalContext, Evaluations
 
 MAX_EVALUATION_PAYLOAD_BYTES = 8 * 1024 * 1024
 _SNAPSHOT_LOCK = threading.Lock()
@@ -47,21 +51,6 @@ class EvaluationRequest(BaseModel):
     def validate_submission(self) -> EvaluationRequest:
         if (self.payload is None) == (self.error is None):
             raise ValueError("Evaluation submission requires either a snapshot or an error")
-        return self
-
-
-class EvaluationOutcome(BaseModel):
-    """The independent result pipe carries validated JSON, not executable objects."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-
-    result: EvaluationResult | None = None
-    error: str | None = Field(default=None, min_length=1)
-
-    @model_validator(mode="after")
-    def validate_outcome(self) -> EvaluationOutcome:
-        if (self.result is None) == (self.error is None):
-            raise ValueError("Evaluation outcome requires either a result or an error")
         return self
 
 
@@ -183,12 +172,7 @@ def evaluation_worker(payload: bytes, result_pipe: Connection) -> None:
             raise TypeError("Invalid evaluation environment")
         os.environ.clear()
         os.environ.update(value.environment)
-        result = asyncio.run(
-            submission.evaluations.evaluate(
-                submission.context, runtime_defaults=submission.runtime_defaults
-            )
-        )
-        outcome = EvaluationOutcome(result=result)
+        outcome = asyncio.run(evaluate_submission(submission))
     except BaseException as error:
         outcome = EvaluationOutcome(error=f"{type(error).__name__}: {error}")
     try:

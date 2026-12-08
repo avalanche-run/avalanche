@@ -545,8 +545,11 @@ never from the workflow defaults. `model=` and `timeout=` without `classifier=`
 keep meaning TypeSafe. Only the key of the provider in use is required; the
 operator hands that provider's key to the evaluation process.
 
-`timeout` is the positive, finite SDK request timeout in seconds, not a workflow
-deadline. `classifier=None`, `model=None` and `timeout=None` inherit defaults.
+`timeout` is the positive, finite SDK request timeout in seconds, and it also
+bounds the whole evaluation of one agent call (selectors, classifier requests and
+composites). An evaluation still running when it expires is recorded as an
+evaluation error, which never fails the step. It is not a workflow deadline.
+`classifier=None`, `model=None` and `timeout=None` inherit defaults.
 Agent runtimes and `agent_defaults` do not configure the classifier. Declarations and discovery make no
 model calls and need no credentials; malformed questions fail at declaration.
 
