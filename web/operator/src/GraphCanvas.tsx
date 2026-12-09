@@ -374,10 +374,17 @@ export function parseAgentFieldSchemas(raw: string | undefined): AgentFieldSchem
     return undefined;
   }
 }
-function firstInstructionLine(instructions: string | undefined): string | undefined {
-  const [firstLine] = instructions?.split(/\r?\n/, 1) ?? [];
-  const instructionLine = firstLine?.trim();
-  return instructionLine || undefined;
+/**
+ * An agent's description on its step card: the first non-empty line of its Signature's own
+ * instructions, as the local operator records it for a run (`signature_instruction_line`).
+ */
+export function firstInstructionLine(instructions: string | undefined): string | undefined {
+  return (
+    instructions
+      ?.split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean) || undefined
+  );
 }
 
 const NODE_DETAIL_ZOOM_THRESHOLD = 1.0;

@@ -97,7 +97,7 @@ export { submittedRunInput } from "./workflowInput";
 export { liveAgentTrace, recordedAgentTrace } from "./agentTrace/recorded";
 export type { RecordedAgentTrace } from "./agentTrace/recorded";
 // An agent declaration's main model, for hosts that fill a run topology's `agentModels`.
-export { agentDeclarationModel } from "./agentRuntime";
+export { agentDeclarationInstructionLine, agentDeclarationModel } from "./agentRuntime";
 export type * from "./machine";
 // The statuses a host may retry a machine run from a state in (the fresh-start rule).
 export { MACHINE_RETRY_FROM_STATUSES } from "./machine";

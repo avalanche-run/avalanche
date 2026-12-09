@@ -1,4 +1,4 @@
-import { parseAgentDeclaration } from "./GraphCanvas";
+import { firstInstructionLine, parseAgentDeclaration } from "./GraphCanvas";
 import { isUnknownRecord } from "./guards";
 
 /** What an agent step's runtime badge says: the runtime, then the step's model when known. */
@@ -54,13 +54,26 @@ export function declaredModelName(value: unknown): string | undefined {
  * from the deployment's declarations. The local operator records the same value.
  */
 export function agentDeclarationModel(declarationJson: string): string | undefined {
-  let declaration;
-  try {
-    declaration = parseAgentDeclaration(declarationJson);
-  } catch {
-    // The badge only decorates the run view; the declaration card reports a bad declaration.
-    return undefined;
-  }
+  const declaration = decorationDeclaration(declarationJson);
   const models = isUnknownRecord(declaration?.model) ? declaration.model : undefined;
   return declaredModelName(models?.main) || undefined;
+}
+
+/**
+ * An agent declaration's description line, for hosts that build a run topology's
+ * `agentInstructionLines` from the deployment's declarations. The definition view shows the
+ * same line, and the local operator records it for its runs.
+ */
+export function agentDeclarationInstructionLine(declarationJson: string): string | undefined {
+  return firstInstructionLine(decorationDeclaration(declarationJson)?.instructions);
+}
+
+// The run view's badge and description only decorate a card; the declaration card reports a
+// malformed declaration.
+function decorationDeclaration(declarationJson: string) {
+  try {
+    return parseAgentDeclaration(declarationJson);
+  } catch {
+    return undefined;
+  }
 }
