@@ -29,9 +29,14 @@ class ScriptedModelApis:
     each tool result, in call order.
     """
 
-    def __init__(self, script: list[ScriptedCall], *, answer_field: str) -> None:
+    def __init__(
+        self, script: list[ScriptedCall], *, answer_field: str, host: str = "127.0.0.1"
+    ) -> None:
         self.script = script
         self.answer_field = answer_field
+        # Each Anthropic request the model answered with a tool call or the answer,
+        # whole, so a scenario can read the tool results' blocks, images included.
+        self.anthropic_requests: list[dict] = []
         # The tool names each API was offered, as the model saw them.
         self.offered: dict[str, list[str]] = {"anthropic": [], "openai": []}
         service = self
@@ -61,8 +66,10 @@ class ScriptedModelApis:
             def log_message(self, format: str, *args: object) -> None:
                 pass
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self._server.server_port}"
+        # ``host`` is the address to listen on and to name in ``url``: another
+        # machine's or container's model client reaches the service through it.
+        self._server = ThreadingHTTPServer((host, 0), Handler)
+        self.url = f"http://{host}:{self._server.server_port}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
     def close(self) -> None:
@@ -84,6 +91,7 @@ class ScriptedModelApis:
             time.sleep(1.0)
             return _anthropic_stream(body["model"], {"type": "text", "text": '{"title": "t"}'})
         self.offered["anthropic"] = offered
+        self.anthropic_requests.append(body)
         results = []
         for message in body["messages"]:
             if message["role"] != "user" or isinstance(message["content"], str):
