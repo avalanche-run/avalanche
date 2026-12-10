@@ -48,7 +48,7 @@ if TYPE_CHECKING:
 
     from avalanche.reruns import RerunRefusal
     from avalanche.runtime import Rerun
-    from runtime.operator.client import GrpcStateProvider
+    from runtime.operator.client import GrpcStateProvider, OperatorCallError
     from runtime.operator.models import WorkflowInfo
 
 _RENAME_NOREPLACE = 1
@@ -735,6 +735,8 @@ def _run_flow(args: argparse.Namespace) -> int:
 def _run_result(args: argparse.Namespace) -> int:
     import grpc
 
+    from runtime.operator.client import OperatorCallError
+
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         print("--timeout must be positive and finite", file=sys.stderr)
         return 2
@@ -766,8 +768,10 @@ def _run_result(args: argparse.Namespace) -> int:
                 print(document.model_dump_json())
                 return 0
             value = provider.get_run_result(args.run_id, **selected)
-        except (grpc.RpcError, TypeError, ValueError) as exc:
+        except (grpc.RpcError, OperatorCallError, TypeError, ValueError) as exc:
             error = provider.last_error or str(exc)
+            if args.json and isinstance(exc, OperatorCallError):
+                _print_unsuccessful_run(provider, args.run_id, exc)
             print(error, file=sys.stderr)
             return 1
         try:
@@ -785,6 +789,26 @@ def _run_result(args: argparse.Namespace) -> int:
         provider.close()
 
 
+def _print_unsuccessful_run(
+    provider: GrpcStateProvider, run_id: str, error: OperatorCallError
+) -> None:
+    """Print a failed or cancelled run's summary row, so scripts read its state."""
+    import grpc
+
+    from avalanche.run_status import TERMINAL_STATUSES
+
+    from .machine_commands import run_summary_row
+
+    if error.status != grpc.StatusCode.FAILED_PRECONDITION:
+        return
+    try:
+        summary = provider.get_run_summary(run_id).summary
+    except OperatorCallError:
+        return
+    if summary.status in TERMINAL_STATUSES and summary.status != "succeeded":
+        print(json.dumps(run_summary_row(summary), separators=(",", ":")))
+
+
 def _wait_for_result(
     provider: GrpcStateProvider,
     run_id: str,
@@ -796,13 +820,15 @@ def _wait_for_result(
         return _wait_for_terminal_run(provider, run_id, timeout=timeout)
     import grpc
 
+    from runtime.operator.client import OperatorCallError
+
     deadline = time.monotonic() + timeout
     while True:
         try:
             provider.get_run_result_document(run_id, **selected)
             return True
-        except grpc.RpcError as exc:
-            if exc.code() != grpc.StatusCode.FAILED_PRECONDITION:
+        except OperatorCallError as exc:
+            if exc.status != grpc.StatusCode.FAILED_PRECONDITION:
                 return False
         remaining = deadline - time.monotonic()
         if remaining <= 0:

@@ -87,6 +87,23 @@ def read(payload: Input, ctx: Context):
 @ava.workflow(input=Input, context=Context)
 def echo():
     return read()
+
+@ava.source
+def boom():
+    raise RuntimeError('synthetic failure')
+
+@ava.workflow
+def fails():
+    return boom()
+
+@ava.source
+def slow():
+    import time
+    time.sleep(60)
+
+@ava.workflow
+def sleeper():
+    return slow()
 """
     )
     document = tmp_path / "document.bin"
@@ -166,6 +183,40 @@ def echo():
             assert rejected.stderr
             assert not rejected.stdout
         assert not (tmp_path / "missing").exists()
+
+        def cli(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                [*command, *args, "--connect", address],
+                capture_output=True,
+                text=True,
+                timeout=40,
+            )
+
+        # --json reports an unknown, unfinished, failed or cancelled run as one
+        # error line and exit 1; a failed or cancelled one also prints its summary.
+        failed_run = cli("run", "fails").stdout.strip()
+        sleeping_run = cli("run", "sleeper").stdout.strip()
+        failed = cli("result", failed_run, "--wait", "--timeout", "30", "--json")
+        unknown = cli("result", "missing-run", "--json")
+        unfinished = cli("result", sleeping_run, "--json")
+        assert cli("run", "cancel", sleeping_run).returncode == 0
+        cancelled = cli("result", sleeping_run, "--wait", "--timeout", "30", "--json")
+        for outcome, stderr in (
+            (failed, f"FAILED_PRECONDITION: Run {failed_run} ended with status failed\n"),
+            (unknown, "NOT_FOUND: Run missing-run not found\n"),
+            (unfinished, f"FAILED_PRECONDITION: Run {sleeping_run} is not terminal\n"),
+            (
+                cancelled,
+                f"FAILED_PRECONDITION: Run {sleeping_run} ended with status cancelled\n",
+            ),
+        ):
+            assert (outcome.returncode, outcome.stderr) == (1, stderr)
+        assert not unknown.stdout and not unfinished.stdout
+        failed_summary = json.loads(failed.stdout)
+        assert failed_summary["run_id"] == failed_run
+        assert failed_summary["status"] == "failed"
+        assert failed_summary["error_step"].startswith("boom")
+        assert json.loads(cancelled.stdout)["status"] == "cancelled"
     finally:
         server.stop(grace=0).wait(timeout=5)
         operator.close()

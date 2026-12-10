@@ -16,6 +16,21 @@ from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.proto import operator_pb2_grpc as pb_grpc
 
 
+def run_summary_row(run: pb.RunSummaryV2) -> dict:
+    """One run as `ava run list --json` prints it: the summary fields, waits as a list."""
+    row = json.loads(MessageToJson(run, preserving_proto_field_name=True))
+    if run.HasField("waiting_on"):
+        waits = run.waiting_on
+        row["waiting_on"] = [
+            waits.operator,
+            waits.decision,
+            waits.event,
+            waits.run,
+            waits.sleep,
+        ]
+    return row
+
+
 def run_command(argv: list[str]) -> int:
     machine = argv[:2] == ["machine", "send"]
     parser = argparse.ArgumentParser(prog="ava " + " ".join(argv[:2]))
@@ -145,19 +160,7 @@ def run_command(argv: list[str]) -> int:
                 if args.kind is not None:
                     runs = [run for run in runs if run.kind == args.kind]
                 if args.json:
-                    rows = []
-                    for run in runs:
-                        row = json.loads(MessageToJson(run, preserving_proto_field_name=True))
-                        if run.HasField("waiting_on"):
-                            waits = run.waiting_on
-                            row["waiting_on"] = [
-                                waits.operator,
-                                waits.decision,
-                                waits.event,
-                                waits.run,
-                                waits.sleep,
-                            ]
-                        rows.append(row)
+                    rows = [run_summary_row(run) for run in runs]
                     print(json.dumps({"runs": rows}, separators=(",", ":")))
                 else:
                     from avalanche.run_status import waiting_on_label
