@@ -73,6 +73,8 @@ class FileDiscoveryResult:
 
 
 DEFAULT_DISCOVERY_TIMEOUT = 60.0
+# A run imports its flow file again; as long as discovery may take, by default.
+DEFAULT_PREPARE_TIMEOUT = DEFAULT_DISCOVERY_TIMEOUT
 _DISCOVERY_TERMINATE_GRACE = 1.0
 
 
@@ -105,6 +107,12 @@ def validate_discovery_timeout(timeout: float) -> None:
     """Raise when a discovery timeout cannot bound one scan."""
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("Discovery timeout must be positive and finite")
+
+
+def validate_prepare_timeout(timeout: float) -> None:
+    """Raise when a prepare timeout cannot bound loading one run's flow file."""
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Prepare timeout must be positive and finite")
 
 
 def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:

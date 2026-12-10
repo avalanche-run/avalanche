@@ -234,6 +234,8 @@ stops before starting services. It never scans the current directory by default.
 
 Discovery allows 60 seconds per scan by default. Pass `--discovery-timeout SECONDS`
 to `ava operator` or `ava dev` to set a different positive, finite limit.
+Each run imports its flow file again, and may also take 60 seconds by default;
+pass `--prepare-timeout SECONDS` to change that limit.
 
 > [!WARNING]
 > Discovery imports eligible Python modules beneath each target. Use a specific

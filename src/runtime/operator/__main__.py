@@ -9,8 +9,10 @@ from collections.abc import Sequence
 
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
+    DEFAULT_PREPARE_TIMEOUT,
     WorkflowDiscoveryError,
     validate_discovery_timeout,
+    validate_prepare_timeout,
 )
 from .state import StateStoreError
 from .state.cli import add_state_db_argument
@@ -68,6 +70,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="SECONDS",
         help=f"maximum seconds for one discovery scan (default: {DEFAULT_DISCOVERY_TIMEOUT:g})",
     )
+    parser.add_argument(
+        "--prepare-timeout",
+        type=float,
+        default=DEFAULT_PREPARE_TIMEOUT,
+        metavar="SECONDS",
+        help=(
+            "maximum seconds a run may take to load its flow file before it fails "
+            f"(default: {DEFAULT_PREPARE_TIMEOUT:g})"
+        ),
+    )
     add_state_db_argument(parser)
     parser.add_argument(
         "--dev-follow-up-backoff-seconds",
@@ -91,6 +103,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.port, args.webhook_port, None if args.no_web else args.web_port
         )
         validate_discovery_timeout(args.discovery_timeout)
+        validate_prepare_timeout(args.prepare_timeout)
         selection = select_workflow_targets(args.flows)
     except ValueError as exc:
         parser.error(str(exc))
@@ -119,6 +132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             web_port=None if args.no_web else args.web_port,
             login_port=args.login_port,
             discovery_timeout=args.discovery_timeout,
+            prepare_timeout=args.prepare_timeout,
             schedules_enabled=args.schedules_enabled,
             state_db=args.state_db,
             follow_up_backoff_seconds=args.dev_follow_up_backoff_seconds,

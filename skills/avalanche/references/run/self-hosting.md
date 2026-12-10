@@ -31,6 +31,7 @@ PYTHONUNBUFFERED=1 uv run ava operator [FLOW ...] \
 | `--state-db` | `.avalanche/operator/state.db` | SQLite state file, relative to the current directory. `:memory:` keeps nothing. |
 | `--schedules-enabled` | off | Turn every cron schedule on for this start only. |
 | `--discovery-timeout` | `60` | Seconds allowed for one scan of the workflow files. |
+| `--prepare-timeout` | `60` | Seconds a run may take to load its flow file. |
 | `--log-level` | `WARNING` | `DEBUG`, `INFO`, `WARNING`, `ERROR`; logs go to the terminal. |
 
 The operator reads no configuration from environment variables. Steps inherit the

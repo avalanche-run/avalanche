@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: a run whose flow file is slow to load or fails to import no longer
+  fails as `unknown` ("Run failed"). The local operator reports
+  `flow_load_timeout` ("Loading flow.py took longer than 60 s; raise
+  --prepare-timeout") or `flow_load_failed` ("SyntaxError while loading
+  flow.py; see run activity"), and its log no longer repeats "Workflow
+  preparation failed". `ava dev` and `ava operator` accept
+  `--prepare-timeout SECONDS`; the limit is now 60 s by default, as long as
+  discovery may take, instead of a fixed 15 s.
 - Fixed: a `>>` chain passed to a step as an argument now gives that step the
   chain's last step's output. `x = a() >> b(); c(x)` used to give `c` the
   output of `a`, silently, and ran `c` without waiting for `b`. Indexing a

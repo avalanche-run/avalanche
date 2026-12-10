@@ -100,6 +100,7 @@ from .dataflows import (
 )
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
+    DEFAULT_PREPARE_TIMEOUT,
     WorkflowDiscoveryError,
     raise_for_discovery_diagnostics,
 )
@@ -367,10 +368,14 @@ class _PreparationFailedError(RuntimeError):
     """The coordinator reported that the workflow could not be prepared."""
 
     def __init__(self, error: str, details: str, code: str = "") -> None:
-        super().__init__(f"Workflow preparation failed: {error}\n{details}")
+        super().__init__(f"{error}\n{details}")
         self.error = error
         # A closed code the coordinator names (input_invalid), else empty.
         self.code = code
+
+
+class _PreparationTimeoutError(TimeoutError):
+    """The run's flow file did not load within the operator's prepare timeout."""
 
 
 class _CoordinatorProtocolError(RuntimeError):
@@ -394,6 +399,8 @@ class _RunHandle:
     controls: RunControls | None = None
     # Events that arrived while waiting for a preparation event, oldest first.
     early_events: list[dict[str, Any]] = field(default_factory=list)
+    # The flow's project-relative module file, named when it fails to load.
+    module_file: str = ""
 
 
 @dataclass(frozen=True)
@@ -611,7 +618,7 @@ class Operator:
         *,
         state_db: StateDbPath,
         schedules_enabled: bool = False,
-        prepare_timeout: float = 15.0,
+        prepare_timeout: float = DEFAULT_PREPARE_TIMEOUT,
         discovery_timeout: float = DEFAULT_DISCOVERY_TIMEOUT,
         cancel_grace: float = DEFAULT_CANCEL_GRACE_SECONDS,
         stream_history_capacity: int = STREAM_HISTORY_CAPACITY,
@@ -2471,6 +2478,7 @@ class Operator:
                 publication_event=threading.Event(),
                 cancel_writer=cancel_writer,
                 controls=controls,
+                module_file=workflow_relative_module_file,
             )
             # Reserve the ID before releasing the lock so concurrent callers
             # cannot create a second coordinator with the same caller-owned ID.
@@ -3227,12 +3235,32 @@ class Operator:
     ) -> None:
         cancelled = handle.cancel_event.is_set()
         input_invalid = isinstance(exc, _PreparationFailedError) and exc.code == INPUT_INVALID
+        if input_invalid:
+            code, summary = INPUT_INVALID, error_message(INPUT_INVALID)
+        elif isinstance(exc, _PreparationTimeoutError):
+            code = "flow_load_timeout"
+            summary = error_message(
+                code, file=handle.module_file, seconds=self._prepare_timeout
+            )
+        elif isinstance(exc, _PreparationFailedError):
+            code = "flow_load_failed"
+            summary = error_message(
+                code,
+                file=handle.module_file,
+                error_type=exc.error.partition(":")[0],
+            )
+        else:
+            code = summary = None
         entry = LogEntry(
             timestamp=datetime.now(),
             level=LogLevel.ERROR,
             node_id="operator",
             # The run's input failed its model: its message, not a code traceback.
-            message=exc.error if input_invalid else f"Workflow preparation failed: {exc}",
+            message=exc.error
+            if input_invalid
+            else str(exc)
+            if isinstance(exc, _PreparationTimeoutError)
+            else f"Workflow preparation failed: {exc}",
         )
         with self._lock:
             run = self._runs.get(run_id)
@@ -3242,9 +3270,9 @@ class Operator:
                 if not isinstance(handle, _MachineRunHandle):
                     run.status = RunStatus.CANCELLED if cancelled else RunStatus.FAILED
                     run.ended_at = time.monotonic()
-                    if input_invalid and not cancelled:
-                        run.error_code = INPUT_INVALID
-                        run.error_message = error_message(INPUT_INVALID)
+                    if code is not None and not cancelled:
+                        run.error_code = code
+                        run.error_message = summary
                 log_entry = None
                 if not cancelled:
                     self._append_log_locked(run, entry)
@@ -3796,7 +3824,10 @@ class Operator:
             if event_type == "prepare_failed":
                 raise _PreparationFailedError(event["error"], event["traceback"], event["code"])
             handle.early_events.append(event)
-        raise TimeoutError(f"Workflow preparation exceeded {self._prepare_timeout:.1f}s")
+        raise _PreparationTimeoutError(
+            f"Loading {handle.module_file} took longer than {self._prepare_timeout:g} s; "
+            "start the operator with a larger --prepare-timeout"
+        )
 
     @staticmethod
     def _run_from_prepared(

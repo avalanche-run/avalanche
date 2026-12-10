@@ -61,6 +61,7 @@ Options shared by `ava dev` and `ava operator`:
 | `--login-port` | `7436` | Loopback port a browser login for an integration comes back to. |
 | `--log-level` | `WARNING` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. `INFO` prints each reload. |
 | `--discovery-timeout` | `60` | Maximum seconds for one scan of the workflow files. |
+| `--prepare-timeout` | `60` | Maximum seconds a run may take to load its flow file. |
 | `--schedules-enabled` | off | Start with every cron schedule on, for this start only. |
 | `--state-db` | `.avalanche/operator/state.db` | SQLite file, relative to the current directory; `:memory:` keeps nothing. |
 

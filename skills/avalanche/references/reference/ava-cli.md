@@ -70,6 +70,7 @@ Start a local operator for development, the browser UI and the REST API in one p
 | `--login-port LOGIN_PORT` | `7436` | Loopback port a browser login comes back to (default: 7436). |
 | `--log-level {DEBUG,INFO,WARNING,ERROR}` | `WARNING` | Terminal log level (default: WARNING). |
 | `--discovery-timeout SECONDS` | `60.0` | Maximum seconds for one discovery scan (default: 60). |
+| `--prepare-timeout SECONDS` | `60.0` | Maximum seconds a run may take to load its flow file before it fails with `flow_load_timeout` (default: 60). |
 | `--schedules-enabled` | off | Start with every cron schedule enabled, for this start only (otherwise schedules start as last turned on or off). |
 | `--state-db PATH` | `.avalanche/operator/state.db` | SQLite file that keeps operator state, or :memory: for a throwaway one (default: .avalanche/operator/state.db under the current folder). |
 
@@ -95,6 +96,7 @@ Start the local operator without opening a browser: gRPC, the webhook listener, 
 | `--login-port LOGIN_PORT` | `7436` | Loopback port a browser login comes back to (default: 7436). |
 | `--log-level {DEBUG,INFO,WARNING,ERROR}` | `WARNING` | Terminal log level (default: WARNING). |
 | `--discovery-timeout SECONDS` | `60.0` | Maximum seconds for one discovery scan (default: 60). |
+| `--prepare-timeout SECONDS` | `60.0` | Maximum seconds a run may take to load its flow file before it fails with `flow_load_timeout` (default: 60). |
 | `--schedules-enabled` | off | Start with every cron schedule enabled, for this start only (otherwise schedules start as last turned on or off). |
 | `--state-db PATH` | `.avalanche/operator/state.db` | SQLite file that keeps operator state, or :memory: for a throwaway one (default: .avalanche/operator/state.db under the current folder). |
 

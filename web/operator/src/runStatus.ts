@@ -50,6 +50,9 @@ export const ERROR_TEMPLATES = {
   coordinator_exited: "Run coordinator exited without an outcome; see run activity",
   result_store_failed: "Workflow result could not be recorded; see run activity",
   output_invalid: "Workflow output does not match its output model; see run activity",
+  flow_load_timeout: "Loading {file} took longer than {seconds} s; raise --prepare-timeout",
+  flow_load_failed_type: "{error_type} while loading {file}; see run activity",
+  flow_load_failed: "Loading {file} failed; see run activity",
   unknown: "Run failed",
 } as const;
 
@@ -105,21 +108,28 @@ export function errorMessage(
   step?: string,
   errorType?: string,
   reason = "step_failed",
+  file?: string,
+  seconds?: number,
 ): string {
   let template: string = Object.hasOwn(ERROR_TEMPLATES, code)
     ? ERROR_TEMPLATES[code as keyof typeof ERROR_TEMPLATES]
     : ERROR_TEMPLATES.unknown;
-  if (code === "node_failed") {
+  const typed =
+    errorType !== undefined &&
+    /^[A-Za-z_][A-Za-z0-9_.]{0,63}$/.exec(errorType)?.[0] === errorType;
+  if (code === "flow_load_failed" && typed) template = ERROR_TEMPLATES.flow_load_failed_type;
+  else if (code === "node_failed") {
     if (reason === "node_timeout") template = ERROR_TEMPLATES.node_timeout;
-    else if (errorType && /^[A-Za-z_][A-Za-z0-9_.]{0,63}$/.exec(errorType)?.[0] === errorType)
-      template = ERROR_TEMPLATES.node_failed_type;
+    else if (typed) template = ERROR_TEMPLATES.node_failed_type;
   } else if (code === "wait_expired" && step !== undefined)
     template = ERROR_TEMPLATES.wait_expired_step;
   return shortBytes(
     template
       .replace("{step}", shortBytes(step ?? "", 48))
       .replace("{error_type}", errorType ?? "")
-      .replace("{reason}", reason),
+      .replace("{reason}", reason)
+      .replace("{file}", shortBytes(file ?? "", 48))
+      .replace("{seconds}", seconds === undefined ? "" : String(seconds)),
     120,
   );
 }

@@ -36,8 +36,10 @@ from ava_cli.table_commands import TABLE_DESCRIPTION, TABLE_HELP, add_table_comm
 from runtime.operator._signals import request_shutdown, shutdown_cleanup
 from runtime.operator.discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
+    DEFAULT_PREPARE_TIMEOUT,
     WorkflowDiscoveryError,
     validate_discovery_timeout,
+    validate_prepare_timeout,
 )
 from runtime.operator.state import StateStoreError
 from runtime.operator.state.cli import add_state_db_argument
@@ -117,6 +119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command in {"dev", "operator"}:
         try:
             validate_discovery_timeout(args.discovery_timeout)
+            validate_prepare_timeout(args.prepare_timeout)
             from runtime.operator import _validate_listener_ports
 
             _validate_listener_ports(
@@ -213,6 +216,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_DISCOVERY_TIMEOUT,
         metavar="SECONDS",
         help=f"maximum seconds for one discovery scan (default: {DEFAULT_DISCOVERY_TIMEOUT:g})",
+    )
+    operator.add_argument(
+        "--prepare-timeout",
+        type=float,
+        default=DEFAULT_PREPARE_TIMEOUT,
+        metavar="SECONDS",
+        help=(
+            "maximum seconds a run may take to load its flow file before it fails "
+            f"(default: {DEFAULT_PREPARE_TIMEOUT:g})"
+        ),
     )
     operator.add_argument(
         "--schedules-enabled",
@@ -458,6 +471,16 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"maximum seconds for one discovery scan (default: {DEFAULT_DISCOVERY_TIMEOUT:g})",
     )
     dev.add_argument(
+        "--prepare-timeout",
+        type=float,
+        default=DEFAULT_PREPARE_TIMEOUT,
+        metavar="SECONDS",
+        help=(
+            "maximum seconds a run may take to load its flow file before it fails "
+            f"(default: {DEFAULT_PREPARE_TIMEOUT:g})"
+        ),
+    )
+    dev.add_argument(
         "--schedules-enabled",
         action="store_true",
         help=(
@@ -516,6 +539,8 @@ def _run_operator(args: argparse.Namespace) -> int:
         args.log_level,
         "--discovery-timeout",
         str(args.discovery_timeout),
+        "--prepare-timeout",
+        str(args.prepare_timeout),
         "--state-db",
         args.state_db,
     ]
@@ -1788,6 +1813,7 @@ def _run_dev(args: argparse.Namespace) -> int:
             args.flows,
             machine_dev=True,
             discovery_timeout=args.discovery_timeout,
+            prepare_timeout=args.prepare_timeout,
             schedules_enabled=args.schedules_enabled,
             state_db=args.state_db,
             login_port=args.login_port,

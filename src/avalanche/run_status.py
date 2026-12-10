@@ -73,6 +73,9 @@ ERROR_TEMPLATES = {
     "coordinator_exited": "Run coordinator exited without an outcome; see run activity",
     "result_store_failed": "Workflow result could not be recorded; see run activity",
     "output_invalid": "Workflow output does not match its output model; see run activity",
+    "flow_load_timeout": "Loading {file} took longer than {seconds} s; raise --prepare-timeout",
+    "flow_load_failed_type": "{error_type} while loading {file}; see run activity",
+    "flow_load_failed": "Loading {file} failed; see run activity",
     "unknown": "Run failed",
 }
 _ERROR_TYPE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,63}$")
@@ -110,15 +113,26 @@ def error_message(
     *,
     error_type: str | None = None,
     reason: str = "step_failed",
+    file: str | None = None,
+    seconds: float | None = None,
 ) -> str:
     """Format trusted closed codes and a validated class name, never exception text.
 
     ``reason`` is the caller's closed NodeError code or failure reason, not a
-    free-form error message. Step identity is truncated only inside the template.
+    free-form error message. ``file`` is the flow's project-relative module file
+    and ``seconds`` the operator's own limit. Step identity and file are
+    truncated only inside the template.
     """
     short_step = "" if step is None else step.encode()[:48].decode("utf-8", "ignore")
+    short_file = "" if file is None else file.encode()[:48].decode("utf-8", "ignore")
     template = code if code in ERROR_TEMPLATES else "unknown"
-    if code == "node_failed":
+    if (
+        code == "flow_load_failed"
+        and error_type is not None
+        and _ERROR_TYPE.fullmatch(error_type)
+    ):
+        template = "flow_load_failed_type"
+    elif code == "node_failed":
         if reason == "node_timeout":
             template = "node_timeout"
         elif reason == "agent_could_not_finish":
@@ -129,7 +143,13 @@ def error_message(
         template = "wait_expired_step"
     return (
         ERROR_TEMPLATES[template]
-        .format(step=short_step, error_type=error_type, reason=reason)
+        .format(
+            step=short_step,
+            error_type=error_type,
+            reason=reason,
+            file=short_file,
+            seconds="" if seconds is None else f"{seconds:g}",
+        )
         .encode()[:120]
         .decode("utf-8", "ignore")
     )

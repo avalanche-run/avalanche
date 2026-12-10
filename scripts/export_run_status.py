@@ -64,18 +64,22 @@ const shortBytes = (value: string, limit: number): string =>
     .decode(new TextEncoder().encode(value).slice(0, limit))
     .replace(/\\uFFFD$/, "");
 export function errorMessage(code: string, step?: string,
-                             errorType?: string, reason = "step_failed"): string {
+                             errorType?: string, reason = "step_failed",
+                             file?: string, seconds?: number): string {
   let template: string = Object.hasOwn(ERROR_TEMPLATES, code)
     ? ERROR_TEMPLATES[code as keyof typeof ERROR_TEMPLATES] : ERROR_TEMPLATES.unknown;
-  if (code === "node_failed") {
+  const typed = errorType
+    && /^[A-Za-z_][A-Za-z0-9_.]{0,63}$/.exec(errorType)?.[0] === errorType;
+  if (code === "flow_load_failed" && typed) template = ERROR_TEMPLATES.flow_load_failed_type;
+  else if (code === "node_failed") {
     if (reason === "node_timeout") template = ERROR_TEMPLATES.node_timeout;
-    else if (errorType
-      && /^[A-Za-z_][A-Za-z0-9_.]{0,63}$/.exec(errorType)?.[0] === errorType)
-      template = ERROR_TEMPLATES.node_failed_type;
+    else if (typed) template = ERROR_TEMPLATES.node_failed_type;
   } else if (code === "wait_expired" && step !== undefined)
     template = ERROR_TEMPLATES.wait_expired_step;
   return shortBytes(template.replace("{step}", shortBytes(step ?? "", 48))
-    .replace("{error_type}", errorType ?? "").replace("{reason}", reason), 120);
+    .replace("{error_type}", errorType ?? "").replace("{reason}", reason)
+    .replace("{file}", shortBytes(file ?? "", 48))
+    .replace("{seconds}", seconds === undefined ? "" : String(seconds)), 120);
 }
 """
     TARGET.write_text(body)

@@ -34,6 +34,7 @@ default serve the browser UI and REST API.
 | `--login-port` | `7436` | Loopback port a [browser login](../integrations.md#log-in-through-the-browser) comes back to. It is listened on only while a login is waiting. |
 | `--log-level` | `WARNING` | Terminal log threshold: `DEBUG`, `INFO`, `WARNING`, `ERROR`; input is case-normalized. |
 | `--discovery-timeout SECONDS` | `60.0` | Positive finite maximum duration of a discovery scan. |
+| `--prepare-timeout SECONDS` | `60.0` | Positive finite time a run may take to load its flow file; a run past it fails with `flow_load_timeout`. |
 | `--schedules-enabled` | Off | Start with every discovered cron schedule enabled, for this start only. Otherwise each schedule starts as it was last turned on or off, kept in the state database; a schedule never turned on starts disabled. |
 | `--state-db PATH` | `.avalanche/operator/state.db` | SQLite file that holds the operator's state (runs, step states, logs, events, traces, evaluations, the result index and schedules), relative to the folder the command starts in; result bundles and input files go in folders next to it. `:memory:` uses a throwaway database. Only one operator can use a file at a time; a second one fails at startup. A file written by a newer Avalanche version is refused. See [what survives a restart](#what-the-operator-keeps-across-restarts). |
 
@@ -66,6 +67,7 @@ execution as `operator`.
 | `--login-port` | `7436` | Loopback port a browser login comes back to. |
 | `--log-level` | `WARNING` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
 | `--discovery-timeout SECONDS` | `60.0` | Positive finite discovery deadline. |
+| `--prepare-timeout SECONDS` | `60.0` | Positive finite time a run may take to load its flow file. |
 | `--schedules-enabled` | Off | Start with every cron schedule enabled, for this start only; not saved in the state database. |
 | `--state-db PATH` | `.avalanche/operator/state.db` | SQLite file that holds the operator's state (runs, step states, logs, events, traces, evaluations, the result index and schedules), relative to the folder the command starts in; result bundles and input files go in folders next to it. `:memory:` uses a throwaway database. Only one operator can use a file at a time; a second one fails at startup. A file written by a newer Avalanche version is refused. See [what survives a restart](#what-the-operator-keeps-across-restarts). |
 

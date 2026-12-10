@@ -136,6 +136,12 @@ def test_prepare_failure_publishes_failed_run(tmp_path):
         workflow.write_text("this is invalid Python !!!\n")
         run = _wait_terminal(operator, operator.start_run("flow"))
         assert run.status == RunStatus.FAILED
+        # The run names the load failure itself; its log keeps one prefix.
+        assert run.error_code == "flow_load_failed"
+        assert run.error_message == "SyntaxError while loading flow.py; see run activity"
+        (entry,) = run.logs
+        assert entry.message.startswith("Workflow preparation failed: SyntaxError")
+        assert entry.message.count("Workflow preparation failed") == 1
         _wait_inactive(operator, run.run_id)
     finally:
         operator.close()
@@ -269,6 +275,14 @@ def test_preparation_timeout_kills_sigterm_ignoring_coordinator(tmp_path):
         run = _wait_terminal(operator, operator.start_run("flow"), timeout=8.0)
         assert run.status == RunStatus.FAILED
         assert time.monotonic() - started < 8.0
+        assert run.error_code == "flow_load_timeout"
+        assert run.error_message == (
+            "Loading flow.py took longer than 5 s; raise --prepare-timeout"
+        )
+        assert [entry.message for entry in run.logs] == [
+            "Loading flow.py took longer than 5 s; "
+            "start the operator with a larger --prepare-timeout"
+        ]
         pid = int(pid_file.read_text())
         deadline = time.monotonic() + 3
         while True:
