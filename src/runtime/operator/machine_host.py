@@ -1624,13 +1624,16 @@ class MachineHost:
             elif record.phase == "waiting":
                 self._drive(record, catchup=True, restoring=True)
 
-    def _publish_family(self, parent_id: str, started: RunStart, child_count: int) -> None:
-        """Show a new link in both runs' summaries; run_links stays the record."""
+    def _publish_family(self, parent_id: str, started: RunStart) -> None:
+        """Show a new link in both runs' summaries; run_links stays the record.
+
+        Each link is a new (parent, node) row, so the parent's count only grows by one.
+        """
         notifications = []
         with self.op._lock:
             parent = self.op._runs.get(parent_id)
-            if parent is not None and parent.child_run_count != child_count:
-                parent.child_run_count = child_count
+            if parent is not None:
+                parent.child_run_count += 1
                 notifications.append(self.op._publish_run_locked(parent))
             child = self.op._runs.get(started.run_id)
             if started.created and child is not None and child.parent_run_id is None:
@@ -1693,8 +1696,7 @@ class MachineHost:
             )
             with self.op._state_store.transaction() as connection:
                 RunCallsTable.link(connection, request.parent_run_id, request.node_id, started)
-                child_count = RunCallsTable.child_count(connection, request.parent_run_id)
-            self._publish_family(request.parent_run_id, started, child_count)
+            self._publish_family(request.parent_run_id, started)
             parent = self.op.get_run(request.parent_run_id)
             with self.op._lock:
                 handle = self.op._active_runs.get(request.parent_run_id)

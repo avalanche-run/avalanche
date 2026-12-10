@@ -567,7 +567,7 @@ class RunSummary:
     run_name: str | None = None
     # The run that started this one; None when no run did.
     parent_run_id: str | None = None
-    # How many runs this one started or attached to.
+    # Child runs this one started or attached to, one per start step.
     child_run_count: int = 0
 
 

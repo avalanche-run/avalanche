@@ -5,7 +5,8 @@
 - Added: run lists show which runs belong to a family. Each local run
   summary (`GET /v1/runs`, `ListRunSummaries` and run updates) carries
   `parent_run_id`, the run whose step started it with `ava.call`, and
-  `child_run_count`, how many runs it started or attached to; both are left
+  `child_run_count`, how many child runs it started or attached to (one per
+  start step, as its run tree lists them); both are left
   out when empty, so older clients read summaries unchanged. The operator UI
   marks such rows with ⑂ ("started by another run" / "N child runs"). The
   operator keeps both in memory from the stored run links, so a run list costs

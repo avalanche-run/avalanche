@@ -1551,7 +1551,8 @@ export interface RunSummaryV2 {
      */
     parentRunId?: string;
     /**
-     * How many runs this one started or attached to; unset when none.
+     * How many child runs this one started or attached to, one per start step as
+     * its run tree lists them; unset when none.
      *
      * @generated from protobuf field: optional uint32 child_run_count = 23
      */

@@ -629,7 +629,8 @@ message RunSummaryV2 {
   // The run that started this one (a step's ava.call); unset for a run nobody
   // started, or one another run only attached to by key.
   optional string parent_run_id = 22;
-  // How many runs this one started or attached to; unset when none.
+  // How many child runs this one started or attached to, one per start step as
+  // its run tree lists them; unset when none.
   optional uint32 child_run_count = 23;
 }
 

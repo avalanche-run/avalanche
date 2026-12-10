@@ -354,7 +354,7 @@ export interface RunSummaryMsg {
   rerunOfRunId?: string;
   /** The run that started this one (a step's ava.call); absent when no run did. */
   parentRunId?: string;
-  /** How many runs this one started or attached to; absent when none. */
+  /** Child runs this one started or attached to, one per start step; absent when none. */
   childRunCount?: number;
   /** Steps skipped with a reason, map items aside; absent when none was. */
   skips?: RunSkips;
