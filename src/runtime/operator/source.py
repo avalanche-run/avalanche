@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .discovery import ConfiguredRoot
+from .discovery import ConfiguredRoot, resolve_import_root
 from .models import WorkflowLocator
 from .source_policy import is_excluded_directory, is_path_in_excluded_directory
 
@@ -32,32 +32,6 @@ _CREDENTIAL_SUFFIXES = {
     ".sqlite3",
     ".tfstate",
 }
-
-
-def resolve_import_root(
-    configured_root: ConfiguredRoot, source_file: str | Path | None = None
-) -> Path:
-    """Return the live import root for a configured target or source file."""
-    target = configured_root.target.resolve()
-    if source_file is None:
-        if target.is_dir():
-            package_marker = target / "__init__.py"
-            if not package_marker.is_file():
-                return target
-            source = package_marker
-        else:
-            source = target
-    else:
-        source = Path(source_file).resolve()
-
-    package = source.parent
-    top_package: Path | None = None
-    while (package / "__init__.py").is_file():
-        top_package = package
-        package = package.parent
-    if top_package is not None:
-        return package.resolve()
-    return (target if target.is_dir() else configured_root.path).resolve()
 
 
 def resolve_watch_roots(

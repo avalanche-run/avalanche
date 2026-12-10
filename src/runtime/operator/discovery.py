@@ -332,7 +332,7 @@ def load_builder(root: ConfiguredRoot, locator: WorkflowLocator):
     if not file_path.is_relative_to(root.path) or not file_path.is_file():
         raise KeyError(f"Workflow source is unavailable: {locator.relative_file}")
     _purge_modules_under(root.path)
-    module = _import_file(file_path)
+    module = _import_file(file_path, resolve_import_root(root, file_path))
     builder = getattr(module, locator.builder_symbol, None)
     if (
         not callable(builder)
@@ -378,6 +378,32 @@ def candidate_files(roots: tuple[ConfiguredRoot, ...]) -> tuple[tuple[str, Path]
     )
 
 
+def resolve_import_root(
+    configured_root: ConfiguredRoot, source_file: str | Path | None = None
+) -> Path:
+    """Return the live import root for a configured target or source file."""
+    target = configured_root.target.resolve()
+    if source_file is None:
+        if target.is_dir():
+            package_marker = target / "__init__.py"
+            if not package_marker.is_file():
+                return target
+            source = package_marker
+        else:
+            source = target
+    else:
+        source = Path(source_file).resolve()
+
+    package = source.parent
+    top_package: Path | None = None
+    while (package / "__init__.py").is_file():
+        top_package = package
+        package = package.parent
+    if top_package is not None:
+        return package.resolve()
+    return (target if target.is_dir() else configured_root.path).resolve()
+
+
 def _package_module_name(file_path: Path) -> tuple[str, Path] | None:
     parts = [file_path.stem]
     parent = file_path.parent
@@ -389,7 +415,7 @@ def _package_module_name(file_path: Path) -> tuple[str, Path] | None:
     return ".".join(reversed(parts)), parent
 
 
-def _import_file(file_path: Path):
+def _import_file(file_path: Path, import_root: Path):
     package_info = _package_module_name(file_path)
     if package_info is not None:
         module_name, import_root = package_info
@@ -401,8 +427,9 @@ def _import_file(file_path: Path):
                 sys.modules.pop(loaded_name, None)
         return importlib.import_module(module_name)
 
-    parent = str(file_path.parent)
-    sys.path.insert(0, parent)
+    # Match the run process: the configured import root, then the file's folder.
+    sys.path.insert(0, str(import_root))
+    sys.path.insert(0, str(file_path.parent))
     digest = hashlib.sha256(str(file_path).encode()).hexdigest()[:12]
     module_name = f"_avalanche_discovered_{digest}_{file_path.stem}"
     spec = importlib.util.spec_from_file_location(module_name, file_path)
@@ -468,7 +495,9 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
                 continue
             try:
                 with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-                    module = _import_file(resolved_file)
+                    module = _import_file(
+                        resolved_file, resolve_import_root(root, resolved_file)
+                    )
             except Exception as exc:
                 file_diagnostics.append(
                     _diagnostic(resolved_file, "import_error", _format_exception(exc))

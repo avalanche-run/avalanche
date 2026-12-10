@@ -55,10 +55,12 @@ def _edit_source(path: Path, text: str) -> None:
     os.utime(path, (stat.st_atime, stat.st_mtime + 2))
 
 
-def _write_standalone(root: Path, *, deferred: bool = False, body: str | None = None) -> Path:
+def _write_standalone(
+    root: Path, *, deferred: bool = False, body: str | None = None, module: str = "helper"
+) -> Path:
     (root / "helper.py").write_text("VALUE = 1\n")
-    import_line = "" if deferred else "from helper import VALUE\n"
-    value_line = "from helper import VALUE\n    " if deferred else ""
+    import_line = "" if deferred else f"from {module} import VALUE\n"
+    value_line = f"from {module} import VALUE\n    " if deferred else ""
     node_body = body or f"time.sleep(0.35)\n    {value_line}log.info(f'value={{VALUE}}')"
     workflow = root / "flow.py"
     workflow.write_text(
@@ -76,12 +78,22 @@ def _write_standalone(root: Path, *, deferred: bool = False, body: str | None = 
 
 
 @pytest.mark.parametrize("deferred", [False, True])
-def test_current_and_later_runs_use_live_source(tmp_path, deferred):
-    workflow = _write_standalone(tmp_path, deferred=deferred)
-    operator = Operator([str(workflow)], watch=False, schedule=False, state_db=":memory:")
+@pytest.mark.parametrize("scan", ["file", "folder"])
+def test_current_and_later_runs_use_live_source(tmp_path, deferred, scan):
+    # "folder" scans a directory whose flow sits in a subfolder without
+    # __init__.py and imports its sibling through that folder's name, as runs do.
+    if scan == "folder":
+        source = tmp_path / "greet"
+        source.mkdir()
+        _write_standalone(source, deferred=deferred, module="greet.helper")
+        target = tmp_path
+    else:
+        source = tmp_path
+        target = _write_standalone(source, deferred=deferred)
+    operator = Operator([str(target)], watch=False, schedule=False, state_db=":memory:")
     try:
         run_a = operator.start_run("flow")
-        _edit_source(tmp_path / "helper.py", "VALUE = 2\n")
+        _edit_source(source / "helper.py", "VALUE = 2\n")
         operator._refresh_workflows()
         run_b = operator.start_run("flow")
 

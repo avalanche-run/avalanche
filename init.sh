@@ -391,7 +391,7 @@ EOF
   mkdir -p "$staging_root/.agent/skills"
   cp -R "$AVALANCHE_SKILL_SOURCE" "$staging_root/.agent/skills/avalanche"
 
-  printf '.env\n' >>"$staging_root/.gitignore"
+  printf '.env\n.avalanche/\n' >>"$staging_root/.gitignore"
 
   write_starter_flow
   uv sync --directory "$staging_root"
@@ -442,6 +442,7 @@ print(flow_path)
     .venv/bin/ava run --help >/dev/null
     .venv/bin/delta version >/dev/null
     git check-ignore .env >/dev/null
+    git check-ignore .avalanche/operator/state.db >/dev/null
     test -f AGENTS.md
     test -f README.md
   )
