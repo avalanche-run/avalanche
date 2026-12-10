@@ -226,6 +226,14 @@ def _text_takes_numbers(node: Any) -> Any:
     return result
 
 
+def is_checked_input_schema(input_schema: Mapping[str, Any] | None) -> bool:
+    """Whether run_input_schema made this schema, so check_run_input applies it.
+
+    A host keeps its earlier rule for a schema recorded before this check existed.
+    """
+    return input_schema is not None and input_schema.get(_CHECK_VERSION_KEY) == _CHECK_VERSION
+
+
 def check_run_input(input_schema: str | Mapping[str, Any], raw_input: Any) -> None:
     """Raise RunInputInvalidError when the input fails the workflow's input schema.
 
@@ -444,7 +452,10 @@ def _input_validator(input_schema: str) -> tuple[Any, str] | None:
     if not isinstance(schema, dict) or schema.get(_CHECK_VERSION_KEY) != _CHECK_VERSION:
         return None
     title = schema.get("title")
-    return lax(_checkable(schema)), title if isinstance(title, str) else ""
+    from referencing import Registry
+
+    # Local references only: a host may check a schema a user recorded.
+    return lax(_checkable(schema), registry=Registry()), title if isinstance(title, str) else ""
 
 
 def _location(path: Any, *more: Any) -> str:
