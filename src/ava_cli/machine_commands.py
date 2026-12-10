@@ -204,14 +204,9 @@ def run_command(argv: list[str]) -> int:
                     )
                 )
                 print(json.dumps(retried) if args.json else retried["run_id"])
-            elif argv[1] == "retry":
+            else:
                 control(MachineControlRequest(op="retry", run_id=run_id))
                 print("{}")
-            else:
-                raise ValueError(
-                    "Machine reruns are not supported; use a new key "
-                    "or retry an interrupted state entry"
-                )
         return 0
     except (grpc.RpcError, ValueError, OSError) as exc:
         print(exc.details() if isinstance(exc, grpc.RpcError) else str(exc), file=sys.stderr)

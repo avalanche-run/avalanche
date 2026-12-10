@@ -29,6 +29,13 @@ def allows_fresh_start(status: str) -> bool:
     return status in FRESH_START_STATUSES
 
 
+# Every host gives this one answer to a rerun of a keyed flow, whatever its input.
+KEYED_RERUN_REFUSAL = (
+    "keyed flow runs cannot be rerun from a step; start the flow again with the same "
+    "key instead: once its run failed or was cancelled, the key starts a fresh run"
+)
+
+
 def retry_from_refusal(
     *,
     status: str,

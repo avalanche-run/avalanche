@@ -30,6 +30,7 @@ from avalanche.reruns import (
     RerunRefusedError,
     SavedStepOutput,
 )
+from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.runtime import Rerun
 from runtime.operator.client import GrpcStateProvider, StreamState
 from runtime.operator.models import NodeStatus, RunState, RunStatus
@@ -379,6 +380,44 @@ def other_flow():
 """
 )
 
+# A keyed flow, and a flow whose name `ava run` once took for a subcommand.
+_KEYED = (
+    _PRELUDE
+    + """
+
+class Lead(ava.BaseInput):
+    id: str
+
+
+@ava.step(slug="fetch_lead")
+def fetch_lead(lead: Lead) -> str:
+    ran("fetch_lead")
+    return lead.id
+
+
+@ava.step(slug="push_lead")
+def push_lead(lead_id: str) -> str:
+    ran("push_lead")
+    return f"pushed {lead_id}"
+
+
+@ava.workflow(input=Lead, key=("id",))
+def keyed_leads():
+    return push_lead(fetch_lead())
+
+
+@ava.source
+def bare_lead() -> str:
+    ran("bare_lead")
+    return "bare"
+
+
+@ava.workflow
+def rerun():
+    return push_lead(bare_lead())
+"""
+)
+
 
 @dataclass
 class _Env:
@@ -547,6 +586,7 @@ def _ava_run(capsys, address: str, *args: str) -> tuple[int, str, str]:
 def test_the_rerun_scenario_against_ava_operator(env, capsys):
     """Every rerun case of the epic through `ava operator` and `ava run`, then a kill."""
     (env.flows / "linked.py").write_text(_LINKED)
+    (env.flows / "keyed.py").write_text(_KEYED)
     operator = _OperatorProcess(env)
     try:
         code, first_id, _ = _ava_run(capsys, operator.address, "chain")
@@ -670,6 +710,40 @@ def test_the_rerun_scenario_against_ava_operator(env, capsys):
         assert "linked: not_reusable" in err
         assert "linked" in err.splitlines()[-1]
         assert env.executed() == []
+
+        # A keyed run is never rerun from a step. Whatever the input (no key, the key its
+        # succeeded run still holds, a new key), the answer is the same refusal, saying
+        # what to do instead, and nothing starts.
+        code, keyed_id, _ = _ava_run(
+            capsys, operator.address, "keyed_leads", "--input", '{"id": "L1"}'
+        )
+        assert code == 0
+        with operator.provider() as provider:
+            assert _wait_remote(provider, keyed_id).status is RunStatus.SUCCESS
+        env.forget_executed()
+        for given in ([], ["--input", '{"id": "L1"}'], ["--input", '{"id": "L2"}']):
+            code, out, err = _ava_run(
+                capsys,
+                operator.address,
+                "keyed_leads",
+                "--rerun-of",
+                keyed_id,
+                "--from",
+                "push_lead",
+                *given,
+            )
+            assert (code, out) == (1, ""), given
+            assert err.strip() == f"FAILED_PRECONDITION: {KEYED_RERUN_REFUSAL}", given
+        assert env.executed() == []
+        with operator.provider() as provider:
+            assert [run.run_id for run in provider.list_runs("keyed_leads")] == [keyed_id]
+
+        # `rerun` is a flow name like any other: `ava run rerun` starts it.
+        code, bare_id, _ = _ava_run(capsys, operator.address, "rerun")
+        assert code == 0
+        with operator.provider() as provider:
+            assert _wait_remote(provider, bare_id).status is RunStatus.SUCCESS
+            assert provider.get_run_result(bare_id) == "pushed bare"
 
         # A killed operator fails what it was running; a new one still reruns from it.
         operator.kill()

@@ -82,6 +82,7 @@ from avalanche.policies import MAX_GENERATION, NonRetryableError, is_failure_cod
 from avalanche.references import read_stored_trees
 from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex
 from avalanche.run_input import INPUT_INVALID
+from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.run_names import MAX_RUN_NAME_LENGTH
 from avalanche.run_status import EMPTY_WAITING_ON, WAIT_KIND_SLOT, error_message, error_step
 from avalanche.runtime import Rerun
@@ -2861,7 +2862,7 @@ class Operator:
         if descriptor.machine_spec_json:
             raise ValueError("state machine runs cannot be rerun from a step")
         if descriptor.key_fields:
-            raise ValueError("keyed flow runs cannot be rerun from a step")
+            raise ValueError(KEYED_RERUN_REFUSAL)
         with self._lock:
             source = self._runs.get(rerun.run_id)
             if source is None:

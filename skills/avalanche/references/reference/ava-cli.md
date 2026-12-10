@@ -39,7 +39,7 @@ Related: [running locally](../run/local.md), [self-hosting](../run/self-hosting.
 | `ava table ls` / `show` / `drop` | named tables |
 | `ava storage usage` | bytes the lake's frames and tables use |
 
-`ava flow`, `ava event`, `ava schedule`, `ava webhooks`, `ava state`, `ava table` and `ava storage` are groups: they need a subcommand. `ava run` is both a command (`ava run FLOW`) and a group: when the word after `run` is `list`, `show`, `history`, `retry`, `cancel`, `rerun`, `links`, `result` or `decide`, it is the subcommand, so a flow cannot be started by one of those bare names.
+`ava flow`, `ava event`, `ava schedule`, `ava webhooks`, `ava state`, `ava table` and `ava storage` are groups: they need a subcommand. `ava run` is both a command (`ava run FLOW`) and a group: when the word after `run` is `list`, `show`, `history`, `retry`, `cancel`, `links`, `result` or `decide`, it is the subcommand, so a flow cannot be started by one of those bare names.
 
 ## Start and serve
 
@@ -211,7 +211,7 @@ Start a run of a flow or machine on a running operator and print its run ID. It 
 | `--from SLUG` (repeatable) | none | With --rerun-of, a step to run again along with everything after it; repeatable. |
 | `--only` | off | With --rerun-of, run only the --from steps and nothing after them. |
 
-Output: stdout: the run ID. Exit 1 with the reason on stderr for invalid JSON, a duplicate input field, an unknown flow (`NOT_FOUND: Unknown workflow: NAME`), a missing key field, or a refused rerun (`Rerun refused, nothing was started:` followed by one line per problem and `Earliest step to rerun from: ...`). A run of a keyed flow cannot be rerun from a step. With `--rerun-of` on a keyed flow: `INVALID_ARGUMENT: missing run key field 'NAME'` when `--input` lacks the key fields; the existing run's ID on stdout and exit 0, with nothing started, when the key already has a run; `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` for a new key. Input that does not fit the model: on a keyed flow, exit 1 with `FAILED_PRECONDITION: Invalid machine input/payload: FIELD: ERROR_TYPE`; on any other flow only a missing required field is refused (`INVALID_ARGUMENT: Input is missing required fields: ...`), while a wrong type, a broken constraint or an unknown field still prints a run ID and exits 0, and that run fails with `error_code: input_invalid`.
+Output: stdout: the run ID. Exit 1 with the reason on stderr for invalid JSON, a duplicate input field, an unknown flow (`NOT_FOUND: Unknown workflow: NAME`), a missing key field, or a refused rerun (`Rerun refused, nothing was started:` followed by one line per problem and `Earliest step to rerun from: ...`). A run of a keyed flow cannot be rerun from a step: `--rerun-of` on a keyed flow exits 1 with `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step; start the flow again with the same key instead: once its run failed or was cancelled, the key starts a fresh run`, whatever `--input` holds, and starts nothing. Input that does not fit the model: on a keyed flow, exit 1 with `FAILED_PRECONDITION: Invalid machine input/payload: FIELD: ERROR_TYPE`; on any other flow only a missing required field is refused (`INVALID_ARGUMENT: Input is missing required fields: ...`), while a wrong type, a broken constraint or an unknown field still prints a run ID and exits 0, and that run fails with `error_code: input_invalid`.
 
 ```bash
 uv run ava run review_order --input '{"order_id": "A1"}'
@@ -333,20 +333,6 @@ Output: `--entry` prints `{}`; `--from` prints the new run ID.
 uv run ava run retry RUN_ID --entry
 uv run ava run retry RUN_ID --from 2
 ```
-
-### `ava run rerun [RUN_ID]`
-
-Not implemented: always exits 1 with `Machine reruns are not supported; use a new key or retry an interrupted state entry`. To rerun a flow run, use `ava run FLOW --rerun-of RUN_ID --from SLUG`.
-
-| Argument | Default | Meaning |
-| --- | --- | --- |
-| `RUN_ID` | optional | Run ID; omit when using `--flow` and `--key`. |
-| `--flow FLOW` | empty | Flow or machine selector; with `--key`, addresses the run by its key instead of its ID. |
-| `--key FIELD=JSON` (repeatable) | none | One key field as `FIELD=JSON` (a string value needs JSON quotes); repeat per key field. |
-| `--connect CONNECT` | `localhost:7433` | Operator address. |
-| `--json` | off | Emit JSON. |
-
-Output: Exit 1.
 
 ```bash
 uv run ava run flow_name --rerun-of RUN_ID --from step_slug

@@ -229,12 +229,11 @@ In the new run `fetch_rows` and `compute_total` show `reused`; only `publish_tot
   start the rerun from that step.
 - A reused map counts as one step: its whole collected list is reused.
 - `--from` and `--only` without `--rerun-of` fail: `--from and --only need --rerun-of`.
-- State machines are not rerun (`Machine reruns are not supported; use a new key or retry an
-  interrupted state entry`). See [state machines](../building-blocks/state-machines.md).
-- Workflows with `key=` are not rerun either. What `--rerun-of` does on one depends on the input:
-  without the key fields, `INVALID_ARGUMENT: missing run key field '<name>'`; with the key of an
-  existing run, it prints that run's id, exits 0 and starts nothing; with a new key,
-  `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step`.
+- State machines are not rerun (`FAILED_PRECONDITION: state machine runs cannot be rerun from a
+  step`). See [state machines](../building-blocks/state-machines.md).
+- Workflows with `key=` are not rerun either. `--rerun-of` on one exits 1 and starts nothing,
+  whatever `--input` holds: `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step;
+  start the flow again with the same key instead: ...`.
 - A rerun gives its steps a new `step_key`. An effect that must not repeat across reruns needs
   an idempotency key built from a business id.
 

@@ -1255,10 +1255,15 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         from .machine_control import existing_keyed_run
 
         try:
-            existing = existing_keyed_run(
-                self._op,
-                request.workflow_selector,
-                _decode_json_object(request.input_json, "input_json"),
+            # A rerun never joins a keyed run: start_run refuses it whatever its key.
+            existing = (
+                None
+                if rerun is not None
+                else existing_keyed_run(
+                    self._op,
+                    request.workflow_selector,
+                    _decode_json_object(request.input_json, "input_json"),
+                )
             )
             if existing is not None:
                 return self._start_response(existing)

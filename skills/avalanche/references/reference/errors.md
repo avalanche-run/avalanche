@@ -161,7 +161,7 @@ Refusals of an event, a decision or a machine event. In Python (`RunHandle.send_
 
 `reason` values: `unknown_start_step` (no step with that slug in the current code), `missing_from_source` (the source run has no saved output for a step that would be reused), `not_reusable` (that output cannot be reused), `output_unavailable` (a saved output or one of its files is gone), `frame_missing` (a data frame the saved output names was deleted with the run that stored it; the detail names it), `output_does_not_fit` (the saved output no longer fits the step that reads it), `source_run_active` (the source run is still going).
 
-Operator refusals: a keyed flow run cannot be rerun. A rerun request on one answers `INVALID_ARGUMENT: missing run key field '<name>'` without the key fields in the input, returns the existing run's ID and starts nothing when the key already has a run, and answers `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step` for a new key. `ava run rerun` always answers `Machine reruns are not supported; use a new key or retry an interrupted state entry`.
+Operator refusals: a keyed flow run cannot be rerun. A rerun request on one, whatever its input, answers `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step; start the flow again with the same key instead: once its run failed or was cancelled, the key starts a fresh run` and starts nothing. A state machine run answers `FAILED_PRECONDITION: state machine runs cannot be rerun from a step`.
 
 ## Operator, CLI and client
 
