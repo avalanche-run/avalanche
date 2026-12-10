@@ -389,14 +389,14 @@ delta deployments rollback --flow review_order --yes
 
 ### `delta runs start [FLOW]`
 
-Start a run of a deployed flow and print its run ID. Name the flow as `FLOW` or `--flow`. The retry-stable `sid` is printed on stderr; pass it back with `--sid` to retry a start without creating a second run. With `--rerun-of`, rerun a finished, failed or cancelled run from the `--from` steps.
+Start a run of a deployed flow and print its run ID. Name the flow as `FLOW` or `--flow`. Without `--input` the run has no input: a flow without input starts, and a flow whose input has required fields is refused with those fields named. The retry-stable `sid` is printed on stderr; pass it back with `--sid` to retry a start without creating a second run. With `--rerun-of`, rerun a finished, failed or cancelled run from the `--from` steps.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `--json` | off | Exact generated model JSON (events: JSON lines). |
 | `FLOW` | optional | Deployed flow slug. |
 | `--flow FLOW` | none | Deployed flow slug (same as FLOW). |
-| `--input INPUT` | none | Input as a JSON object (use {} for file-only input). With --rerun-of it is optional and replaces only the fields it names. |
+| `--input INPUT` | none | Input as a JSON object; leave it out for a flow without input. With --rerun-of it replaces only the fields it names. |
 | `--rerun-of RUN_ID` | none | Rerun this finished, failed or cancelled run. |
 | `--from SLUG` (repeatable) | none | Step to rerun from; repeatable. Earlier steps reuse their saved results. |
 | `--only` | off | Rerun only the --from steps, not the steps after them. |
@@ -408,7 +408,8 @@ Common options: `--org`, `--project`, `--api-url`, `--token`.
 
 ```bash
 delta runs start review_order --input '{"order_id": "A1"}'
-delta runs start summarize_report --input '{}' --file report=./report.pdf
+delta runs start daily_digest
+delta runs start summarize_report --file report=./report.pdf
 delta runs start summarize_report --rerun-of RUN_ID --from write_summary
 ```
 
