@@ -713,6 +713,23 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path):
         assert info.node_policies["draft_1"].on_uncertain == "hold"
         assert info.node_waits["decision_1"].approvers == (getpass.getuser(),)
         run_id = client.start_run(info.selector)
+        # A REST event without its Idempotency-Key names the header, not server source.
+        rest = http.client.HTTPConnection(browser.host, browser.port, timeout=10)
+        rest.request(
+            "POST",
+            f"/api/v1/runs/{run_id}/events/docusign.signed",
+            body=json.dumps({"envelope_id": "signed"}),
+            headers={"Content-Type": "application/json"},
+        )
+        missing_key = rest.getresponse()
+        assert missing_key.status == 400
+        assert json.loads(missing_key.read()) == {
+            "error": {
+                "code": "INVALID_ARGUMENT",
+                "message": "header Idempotency-Key: Field required",
+            }
+        }
+        rest.close()
         event = WaitControlRequest(
             kind="event",
             address="docusign.signed",

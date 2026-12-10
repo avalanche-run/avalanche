@@ -232,6 +232,15 @@ def _error_response(
     )
 
 
+def _request_error(error: Mapping[str, object]) -> str:
+    """One request validation error as "<where> <field>: <reason>", e.g. a missing header."""
+    where, *field = error["loc"]
+    if where == "header":
+        field = [str(name).title() for name in field]
+    name = ".".join(str(part) for part in field)
+    return f"{where} {name}: {error['msg']}" if name else f"{where}: {error['msg']}"
+
+
 def create_rest_app(channel: grpc.Channel) -> FastAPI:
     """Build the /api subapplication; the browser listener owns the gRPC channel."""
     app = FastAPI(
@@ -284,7 +293,12 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
         request: Request,
         exc: RequestValidationError | ValidationError | ParseError | ValueError,
     ) -> JSONResponse:
-        return _error_response(HTTPStatus.BAD_REQUEST, "INVALID_ARGUMENT", str(exc))
+        if isinstance(exc, RequestValidationError):
+            # str() of this error names the endpoint's source file and line.
+            message = "; ".join(_request_error(error) for error in exc.errors())
+        else:
+            message = str(exc)
+        return _error_response(HTTPStatus.BAD_REQUEST, "INVALID_ARGUMENT", message)
 
     @app.exception_handler(grpc.RpcError)
     async def rpc_error(request: Request, exc: grpc.RpcError) -> JSONResponse:
@@ -307,8 +321,8 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
         "/v1/flows/{workflow_selector}/schedule",
         summary="Enable or disable a workflow's cron schedule",
         description=(
-            "Schedules start disabled. The state lives in operator memory: it survives "
-            "rediscovery and source reload, and resets when the operator restarts."
+            "Schedules start disabled. The operator stores the state: it survives "
+            "rediscovery, source reload and operator restarts."
         ),
     )
     def set_schedule(
