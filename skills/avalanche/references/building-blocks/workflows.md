@@ -67,9 +67,8 @@ step's output) and adds one node to the graph. Combine futures in three ways:
 | `(a() & b()) >> (c() & d())` | every left to every right | `c` and `d` each get both outputs. |
 
 `>>` returns the whole chain, so `a() >> b() >> c()` reads left to right. A chain gives its **last**
-step's output in two places only: when the workflow returns it, and when it is continued with `>>`.
-Passed as an argument, a chain resolves to its **first** step's output: after `x = a() >> b()`, `c(x)`
-gives `c` the output of `a`. To reuse `b`'s output, bind `b`'s own call: `x = b(a()); c(x)`.
+step's output wherever it is used: returned, continued with `>>`, or passed as an argument. After
+`x = a() >> b()`, `c(x)` gives `c` the output of `b`, the same as `c(b(a()))`.
 
 ### How `>>` maps outputs to parameters
 
@@ -174,8 +173,8 @@ ava result RUN_ID --wait --json      # the Report, as tagged JSON: count 2, tota
   run time.
 - Pass futures as direct arguments only. A future inside a list or dict argument is not resolved and
   adds no edge. The same holds for the return value: return a future or a tuple of futures.
-- Never pass a `>>` chain as an argument, and never keep one in a variable to pass it on: the argument
-  is the chain's first step's output, with no error. Write `x = b(a())`, then `c(x)`.
+- A `>>` chain passed as an argument is its last step's output: `x = a() >> b(); c(x)` gives `c` the
+  output of `b`. A chain that ends in an `&` group raises `TypeError` as an argument.
 - Returning `a() & b()` gives a tuple, one value per branch, the same as `return a(), b()`.
 - With `output=Model`, return one step that builds the `Model`. Returning several values (`a() & b()`,
   a tuple or a `.map`) is refused when the workflow loads: `ValueError: Workflow '<name>' declares

@@ -78,8 +78,8 @@ each field.
 
 Start linear with `>>`. Add `&` only where steps are independent, and always in parentheses.
 When a step's output is used by more than one later step, give that step call its own
-variable. Never keep a `>>` chain in a variable to pass it on: as an argument, a chain
-resolves to its **first** step's output, not its last.
+variable. A `>>` chain kept in a variable and passed on resolves to its **last** step's
+output.
 
 ```python
 @ava.workflow(input=InvoiceRun)

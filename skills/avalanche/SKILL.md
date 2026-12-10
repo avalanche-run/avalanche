@@ -112,9 +112,9 @@ Composition (the mistakes that cost the most time):
    inside a step.
 9. **Parenthesise every `&` group.** `>>` binds tighter than `&`: write `(a() & b()) >> c()`.
    `a() & b() >> c()` fails at run time.
-10. **Never pass a `>>` chain as an argument.** `x = a() >> b(); c(x)` gives `c` the output
-    of `a`, not `b`. Only returning a chain gives its last step's output. To reuse a step's
-    output, bind that step's own call: `x = b(a()); c(x)`. Continuing a chain with `>>` is fine.
+10. **A `>>` chain stands for its last step.** `x = a() >> b(); c(x)` gives `c` the output
+    of `b`, as returning the chain does. A chain that ends in an `&` group has no single output:
+    passing one raises `TypeError`; pass each branch's step instead.
 11. **`>>` spreads a returned list or tuple** across the next step's parameters. To pass a
    list as one value, pass it explicitly: `x = load_items(); count_items(x)`.
 12. **Run input does not reach steps by parameter name.** Declare `@ava.workflow(input=Model)`

@@ -168,7 +168,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | The result is `null` although the run succeeded | The last step was skipped (also with `output=Model`), or the workflow function returns nothing. | Expected for a skip; otherwise add `return`. |
 | `ava dev` or `delta deploy` reports `build_error ... ValueError: Workflow '<name>' declares output=<Model> but returns several values` | The workflow has `output=Model` and returns `a() & b()`, a tuple or a `.map`. | Add a step that takes those values and returns a `Model`, and return it; or drop `output=`. |
 | Run `failed`, every step `success`, `error_code: output_invalid`, `Workflow output does not match its output model; see run activity`; the log has `The run's output does not match its output model <Model>: <field>: <message> (returned <type>)` | The workflow declares `output=Model` and its returned step produced something else, for example a `dict` missing a field. In process: `RunOutputInvalidError` from `.result()` with the same text. | Return a step whose output is a `Model`, or drop `output=`. |
-| A step received the wrong step's output, no error | A `>>` chain kept in a variable and passed as an argument: `x = a() >> b(); c(x)` gives `c` the output of `a`. | Bind the step's own call: `x = b(a()); c(x)`. |
+| `TypeError: A chain that ends in parallel branches (a >> (b & c)) has no single output to pass on` | A chain ending in an `&` group was passed as an argument or indexed. | Pass each branch's step: `x = b(a()); y = c(a()); d(x, y)`. |
 | Output too large | Limits per value: 8 MiB of JSON, 100 levels, 100,000 items. | Write a file, return an `ava.File`. |
 
 ## Failures and retries

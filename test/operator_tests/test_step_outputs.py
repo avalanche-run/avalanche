@@ -61,12 +61,13 @@ def second(text: str) -> dict:
 
 @ava.step(retries=0)
 def third(saved: dict) -> str:
-    raise RuntimeError("third always fails")
+    raise RuntimeError(f"third always fails on {saved}")
 
 
 @ava.workflow
 def chain():
-    return third(second(first()))
+    # A chain passed as an argument hands on its last step's output.
+    return third(first() >> second())
 
 
 # A value no step result can hold: not JSON, a model, a file or a frame.
@@ -279,6 +280,7 @@ def test_succeeded_steps_are_saved_and_failed_steps_are_not(flows, state_db):
     try:
         run = _run(operator, "chain")
         assert run.status is RunStatus.FAILED
+        assert "third always fails on {'text': 'one', 'count': 2}" in run.nodes["third_1"].error
         index = operator.saved_output_index(run.run_id)
         assert index.run_id == run.run_id
         assert index.run_active is False

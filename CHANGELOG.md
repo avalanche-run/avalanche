@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed: a `>>` chain passed to a step as an argument now gives that step the
+  chain's last step's output. `x = a() >> b(); c(x)` used to give `c` the
+  output of `a`, silently, and ran `c` without waiting for `b`. Indexing a
+  chain (`(a() >> b())[0]`) reads `b` too. A chain that ends in an `&` group
+  has no single output: passing or indexing one raises `TypeError`.
 - Fixed: an `ava.Signature` subclass without a docstring no longer takes
   `ava.Signature`'s own class docstring as its instructions. Its agent gets
   DSPy's default instructions, as a plain `dspy.Signature` does, and its step

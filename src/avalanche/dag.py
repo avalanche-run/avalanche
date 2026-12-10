@@ -237,6 +237,10 @@ class Node:
                 "Nodes can only be called within @workflow decorated functions."
             )
 
+        # A chain passed as an argument stands for its last step's output.
+        args = tuple(_chain_terminal(arg) for arg in args)
+        kwargs = {name: _chain_terminal(value) for name, value in kwargs.items()}
+
         # Create unique future ID for this invocation
         if self.name not in ctx.instance_counter:
             ctx.instance_counter[self.name] = 0
@@ -484,6 +488,8 @@ class NodeFuture:
                 b = pair[1]  # NodeFuture(future_id="load_pair_1", tuple_index=1)
                 process(a, b)
         """
+        if self.chain_end is not self:
+            return _chain_terminal(self)[index]
         return NodeFuture(
             node=self.node,
             future_id=self.future_id,  # Keep parent's ID, no [index] suffix!
@@ -898,6 +904,23 @@ def dest(
     if fn is None:
         return decorator
     return decorator(fn)
+
+
+def _chain_terminal(value: Any) -> Any:
+    """Return the future whose output a chain (``a >> b``) stands for: its last step.
+
+    A chain's own ``future_id`` is its first step's, which keeps ``>>`` wiring working;
+    a value use (an argument, an index) must read the last step instead.
+    """
+    if not isinstance(value, NodeFuture) or value.chain_end is value:
+        return value
+    terminal = value.chain_end
+    if isinstance(terminal, ParallelTasks):
+        raise TypeError(
+            "A chain that ends in parallel branches (a >> (b & c)) has no single "
+            "output to pass on; pass each branch's step instead"
+        )
+    return _chain_terminal(terminal)
 
 
 # Workflow execution helpers
