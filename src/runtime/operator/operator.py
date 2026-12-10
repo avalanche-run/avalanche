@@ -84,6 +84,7 @@ from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex
 from avalanche.run_input import INPUT_INVALID
 from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.run_names import MAX_RUN_NAME_LENGTH
+from avalanche.run_output import OUTPUT_INVALID
 from avalanche.run_status import EMPTY_WAITING_ON, WAIT_KIND_SLOT, error_message, error_step
 from avalanche.runtime import Rerun
 from avalanche.step_interface import StepInterface
@@ -4415,7 +4416,7 @@ class Operator:
                                     run.error_code = (
                                         "result_store_failed"
                                         if record_failure is not None
-                                        else "coordinator_failed"
+                                        else event.get("error_code", "coordinator_failed")
                                     )
                                     run.error_message = error_message(run.error_code)
                             if record_failure is not None:
@@ -6332,8 +6333,11 @@ def _validate_run_event(event: object, *, validate_result: bool = True) -> str:
             if validate_result:
                 _result_manifest_digest_from_event(event)
         elif status == "failed":
-            _require_exact_event_keys(event, {"type", "status", "error"})
+            coded = {"error_code"} if "error_code" in event else set()
+            _require_exact_event_keys(event, {"type", "status", "error"} | coded)
             _string_field(event, "error", maximum_length=_MAX_EVENT_MESSAGE_LENGTH)
+            if "error_code" in event and event["error_code"] != OUTPUT_INVALID:
+                raise _CoordinatorProtocolError("invalid run failure code")
         else:
             _require_exact_event_keys(event, {"type", "status"})
     return event_type

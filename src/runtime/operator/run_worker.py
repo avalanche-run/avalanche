@@ -54,6 +54,7 @@ from avalanche.reruns import (
 from avalanche.run_handle import RunHandle
 from avalanche.run_input import RunInputInvalidError, build_run_input
 from avalanche.run_names import name_run
+from avalanche.run_output import RunOutputInvalidError
 from avalanche.runtime import BaseInput
 
 from ..executor import LocalExecutor
@@ -652,6 +653,8 @@ def _run_worker(
                 "type": "terminal",
                 "status": "failed",
                 "error": _bounded_event_text(f"{type(exc).__name__}: {exc}", 65_536),
+                # A run-level failure that names itself (output_invalid), not a step's.
+                **({"error_code": exc.code} if isinstance(exc, RunOutputInvalidError) else {}),
             }
     finally:
         if executor is not None:

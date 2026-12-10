@@ -2525,10 +2525,16 @@ class Workflow:
         return PROTOCOL_VERSION
 
     def validate_output(self, value):
+        from .run_output import validate_run_output
+
+        if isinstance(value, SkippedValue):
+            # The returned step was skipped: the run succeeds with no output, and its
+            # skips record why. Delta reads a skipped returned step the same way.
+            return None
         if self.output_type is None:
             return value
         output = value.output if isinstance(value, Event) and value.name is not None else value
-        validated = self.output_type.model_validate(output)
+        validated = validate_run_output(self.output_type, output)
         if isinstance(value, Event) and value.name is not None:
             return value.model_copy(update={"output": validated})
         return validated
@@ -3227,7 +3233,14 @@ class Workflow:
         # Handle different return types
         publish_terminal_receipts()
         if isinstance(self.returns, NodeFuture):
-            # Single NodeFuture returned
+            # Single NodeFuture returned. A skipped one gives the run no output,
+            # which validate_output turns into a null result.
+            fetch_target = self.returns.chain_end
+            if (
+                not isinstance(fetch_target, ParallelTasks)
+                and fetch_target.future_id in skipped_node_ids
+            ):
+                return SkippedValue(node_slugs[fetch_target.future_id])
             return _fetch_node_result(
                 self.returns,
                 result_refs,
@@ -3235,6 +3248,19 @@ class Workflow:
                 executor,
                 scheduled_node_ids if rerun_spec is not None else None,
                 skipped_node_ids,
+            )
+        elif isinstance(self.returns, ParallelTasks):
+            # `return a() & b()`: one value per branch, as on Delta's result binding
+            return tuple(
+                _fetch_node_result(
+                    branch,
+                    result_refs,
+                    nodes,
+                    executor,
+                    scheduled_node_ids if rerun_spec is not None else None,
+                    skipped_node_ids,
+                )
+                for branch in self.returns.branches
             )
         elif isinstance(self.returns, tuple):
             # Tuple of NodeFutures returned

@@ -176,11 +176,11 @@ ava result RUN_ID --wait --json      # the Report, as tagged JSON: count 2, tota
   adds no edge. The same holds for the return value: return a future or a tuple of futures.
 - Never pass a `>>` chain as an argument, and never keep one in a variable to pass it on: the argument
   is the chain's first step's output, with no error. Write `x = b(a())`, then `c(x)`.
-- Do not return a bare `a() & b()`. Return `(a(), b())`, or end a chain with the group.
-- With `output=Model`, return a step that always produces a value. If that step is skipped (by
-  `ava.skip` or by a skipped input) the result is `None` and the run fails after its steps:
-  `error_code: coordinator_failed`, with `ValidationError: 1 validation error for <Model>` in the
-  log. End with a step whose inputs are typed `X | None`, or leave `output=` out.
+- Returning `a() & b()` gives a tuple, one value per branch, the same as `return a(), b()`.
+- With `output=Model`, the returned value must fit `Model`, or the run fails after its steps with
+  `error_code: output_invalid` and the model's field errors in the log. If the returned step is
+  skipped (by `ava.skip` or by a skipped input) the run succeeds with a null result instead. To
+  always return a `Model`, end with a step whose inputs are typed `X | None`.
 - Do not call a step outside a workflow function: `RuntimeError: Node '<step>' invoked outside of
   workflow context`. In a unit test call the plain function with `<step>.fn(...)`.
 - No Python `if`/`for` on step outputs in the workflow function: outputs do not exist at build time.

@@ -295,6 +295,16 @@ def result_client(tmp_path):
         "    }\n"
         "@ava.workflow\ndef result_bundle():\n    return bundle()\n"
         "@ava.workflow(output=Report)\ndef invalid_result():\n    return bundle()\n"
+        "@ava.source\ndef skips() -> Report:\n    ava.skip('nothing to report')\n"
+        "@ava.workflow(output=Report)\ndef skipped_result():\n    return skips()\n"
+        "@ava.step\ndef title_of(report: Report | None) -> str:\n"
+        "    return 'no report' if report is None else report.title\n"
+        "@ava.workflow\ndef calls_skipped_result():\n"
+        "    return title_of(ava.call(skipped_result))\n"
+        "@ava.source\ndef one():\n    return 1\n"
+        "@ava.source\ndef two():\n    return 2\n"
+        "@ava.workflow\ndef pair_result():\n    return one() & two()\n"
+        "@ava.workflow(output=Report)\ndef invalid_pair_result():\n    return one() & two()\n"
         "@ava.source\ndef fail():\n    raise ValueError('failed result')\n"
         "@ava.workflow\ndef failed_result():\n    return fail()\n"
         "@ava.source\ndef slow():\n    time.sleep(10)\n    return 'finished'\n"
@@ -365,12 +375,23 @@ def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(r
     assert invalid_run.terminal_seal is not None
     assert invalid_run.terminal_seal.reason is not None
     assert all(node.status == NodeStatus.SUCCESS for node in invalid_run.nodes.values())
-    assert invalid_run.error_code == "coordinator_failed"
-    assert "Report" in invalid_run.terminal_seal.reason
-    assert "ValidationError" in invalid_run.terminal_seal.reason
+    assert invalid_run.error_code == "output_invalid"
+    assert invalid_run.error_message == (
+        "Workflow output does not match its output model; see run activity"
+    )
+    assert "does not match its output model Report: " in invalid_run.terminal_seal.reason
+    assert "title: Field required" in invalid_run.terminal_seal.reason
     stored_run = operator.get_run(invalid)
     assert stored_run is not None and stored_run.terminal_seal == invalid_run.terminal_seal
-    for run_id in (cancelled, failed, invalid):
+    # `return a() & b()` gives one value per branch; with an output model that
+    # tuple is checked like any other returned value.
+    invalid_pair = client.start_run("invalid_pair_result")
+    invalid_pair_run = _wait_for_terminal(client, invalid_pair)
+    assert invalid_pair_run.status == RunStatus.FAILED
+    assert all(node.status == NodeStatus.SUCCESS for node in invalid_pair_run.nodes.values())
+    assert invalid_pair_run.error_code == "output_invalid"
+    assert "(returned tuple)" in invalid_pair_run.terminal_seal.reason
+    for run_id in (cancelled, failed, invalid, invalid_pair):
         with pytest.raises(grpc.RpcError) as unavailable:
             client.get_run_result(run_id)
         assert unavailable.value.code() == grpc.StatusCode.FAILED_PRECONDITION
@@ -378,6 +399,22 @@ def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(r
     while set(operator._result_store.root.rglob("*")) != before:
         assert time.monotonic() < deadline, "Pending result files were not removed"
         time.sleep(0.03)
+    pair = client.start_run("pair_result")
+    assert _wait_for_terminal(client, pair).status == RunStatus.SUCCESS
+    assert client.get_run_result(pair) == (1, 2)
+    # A skipped final step gives the run no output: it succeeds with a null result,
+    # marked skipped, and an ava.call parent gets None.
+    skipped = client.start_run("skipped_result")
+    skipped_run = _wait_for_terminal(client, skipped)
+    assert skipped_run.status == RunStatus.SUCCESS
+    assert [node.status for node in skipped_run.nodes.values()] == [NodeStatus.SKIPPED]
+    assert (
+        skipped_run.skips is not None and skipped_run.skips.first_reason == "nothing to report"
+    )
+    assert client.get_run_result(skipped) is None
+    parent = client.start_run("calls_skipped_result")
+    assert _wait_for_terminal(client, parent, timeout=30).status == RunStatus.SUCCESS
+    assert client.get_run_result(parent) == "no report"
 
 
 def test_result_codec_rejects_corrupt_file_content():
@@ -429,7 +466,7 @@ def test_result_codec_rejects_duplicate_unused_and_traversal_attachment_ids():
         decode_workflow_result(
             EncodedWorkflowResult(
                 value_json=(
-                    '{"version":1,"value":' '{"attachment_id":"../file_0","kind":"file"}}'
+                    '{"version":1,"value":{"attachment_id":"../file_0","kind":"file"}}'
                 ),
                 files=(
                     ResultFileAttachment(

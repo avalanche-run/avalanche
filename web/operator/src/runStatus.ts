@@ -49,6 +49,7 @@ export const ERROR_TEMPLATES = {
   coordinator_protocol: "Run coordinator protocol failed; see run activity",
   coordinator_exited: "Run coordinator exited without an outcome; see run activity",
   result_store_failed: "Workflow result could not be recorded; see run activity",
+  output_invalid: "Workflow output does not match its output model; see run activity",
   unknown: "Run failed",
 } as const;
 

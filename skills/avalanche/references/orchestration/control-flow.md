@@ -185,7 +185,7 @@ What steps after a skipped step receive:
 | `ava.sleep`, `ava.wait_for_event`, `ava.decision`, `ava.call`, `ava.start_run` | Skipped too. |
 | `.map` whose positional list is the skipped output | The whole map is skipped. |
 | `.map` broadcast keyword | Each item gets `None` if the parameter accepts it, else each item is skipped. |
-| The workflow's return value | `None` in that position. With `output=Model` on the workflow the run fails (see Rules). |
+| The workflow's return value | `None` in that position. A skipped final step gives the run a null result, even with `output=Model`; the run still succeeds. |
 
 ### Example
 
@@ -242,9 +242,10 @@ is skipped (`Upstream step 'score_lead' was skipped`), `write_summary` runs and 
 - `ava.skip` does nothing but raise `ava.StepSkipped`; the host turns that into a skipped step.
   Called through `step.fn(...)` in a unit test it raises too: `pytest.raises(ava.StepSkipped)`.
   A blank reason raises `ValueError: skip reason must not be blank`.
-- A workflow with `output=Model` must not return a step that can be skipped: the result would be
-  `None` and the run fails with `error_code: coordinator_failed` (a `ValidationError` for the
-  model in the log). Return a step that always runs and takes `X | None`.
+- A workflow with `output=Model` whose final step is skipped succeeds with a null result, and the
+  run lists the skip; an `ava.call` parent gets `None`. To always return a `Model`, return a step
+  that always runs and takes `X | None`. Any other value that does not fit `Model` fails the run
+  with `error_code: output_invalid`, the model's field errors in the log.
 
 ### In the UI
 

@@ -184,7 +184,7 @@ Fields of `ava run show RUN --json` to read first:
 ```text
 summary.status          queued | running | waiting | succeeded | failed | cancelled | unknown
 summary.waiting_on      for a waiting run: counts per kind (decision, event, run, sleep)
-summary.error_code      node_failed, input_invalid, coordinator_failed, unknown: see debugging.md
+summary.error_code      node_failed, input_invalid, output_invalid, coordinator_failed, unknown: see debugging.md
 summary.error_step      node ID of the step that failed
 summary.error_message   "ValueError in step format_receipt_1"
 summary.triggered_by    api (ava run, REST) | manual (web UI, terminal UI) | webhook | scheduled

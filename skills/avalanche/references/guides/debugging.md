@@ -29,7 +29,7 @@ Read these fields, in this order:
 | Field | Tells you |
 |---|---|
 | `summary.status` | `failed`, `waiting`, `cancelled`, ... |
-| `summary.error_code` | `node_failed` (a step failed), `input_invalid` (the run input), `coordinator_failed` (the run's return value), `unknown` (operator restart, or the run could not be prepared: read the log) |
+| `summary.error_code` | `node_failed` (a step failed), `input_invalid` (the run input), `output_invalid` (the return value did not fit `output=`), `coordinator_failed` (the run's coordinator), `unknown` (operator restart, or the run could not be prepared: read the log) |
 | `summary.error_step`, `summary.error_message` | Node id of the failed step and `<ErrorType> in step <node id>` |
 | `summary.waiting_on` | For a waiting run: counts per kind (`decision`, `event`, `run`, `sleep`) |
 | `nodes[].status` | `success`, `failed`, `skipped`, `reused`, `pending`, `running` |
@@ -161,12 +161,12 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | Symptom | Cause | Fix |
 |---|---|---|
 | `TypeError: Operator workflow results support JSON scalar/container values, Pydantic models, dataclasses, ava.File values, and ava.Workspace values` on a step (fails once, not retried) | The step returned a raw `datetime`, `bytes`, a custom class, a dataframe, or a dict with non-string keys. | Return a Pydantic model (its `datetime`, `Enum`, `UUID` fields are fine) or an `ava.File`. |
-| Run `failed`, every step `success`, `error_code: coordinator_failed`, `Run coordinator failed; see run activity`; the log has the same `Operator workflow results support ...` text | The workflow function returned something that is not a result: usually a bare `a() & b()`. | Return a future, a `>>` chain, or a tuple of futures: `return a(), b()`. |
+| Run `failed`, every step `success`, `error_code: coordinator_failed`, `Run coordinator failed; see run activity`; the log has the same `Operator workflow results support ...` text | The workflow function returned something that is not a result. | Return a future, a `>>` chain, or a tuple of futures: `return a(), b()`. |
 | Works with `workflow().run()`, fails on the operator | The in-process run does not save outputs, so it does not check them. | Test on the operator before calling it done. |
 | `ValueError: Workflow result floats must be finite` | `nan` or `inf` in an output. | Replace with `None` or a number. |
 | A step returned something other than its annotation says and nothing complained | The return annotation is not enforced when the step returns. | Make the code return the annotated type; downstream validation and reruns rely on it. |
-| The result is `null` although the run succeeded | The last step was skipped, or the workflow function returns nothing. | Expected for a skip; otherwise add `return`. |
-| Run `failed`, steps `success` or `skipped`, `error_code: coordinator_failed`; the log ends with `ValidationError: 1 validation error for <Model>` ... `input_value=None` | The workflow declares `output=Model` and the step it returns was skipped: the result is `None`, which is not a `Model`. In process: the same `ValidationError` from `.result()`. | Return a step that always runs (typed `X \| None`, building the model for the skipped case too), or drop `output=`. |
+| The result is `null` although the run succeeded | The last step was skipped (also with `output=Model`), or the workflow function returns nothing. | Expected for a skip; otherwise add `return`. |
+| Run `failed`, every step `success`, `error_code: output_invalid`, `Workflow output does not match its output model; see run activity`; the log has `The run's output does not match its output model <Model>: <field>: <message> (returned <type>)` | The workflow declares `output=Model` and returned something else, for example a tuple from `a() & b()`. In process: `RunOutputInvalidError` from `.result()` with the same text. | Return a step whose output is a `Model`, or drop `output=`. |
 | A step received the wrong step's output, no error | A `>>` chain kept in a variable and passed as an argument: `x = a() >> b(); c(x)` gives `c` the output of `a`. | Bind the step's own call: `x = b(a()); c(x)`. |
 | Output too large | Limits per value: 8 MiB of JSON, 100 levels, 100,000 items. | Write a file, return an `ava.File`. |
 

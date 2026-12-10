@@ -32,13 +32,19 @@ def _describe(error: Any) -> str:
     return f"{location}: {message}" if location else message
 
 
-def input_invalid_message(input_type: type, exc: ValidationError) -> str:
-    """The model's messages and field locations; never the input values themselves."""
+def describe_validation_errors(exc: ValidationError) -> str:
+    """The model's messages and field locations; never the values themselves."""
     errors = exc.errors(include_url=False, include_input=False, include_context=False)
     parts = [_describe(error) for error in errors[:_MAX_REPORTED_ERRORS]]
     if len(errors) > _MAX_REPORTED_ERRORS:
         parts.append(f"and {len(errors) - _MAX_REPORTED_ERRORS} more")
-    return f"The run's input is invalid: {'; '.join(parts)} ({input_type.__name__})"
+    return "; ".join(parts)
+
+
+def input_invalid_message(input_type: type, exc: ValidationError) -> str:
+    """The model's messages and field locations; never the input values themselves."""
+    errors = describe_validation_errors(exc)
+    return f"The run's input is invalid: {errors} ({input_type.__name__})"
 
 
 def build_run_input(input_type: type | None, raw_input: Any) -> Any:

@@ -111,7 +111,7 @@ Composition (the mistakes that cost the most time):
    `ava.decision`, `ava.call`, `ava.start_run`) are called in the workflow function, never
    inside a step.
 9. **Parenthesise every `&` group.** `>>` binds tighter than `&`: write `(a() & b()) >> c()`.
-   `a() & b() >> c()` fails at run time, and so does returning a bare `a() & b()`.
+   `a() & b() >> c()` fails at run time.
 10. **Never pass a `>>` chain as an argument.** `x = a() >> b(); c(x)` gives `c` the output
     of `a`, not `b`. Only returning a chain gives its last step's output. To reuse a step's
     output, bind that step's own call: `x = b(a()); c(x)`. Continuing a chain with `>>` is fine.

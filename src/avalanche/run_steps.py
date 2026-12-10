@@ -166,7 +166,9 @@ class RunWaitNode(WaitNode):
             return TypeAdapter(reduce(or_, models)).validate_python(value) if models else value
         flow = self.definition if isinstance(self.definition, Workflow) else self.definition()
         if flow.output_type is not None:
-            return flow.validate_output(value)
+            # A child that succeeded without output (its returned step was skipped)
+            # gives None; any other value passed its model when the child finished.
+            return None if value is None else flow.validate_output(value)
         if flow.output_node is not None:
             import inspect
 
