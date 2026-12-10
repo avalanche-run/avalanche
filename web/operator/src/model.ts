@@ -352,8 +352,23 @@ export interface RunSummaryMsg {
   triggeredAt: number;
   /** The run this one reruns; absent for a run that is not a rerun. */
   rerunOfRunId?: string;
+  /** The run that started this one (a step's ava.call); absent when no run did. */
+  parentRunId?: string;
+  /** How many runs this one started or attached to; absent when none. */
+  childRunCount?: number;
   /** Steps skipped with a reason, map items aside; absent when none was. */
   skips?: RunSkips;
+}
+
+/** The ⑂ marker's words for a run started by another run or with child runs. */
+export function runFamilyNote(summary: RunSummaryMsg): string | undefined {
+  const notes = [
+    ...(summary.parentRunId ? ["started by another run"] : []),
+    ...(summary.childRunCount
+      ? [summary.childRunCount === 1 ? "1 child run" : `${summary.childRunCount} child runs`]
+      : []),
+  ];
+  return notes.length ? notes.join(" · ") : undefined;
 }
 
 /** A run's skipped steps: how many, and the first one's reason. */

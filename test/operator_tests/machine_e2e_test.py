@@ -77,6 +77,8 @@ def test_operator_native_calls(tmp_path):
             )
         )
 
+    # Each list row carries its family: the run that started it, and its child count.
+    family = {}
     try:
         for target in ("echo_child", "flow_call_machine", "call_machine"):
             run = op.start_run("call_parent", input={**values, "target": target, "depth": 1})
@@ -90,6 +92,10 @@ def test_operator_native_calls(tmp_path):
             links = op.run_links(run)["children"]
             assert len(links) == 1 and links[0].created
             assert op.run_links(links[0].child_run_id)["parents"][0].parent_run_id == run
+            family[links[0].child_run_id] = run
+            assert op.get_run_summary(run)[0].child_run_count == 1
+            assert op.get_run_summary(run)[0].parent_run_id is None
+            assert op.get_run_summary(links[0].child_run_id)[0].parent_run_id == run
 
         # A call switched off with when=False shows as skipped, display only: the
         # step after it runs with its None and the run still succeeds.
@@ -345,6 +351,9 @@ def test_operator_native_calls(tmp_path):
         attached = op.start_run("call_parent", input={"id": 50, "target": "slow_child"})
         link = wait_for(lambda: op.run_links(attached)["children"])[0]
         assert link.child_run_id == existing and not link.created
+        # Attaching by key counts a child but does not make the parent its starter.
+        wait_for(lambda: op.get_run_summary(attached)[0].child_run_count == 1)
+        assert op.get_run_summary(existing)[0].parent_run_id is None
         op.cancel_run(attached)
         terminal(attached)
         assert op.get_run(existing).status not in {RunStatus.CANCELLED, RunStatus.FAILED}
@@ -376,6 +385,25 @@ def test_operator_native_calls(tmp_path):
             with urlopen(url) as reply:
                 rest_links = json.load(reply)
             assert rest_links["children"][0]["child_run_id"] == existing
+            # The run list itself carries the family, no request per row; a run
+            # with none leaves both fields out, so older clients read it unchanged.
+            rows = {}
+            for selector in ("call_parent", "echo_child", "slow_child"):
+                with urlopen(
+                    f"http://127.0.0.1:{browser.port}/api/v1/runs"
+                    f"?workflow_selector={selector}&page_size=200"
+                ) as reply:
+                    rows |= {row["run_id"]: row for row in json.load(reply)["runs"]}
+            assert rows[attached]["child_run_count"] == 1
+            assert "parent_run_id" not in rows[attached]
+            assert "parent_run_id" not in rows[existing]
+            assert "child_run_count" not in rows[existing]
+            echo = next(child for child in family if child in rows)
+            assert rows[echo]["parent_run_id"] == family[echo]
+            assert rows[family[echo]]["child_run_count"] == 1
+            (tmp_path / "run-family-rows.json").write_text(
+                json.dumps({run: rows[run] for run in (attached, existing, echo)}, indent=2)
+            )
             command = subprocess.run(
                 [
                     sys.executable,
@@ -432,6 +460,12 @@ def test_operator_native_calls(tmp_path):
         assert after.SerializeToString(deterministic=True) == before.SerializeToString(
             deterministic=True
         )
+        # The restarted operator rebuilds every run's family from the stored links.
+        for child, parent in family.items():
+            assert op.get_run_summary(child)[0].parent_run_id == parent
+            assert op.get_run_summary(parent)[0].child_run_count == 1
+        assert op.get_run_summary(attached)[0].child_run_count == 1
+        assert op.get_run_summary(existing)[0].parent_run_id is None
         from google.protobuf.json_format import MessageToDict
 
         evidence = {

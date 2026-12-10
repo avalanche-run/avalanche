@@ -37,6 +37,32 @@ class RunCallsTable:
         )
 
     @staticmethod
+    def family(connection: sqlite3.Connection) -> tuple[dict[str, str], dict[str, int]]:
+        """Every run's creating parent and child count: two scans at startup, not per run."""
+        parents = {
+            row["child_run_id"]: row["parent_run_id"]
+            for row in connection.execute(
+                "SELECT child_run_id, parent_run_id FROM run_links WHERE created=1"
+            )
+        }
+        counts = {
+            row["parent_run_id"]: row["n"]
+            for row in connection.execute(
+                "SELECT parent_run_id, COUNT(DISTINCT child_run_id) AS n "
+                "FROM run_links GROUP BY parent_run_id"
+            )
+        }
+        return parents, counts
+
+    @staticmethod
+    def child_count(connection: sqlite3.Connection, parent: str) -> int:
+        """One parent's distinct children, read on the primary key's prefix."""
+        return connection.execute(
+            "SELECT COUNT(DISTINCT child_run_id) FROM run_links WHERE parent_run_id=?",
+            (parent,),
+        ).fetchone()[0]
+
+    @staticmethod
     def links(connection: sqlite3.Connection, run_id: str, *, parents: bool) -> list[RunLink]:
         column = "child_run_id" if parents else "parent_run_id"
         rows = connection.execute(

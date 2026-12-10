@@ -2080,6 +2080,8 @@ function mapRunSummary(summary: RunSummaryV2): RunSummaryMsg {
           : {}),
     ...(summary.readState === "expired" ? { expired: true } : {}),
     ...(summary.rerunOfRunId !== undefined ? { rerunOfRunId: summary.rerunOfRunId } : {}),
+    ...(summary.parentRunId !== undefined ? { parentRunId: summary.parentRunId } : {}),
+    ...(summary.childRunCount ? { childRunCount: summary.childRunCount } : {}),
     ...(summary.skips
       ? {
           skips: {

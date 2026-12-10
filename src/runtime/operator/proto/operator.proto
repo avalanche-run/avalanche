@@ -626,6 +626,11 @@ message RunSummaryV2 {
   // The name the workflow's run-name template gave this run from its input; unset
   // when it declares none or the template could not be filled (show the run ID).
   optional string run_name = 21;
+  // The run that started this one (a step's ava.call); unset for a run nobody
+  // started, or one another run only attached to by key.
+  optional string parent_run_id = 22;
+  // How many runs this one started or attached to; unset when none.
+  optional uint32 child_run_count = 23;
 }
 
 message RunSkipsV2 {

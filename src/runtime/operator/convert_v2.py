@@ -284,6 +284,8 @@ def run_summary_to_v2(summary) -> pb.RunSummaryV2:
         kind=summary.kind,
         rerun_of_run_id=summary.rerun_of_run_id,
         run_name=summary.run_name,
+        parent_run_id=summary.parent_run_id,
+        child_run_count=summary.child_run_count or None,
     )
     if summary.skips is not None:
         message.skips.CopyFrom(
@@ -1143,6 +1145,8 @@ def run_summary_from_v2(msg: pb.RunSummaryV2) -> RunSummary:
         if msg.HasField("skips")
         else None,
         run_name=msg.run_name if msg.HasField("run_name") else None,
+        parent_run_id=msg.parent_run_id if msg.HasField("parent_run_id") else None,
+        child_run_count=msg.child_run_count,
     )
 
 

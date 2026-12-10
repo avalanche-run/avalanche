@@ -3078,6 +3078,8 @@ class GrpcStateProvider:
                     run.error_code = change.summary.error_code
                     run.error_step = change.summary.error_step
                     run.error_message = change.summary.error_message
+                    run.parent_run_id = change.summary.parent_run_id
+                    run.child_run_count = change.summary.child_run_count
                     self._run_revisions[change.run_id] = change.revision
             elif isinstance(change, NodeStatusChanged):
                 node = run.nodes.get(change.node_id)
@@ -3432,6 +3434,8 @@ def _run_from_created(operator_instance_id: str, created: RunCreated) -> RunStat
         rerun_of_run_id=summary.rerun_of_run_id,
         skips=summary.skips,
         run_name=summary.run_name,
+        parent_run_id=summary.parent_run_id,
+        child_run_count=summary.child_run_count,
     )
     run.nodes = {
         item.node_id: NodeState(

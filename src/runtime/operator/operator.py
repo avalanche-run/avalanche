@@ -904,6 +904,7 @@ class Operator:
         with self._state_store.transaction() as connection:
             metadata = OperatorMetadataTable.read(connection)
             loaded_runs = RunsTable.load_all(connection)
+            parents, child_counts = RunCallsTable.family(connection)
             details = load_run_detail_totals(connection)
         # The catalog of this instance is the one discovery just built, as of now.
         self._sequence = metadata.update_sequence
@@ -913,6 +914,8 @@ class Operator:
         for loaded in loaded_runs:
             stored = loaded.stored
             run = stored.run
+            run.parent_run_id = parents.get(run.run_id)
+            run.child_run_count = child_counts.get(run.run_id, 0)
             self._runs[run.run_id] = run
             self._run_created_sequences[run.run_id] = stored.created_sequence
             self._run_revisions[run.run_id] = stored.revision
@@ -2063,6 +2066,8 @@ class Operator:
             rerun_of_run_id=run.rerun_of_run_id,
             skips=run.skips,
             run_name=run.run_name,
+            parent_run_id=run.parent_run_id,
+            child_run_count=run.child_run_count,
         )
 
     def saved_output_index(self, run_id: str) -> SavedOutputIndex | None:

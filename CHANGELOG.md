@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added: run lists show which runs belong to a family. Each local run
+  summary (`GET /v1/runs`, `ListRunSummaries` and run updates) carries
+  `parent_run_id`, the run whose step started it with `ava.call`, and
+  `child_run_count`, how many runs it started or attached to; both are left
+  out when empty, so older clients read summaries unchanged. The operator UI
+  marks such rows with ⑂ ("started by another run" / "N child runs"). The
+  operator keeps both in memory from the stored run links, so a run list costs
+  no extra request or query per run.
 - Fixed: `workflow().test()` now answers waits and skips as `run()` does.
   `driver.decide("slug[i]", ...)` answers one item of an `ava.decision.map`
   (it raised `KeyError`), and a timeout gives every item its `on_timeout`

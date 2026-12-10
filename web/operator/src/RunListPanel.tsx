@@ -6,7 +6,7 @@ import { ChevronUp, Maximize2, Minimize2, Workflow } from "lucide-react";
 import { formatElapsedSeconds } from "./elapsedDuration";
 import { waitingOnLabel } from "./runStatus";
 import type { RunSummaryMsg } from "./model";
-import { runSkipsNote } from "./model";
+import { runFamilyNote, runSkipsNote } from "./model";
 import {
   type PriorityFit,
   type TextMeasure,
@@ -38,6 +38,13 @@ const RUN_FIELD_GAP = 8;
 /** Room a rerun's row keeps clear for its "rerun of" link, which sits on top of it. */
 function rerunBadgeReserve(expanded: boolean) {
   return expanded ? 170 : 52;
+}
+
+/** Room for the ⑂ marker (0.8em), its child count (0.6em a character) and the gap after it. */
+function familyMarkerReserve(summary: RunSummaryMsg, fontSize: number) {
+  if (!runFamilyNote(summary)) return 0;
+  const count = summary.childRunCount ? String(summary.childRunCount).length : 0;
+  return Math.ceil(fontSize * (0.8 + 0.6 * count)) + RUN_FIELD_GAP;
 }
 
 interface RunListPanelProps extends Pick<
@@ -240,7 +247,10 @@ export function RunListPanel({
       const triggeredAt = runTriggeredAt(summary);
       const elapsedSeconds = runElapsedSeconds(summary);
       return fitRunRow(
-        listWidth - RUN_ROW_CHROME - (summary.rerunOfRunId ? rerunBadgeReserve(expanded) : 0),
+        listWidth -
+          RUN_ROW_CHROME -
+          (summary.rerunOfRunId ? rerunBadgeReserve(expanded) : 0) -
+          familyMarkerReserve(summary, fontSize),
         {
           timeText: `${summary.expired ? "expired · " : ""}${triggeredAt ? formatTimeAgo(triggeredAt, now) : "start time not recorded"}`,
           label: summary.label || undefined,
@@ -610,6 +620,7 @@ export function RunListPanel({
                     const showDuration =
                       elapsedSeconds !== undefined && priorityFieldVisible(fit, "duration");
                     const rerunOf = summary.rerunOfRunId;
+                    const family = runFamilyNote(summary);
                     return (
                       <Fragment key={summary.runId}>
                         <button
@@ -627,7 +638,7 @@ export function RunListPanel({
                                   .join(" ")
                               : undefined
                           }
-                          aria-label={`${summary.label ? `${summary.label}, ` : ""}${summary.runId}, ${summary.status}${summary.expired ? ", expired" : ""}, ${runDuration(elapsedSeconds)}, ${rerunOf ? `rerun of ${rerunOf}, ` : ""}${
+                          aria-label={`${summary.label ? `${summary.label}, ` : ""}${summary.runId}, ${summary.status}${summary.expired ? ", expired" : ""}, ${runDuration(elapsedSeconds)}, ${rerunOf ? `rerun of ${rerunOf}, ` : ""}${family ? `${family}, ` : ""}${
                             triggeredAt
                               ? `started ${timeAgo}, ${absolute}`
                               : "start time not recorded"
@@ -643,6 +654,18 @@ export function RunListPanel({
                               paddingRight: rerunOf ? rerunBadgeReserve(expanded) : undefined,
                             }}
                           >
+                            {family && (
+                              <span
+                                className="run-family shrink-0 whitespace-nowrap text-secondary"
+                                title={family}
+                                data-parent={summary.parentRunId ? "" : undefined}
+                              >
+                                <span aria-hidden className="text-[1.4em] leading-none">
+                                  ⑂
+                                </span>
+                                {summary.childRunCount}
+                              </span>
+                            )}
                             {showKey && (
                               <span
                                 className="run-label min-w-0 select-text text-ink [overflow-wrap:anywhere]"

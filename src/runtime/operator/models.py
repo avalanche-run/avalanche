@@ -402,6 +402,10 @@ class RunState:
             else self.open_waits
         )
     rerun_of_run_id: str | None = None
+    # Kept from run_links: the run that started this one, and how many runs this
+    # one started or attached to.
+    parent_run_id: str | None = None
+    child_run_count: int = 0
     # Steps skipped with a reason (ava.skip or an upstream skip), map items aside.
     skips: RunSkips | None = None
     # The steps counted in skips: a step skipped again (a resumed run re-runs it)
@@ -561,6 +565,10 @@ class RunSummary:
     skips: RunSkips | None = None
     # The run's name from its workflow's run-name template; None shows the run ID.
     run_name: str | None = None
+    # The run that started this one; None when no run did.
+    parent_run_id: str | None = None
+    # How many runs this one started or attached to.
+    child_run_count: int = 0
 
 
 @dataclass(frozen=True)

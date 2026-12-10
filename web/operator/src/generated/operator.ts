@@ -1543,6 +1543,19 @@ export interface RunSummaryV2 {
      * @generated from protobuf field: optional string run_name = 21
      */
     runName?: string;
+    /**
+     * The run that started this one (a step's ava.call); unset for a run nobody
+     * started, or one another run only attached to by key.
+     *
+     * @generated from protobuf field: optional string parent_run_id = 22
+     */
+    parentRunId?: string;
+    /**
+     * How many runs this one started or attached to; unset when none.
+     *
+     * @generated from protobuf field: optional uint32 child_run_count = 23
+     */
+    childRunCount?: number;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSkipsV2
@@ -7549,7 +7562,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
             { no: 18, name: "error_message", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "rerun_of_run_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 20, name: "skips", kind: "message", T: () => RunSkipsV2 },
-            { no: 21, name: "run_name", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 21, name: "run_name", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 22, name: "parent_run_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 23, name: "child_run_count", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
         ]);
     }
     create(value?: PartialMessage<RunSummaryV2>): RunSummaryV2 {
@@ -7640,6 +7655,12 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
                 case /* optional string run_name */ 21:
                     message.runName = reader.string();
                     break;
+                case /* optional string parent_run_id */ 22:
+                    message.parentRunId = reader.string();
+                    break;
+                case /* optional uint32 child_run_count */ 23:
+                    message.childRunCount = reader.uint32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7715,6 +7736,12 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
         /* optional string run_name = 21; */
         if (message.runName !== undefined)
             writer.tag(21, WireType.LengthDelimited).string(message.runName);
+        /* optional string parent_run_id = 22; */
+        if (message.parentRunId !== undefined)
+            writer.tag(22, WireType.LengthDelimited).string(message.parentRunId);
+        /* optional uint32 child_run_count = 23; */
+        if (message.childRunCount !== undefined)
+            writer.tag(23, WireType.Varint).uint32(message.childRunCount);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
