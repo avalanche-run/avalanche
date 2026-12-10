@@ -33,6 +33,7 @@ from avalanche.integrations.providers import (
 )
 from avalanche.policies import NonRetryableError
 from avalanche.reruns import RerunRefusedError
+from avalanche.run_input import RunInputInvalidError
 from avalanche.runtime import File, Rerun
 
 from .convert_v2 import (
@@ -62,7 +63,6 @@ from .input_files import (
 from .models import (
     CatalogSnapshot,
     InputFileFields,
-    MissingRunInputError,
     RunCreated,
     RunNodesExpanded,
     RunSnapshot,
@@ -1233,7 +1233,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             return self._start_response(run_id)
         except (UnknownWorkflow, KeyError) as exc:
             context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
-        except (ValueError, AmbiguousWorkflow) as exc:
+        except (ValueError, RunInputInvalidError, AmbiguousWorkflow) as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
 
     def StartRun(self, request, context):  # noqa: N802
@@ -1271,7 +1271,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             context.abort(grpc.StatusCode.NOT_FOUND, exc.args[0])
         except AmbiguousWorkflow as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, _ambiguous_detail(exc))
-        except ValueError as exc:
+        except (ValueError, RunInputInvalidError) as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         # A refused run releases its files, so they expire like unused uploads.
         with self._op.input_files.claims() as claims:
@@ -1314,7 +1314,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
                 context.abort(grpc.StatusCode.FAILED_PRECONDITION, _refusal_message(exc))
             except UnknownRerunSourceError as exc:
                 context.abort(grpc.StatusCode.NOT_FOUND, exc.args[0])
-            except (InvalidRunIdError, MissingRunInputError) as exc:
+            except (InvalidRunIdError, RunInputInvalidError) as exc:
                 context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
             except RunAlreadyExistsError as exc:
                 context.abort(grpc.StatusCode.ALREADY_EXISTS, str(exc))

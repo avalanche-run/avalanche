@@ -81,7 +81,7 @@ from avalanche.mapping import MapSpec, NodesExpanded
 from avalanche.policies import MAX_GENERATION, NonRetryableError, is_failure_code
 from avalanche.references import read_stored_trees
 from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex
-from avalanche.run_input import INPUT_INVALID
+from avalanche.run_input import INPUT_INVALID, check_run_input
 from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.run_names import MAX_RUN_NAME_LENGTH
 from avalanche.run_output import OUTPUT_INVALID
@@ -2353,9 +2353,22 @@ class Operator:
             raise ValueError("Workflow version changed; reload the start form")
         if (descriptor.kind == "dataflow") != _refresh:
             raise ValueError(f"{flow_name}: a data flow runs only as a refresh, and only it")
+        # A caller who waits for the answer learns now that its input fails the
+        # schema recorded for the flow, and no run is recorded (ava.call starts as an
+        # API caller). A cron run fails instead; the run itself still applies the
+        # model's own validators.
+        check_input = (
+            _machine_state_entry is None
+            and _key_claim is None
+            and not _resume
+            and not descriptor.machine_spec_json
+            and triggered_by in _CALLER_STARTS
+        )
         if (descriptor.machine_spec_json or descriptor.key_fields) and (
             _machine_state_entry is None and _key_claim is None and not _resume
         ):
+            if check_input:
+                check_run_input(descriptor.input_schema_json, input)
             return self._machine_host.start(flow_name, request, run_id, triggered_by)
         if _machine_state_entry is not None:
             with self._state_store.transaction() as connection:
@@ -2382,16 +2395,9 @@ class Operator:
                 run_id in self._runs and _machine_state_entry is None and not _resume
             ):
                 raise RunAlreadyExistsError(f"Run {run_id} already exists")
-            # Callers learn about a missing required field now, not from a run that
-            # fails while it is prepared. Cron and webhook runs report it as a failed
-            # run. A reused run ID still reports the existing run first.
-            if _machine_state_entry is None and triggered_by in (
-                TriggerKind.MANUAL,
-                TriggerKind.API,
-            ):
-                missing = missing_required_input(descriptor.input_schema_json, input)
-                if missing:
-                    raise MissingRunInputError(missing)
+            # A reused run ID still reports the existing run first.
+            if check_input:
+                check_run_input(descriptor.input_schema_json, input)
             require_worker_descriptor_transfer()
             event_queue = self._mp.Queue()
             control_parent, control_child = self._mp.Pipe()
@@ -5852,6 +5858,8 @@ _MAX_EVENT_INPUT_DECLARATION_LENGTH = 1024 * 1024
 _MAX_EVENT_TIMESTAMP_MAGNITUDE = 10**12
 _MAX_EVENT_RERUN_REFUSAL_LENGTH = 16 * 1024 * 1024
 _MAX_RERUN_START_ERROR_LENGTH = 2048
+# Starts whose caller waits for the answer, so invalid input is refused, not run.
+_CALLER_STARTS = frozenset({TriggerKind.MANUAL, TriggerKind.API, TriggerKind.WEBHOOK})
 
 
 def _validate_agent_detail_depth(value: object, *, detail_kind: str = "agent") -> None:

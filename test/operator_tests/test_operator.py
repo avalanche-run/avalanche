@@ -10,6 +10,7 @@ from typing import get_args
 
 import pytest
 
+from avalanche.run_input import RunInputInvalidError
 from runtime.operator import Operator
 from runtime.operator.models import AgentEventKind, NodeState, NodeStatus, RunState, RunStatus
 from runtime.operator.operator import RunAlreadyExistsError
@@ -295,7 +296,7 @@ def test_machine_instance_is_one_run_with_state_entries_events_and_real_timer(tm
         run_id = op.start_run("approval", input={"ticket": "1", "journal": str(journal)})
         # Existing key lookup validates key fields, not a replacement input document.
         assert op.start_run("approval", input={"ticket": 1}) == run_id
-        with pytest.raises(ValueError):
+        with pytest.raises(RunInputInvalidError, match="ticket: Input should be"):
             op.start_run("approval", input={"ticket": "not-an-integer"})
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:

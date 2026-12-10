@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import avalanche as ava
+from avalanche.run_input import RunInputInvalidError
 from runtime.operator import Operator
 from runtime.operator.convert_v2 import (
     run_snapshot_from_v2,
@@ -16,7 +17,7 @@ from runtime.operator.convert_v2 import (
     workflow_info_from_v2,
     workflow_info_to_v2,
 )
-from runtime.operator.models import RunInput, RunSnapshot, RunStatus, RunSummary
+from runtime.operator.models import RunInput, RunSnapshot, RunStatus, RunSummary, TriggerKind
 from runtime.operator.operator import _CoordinatorProtocolError, _validate_preparation_event
 from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.run_worker import _workflow_metadata
@@ -67,6 +68,35 @@ def _write_workflows(root: Path) -> Path:
         "@ava.workflow(input=OpaqueInput)\n"
         "def opaque():\n"
         "    return opaque_source()\n"
+        # Names JSON Schema cannot list: a camelCase alias that also accepts the
+        # field name, alias choices, and a before-validator that renames a key.
+        "from pydantic import AliasChoices, ConfigDict, model_validator\n"
+        "from pydantic.alias_generators import to_camel\n"
+        "class ContactInput(ava.BaseInput):\n"
+        "    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)\n"
+        "    user_id: int\n"
+        "    region: str = Field('eu', validation_alias=AliasChoices('region', 'zone'))\n"
+        "@ava.source\n"
+        "def contact_source(config: ContactInput) -> str:\n"
+        "    return f'{config.user_id}@{config.region}'\n"
+        "@ava.workflow(input=ContactInput)\n"
+        "def contact():\n"
+        "    return contact_source()\n"
+        "class LegacyInput(ava.BaseInput):\n"
+        "    count: int\n"
+        "    @model_validator(mode='before')\n"
+        "    @classmethod\n"
+        "    def _legacy_name(cls, value):\n"
+        "        if isinstance(value, dict) and 'n' in value:\n"
+        "            value = {**value, 'count': value['n']}\n"
+        "            del value['n']\n"
+        "        return value\n"
+        "@ava.source\n"
+        "def legacy_source(config: LegacyInput) -> int:\n"
+        "    return config.count\n"
+        "@ava.workflow(input=LegacyInput)\n"
+        "def legacy():\n"
+        "    return legacy_source()\n"
         "@ava.source\n"
         "def constant() -> int:\n"
         "    return 1\n"
@@ -198,9 +228,44 @@ def test_input_too_large_to_report_still_runs(operator):
     assert snapshot.topology.input_declaration_json
 
 
-def test_invalid_input_fails_the_run_during_preparation(operator):
+def test_invalid_input_is_refused_before_the_run_exists(operator):
+    workflow_id = _workflow(operator, "reviewed").workflow_id
+    with pytest.raises(RunInputInvalidError) as error:
+        operator.start_run(workflow_id, run_id="refused", input={"limit": "many"})
+
+    assert str(error.value) == (
+        "The run's input is invalid: limit: Input should be a valid integer (ReviewInput)"
+    )
+    assert operator.get_run("refused") is None
+    assert operator.list_runs(workflow_id) == []
+
+    # The check refuses only what the model refuses: every name a field accepts
+    # starts a run, and a model whose before-validator may rename keys is left to
+    # the run itself.
+    contact = _workflow(operator, "contact").workflow_id
+    for values in ({"user_id": 1}, {"userId": 2, "zone": "us"}, {"userId": 3, "region": "ap"}):
+        snapshot = _finished_snapshot(operator, operator.start_run(contact, input=values))
+        assert snapshot.summary.status == RunStatus.SUCCESS
+    with pytest.raises(RunInputInvalidError) as error:
+        operator.start_run(contact, run_id="no-user", input={"zone": "us"})
+    assert str(error.value) == (
+        "The run's input is invalid: userId: Field required (ContactInput)"
+    )
+    assert operator.get_run("no-user") is None
+
+    legacy = _workflow(operator, "legacy").workflow_id
+    snapshot = _finished_snapshot(operator, operator.start_run(legacy, input={"n": 2}))
+    assert snapshot.summary.status == RunStatus.SUCCESS
+    snapshot = _finished_snapshot(operator, operator.start_run(legacy, input={"n": "many"}))
+    assert snapshot.summary.status == RunStatus.FAILED
+    assert snapshot.summary.error_code == "input_invalid"
+
+
+def test_invalid_input_of_a_cron_run_fails_the_run_during_preparation(operator):
     run_id = operator.start_run(
-        _workflow(operator, "reviewed").workflow_id, input={"limit": "many"}
+        _workflow(operator, "reviewed").workflow_id,
+        TriggerKind.SCHEDULED,
+        input={"limit": "many"},
     )
     deadline = time.monotonic() + 10
     while operator.get_run(run_id).status is not RunStatus.FAILED:
@@ -211,6 +276,7 @@ def test_invalid_input_fails_the_run_during_preparation(operator):
     run = operator.get_run(run_id)
     assert run.nodes == {}
     assert run.input is None
+    assert run.error_code == "input_invalid"
 
 
 class _Settings(ava.BaseInput):

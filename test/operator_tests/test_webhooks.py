@@ -56,13 +56,17 @@ def capture(payload: Input):
 @ava.workflow(input=Input, webhook=ava.Webhook(path="/ingest"))
 def ingress():
     return capture()
+
+@ava.workflow(input=Input, key=("message",), webhook=ava.Webhook(path="/keyed"))
+def keyed_ingress():
+    return capture()
 """
     )
     operator = Operator(
         [str(workflow_path)], schedule=False, watch=False, webhook_port=0, state_db=":memory:"
     )
     try:
-        flow = operator.list_workflows()[0]
+        flow = next(item for item in operator.list_workflows() if item.name == "ingress")
         address = urlsplit(flow.webhook_url)
         assert address.hostname == "127.0.0.1"
 
@@ -102,7 +106,18 @@ def ingress():
         ):
             status, _ = request(method, payload, content_type=content_type, length=length)
             assert status == expected
+        # A body its input model refuses gets the model's reason, keyed or not, and no run.
+        for path, payload, reason in (
+            ("/ingest", b'{"message":5}', "message: Input should be a valid string"),
+            ("/ingest", b'{"message":"x","extra":1}', "extra: Extra inputs are not permitted"),
+            ("/keyed", b"{}", "message: Field required"),
+            ("/keyed", b'{"message":"x","extra":1}', "extra: Extra inputs are not permitted"),
+        ):
+            status, body = request("POST", payload, path=path)
+            assert status == 400
+            assert body["error"] == f"The run's input is invalid: {reason} (Input)"
         assert [run.run_id for run in operator.list_runs(flow.selector)] == [run_id]
+        assert operator.list_runs("keyed_ingress") == []
 
         operator._webhooks.reconcile({})
         assert request("POST", b'{"message":"removed"}')[0] == 404

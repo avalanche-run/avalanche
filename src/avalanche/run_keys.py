@@ -11,7 +11,9 @@ from typing import Annotated, Literal, Union, get_args, get_origin
 from uuid import UUID
 
 from pydantic import BaseModel, JsonValue, TypeAdapter
-from pydantic_core import SchemaValidator, to_jsonable_python
+from pydantic_core import SchemaValidator, ValidationError, to_jsonable_python
+
+from .run_input import describe_validation_errors
 
 # Admission-path work bounds apply to both deployed declarations and input values.
 MAX_KEY_DEPTH = 32
@@ -355,9 +357,14 @@ def derive_portable_key(declarations, fields, inputs):
         schema = declarations[name]
         raw = inputs[name] if name in inputs else schema.get("default")
         if name not in inputs and "default" not in schema:
-            raise ValueError(f"missing run key field {name!r}")
+            raise ValueError(f"{name}: Field required")
         bounded(raw)
-        value = canonical_value(SchemaValidator(_compile_portable(schema)).validate_python(raw))
+        try:
+            validated = SchemaValidator(_compile_portable(schema)).validate_python(raw)
+        except ValidationError as exc:
+            # The validator sees one value, so its errors carry no field name.
+            raise ValueError(describe_validation_errors(exc, within=(name,))) from None
+        value = canonical_value(validated)
         bounded(value)
         canonical_json(value)  # Reject non-finite identity values on every host.
         values.append(value)

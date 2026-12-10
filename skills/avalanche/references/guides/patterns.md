@@ -521,8 +521,8 @@ Result: `{"event_id": "evt_1", "idempotency_key": "payment-evt_1", "status": "re
 - A keyed run cannot be rerun from a step. Starting a failed or cancelled key again makes a
   fresh run, so a person starts the event again after a fix. See
   [../orchestration/retries.md](../orchestration/retries.md#run-keys).
-- An invalid body gets `409 {"error": "workflow could not be started"}` and no run, because the
-  workflow is keyed.
+- An invalid body gets `400 {"error": "The run's input is invalid: <field>: <message> (<Model>)"}`
+  and no run.
 - `ava.NonRetryableError` fails at once instead of using 8 attempts. If the outside service has
   no idempotency key, use `retries=0, on_uncertain="hold"` and raise `ava.OutcomeUnknownError`
   when the call may have gone through.

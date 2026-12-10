@@ -164,12 +164,9 @@ def agent_instruction_lines_for_workflow(
 
 def workflow_input_schema(workflow: Workflow) -> str:
     """Only the declared workflow input model is caller input, not injected nodes."""
-    schema = (
-        workflow.input_type.model_json_schema()
-        if workflow.input_type is not None
-        else {"type": "object", "additionalProperties": True}
-    )
-    schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    from avalanche.run_input import run_input_schema
+
+    schema = run_input_schema(workflow.input_type)
     return json.dumps(schema, sort_keys=True, separators=(",", ":"))
 
 

@@ -38,13 +38,13 @@ Errors always have this body:
 
 | HTTP | `code` | Typical cause |
 | --- | --- | --- |
-| 400 | `INVALID_ARGUMENT`, `OUT_OF_RANGE`, `BAD_REQUEST` | invalid body, query or input (`missing run key field 'order_id'`) |
+| 400 | `INVALID_ARGUMENT`, `OUT_OF_RANGE`, `BAD_REQUEST` | invalid body, query or input (`The run's input is invalid: order_id: Field required (OrderInput)`) |
 | 401 / 403 | `UNAUTHENTICATED` / `PERMISSION_DENIED` | refused by the operator |
 | 404 | `NOT_FOUND` | unknown route (`Unknown API route`), workflow, run (`Run X not found`), event key (`unknown_key`) |
 | 405 | `METHOD_NOT_ALLOWED` | wrong method; `Allow` lists the right ones |
 | 409 | `FAILED_PRECONDITION`, `ALREADY_EXISTS`, `ABORTED` | run not finished (`Run X is not terminal`), run failed (`Run X ended with status failed`), wait already answered (`already_resolved_or_withdrawn`), run closed (`run_closed`) |
 | 411 / 413 / 415 | `LENGTH_REQUIRED` / `REQUEST_ENTITY_TOO_LARGE` / `UNSUPPORTED_MEDIA_TYPE` | request rules above |
-| 422 | `UNPROCESSABLE_CONTENT` | payload does not fit the wait or machine event (`invalid_wait_submission`, `Invalid machine input/payload: note: missing`) |
+| 422 | `UNPROCESSABLE_CONTENT` | payload does not fit the wait or machine event (`invalid_wait_submission`, `Invalid event data: note: Field required`) |
 | 429 / 503 / 504 / 501 | `RESOURCE_EXHAUSTED` / `UNAVAILABLE` / `DEADLINE_EXCEEDED` / `UNIMPLEMENTED` | operator busy, unreachable, slower than 30 s, or route not supported |
 
 ## Routes
@@ -133,7 +133,7 @@ Body:
 | `input_json` | object | `{}` | run input, validated against the workflow's `input=` model |
 | `context_json` | object | `{}` | run context, validated against `context=` |
 
-Response `202`: `{"run_id": "...", "read_state": "retained", "key_json": "[\"A1\"]"}`. The run is started, not finished. For a keyed workflow, a start whose key already has a run returns that run's ID instead of starting another. Invalid `input_json`: a missing required field is `400` (`Input is missing required fields: ...`, `missing run key field '...'`); any other fault is `409` `Invalid machine input/payload: FIELD: ERROR_TYPE` on a keyed workflow, and on any other workflow still `202`, with a run that fails at once (`error_code: input_invalid`). Files and workspaces cannot be attached here: use `ava run --file/--workspace` or the Python client.
+Response `202`: `{"run_id": "...", "read_state": "retained", "key_json": "[\"A1\"]"}`. The run is started, not finished. For a keyed workflow, a start whose key already has a run returns that run's ID instead of starting another. Invalid `input_json` (missing field, wrong type, broken constraint, unknown field) is `400` `INVALID_ARGUMENT` `The run's input is invalid: FIELD: MESSAGE (MODEL)`, keyed or not, and no run is created. Files and workspaces cannot be attached here: use `ava run --file/--workspace` or the Python client.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7435/api/v1/runs \
@@ -360,7 +360,8 @@ A workflow declared with `webhook=True` or `webhook=ava.Webhook(path)` gets one 
 | other content type | `415` `{"error": "Content-Type must be application/json"}` |
 | body not JSON, or not an object | `400` |
 | body over 1 MiB | `413` |
-| run could not be started (for example invalid input) | `409` `{"error": "workflow could not be started"}` |
+| body does not fit the input model | `400` `{"error": "The run's input is invalid: FIELD: MESSAGE (MODEL)"}`, no run |
+| run could not be started for another reason | `409` `{"error": "workflow could not be started"}` |
 | `GET`, `PUT`, `PATCH`, `DELETE` | `405` `{"error": "POST is required"}` |
 
 No signature or token is checked. Two workflows that resolve to the same path stop discovery with `Webhook route collision`.

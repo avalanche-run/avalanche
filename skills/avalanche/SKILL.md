@@ -158,8 +158,8 @@ uv run ava run show "$RUN" --json                 # on failure: status, failed s
 ```
 
 `ava result --json` prints a Python traceback when the run failed; that is expected, read the
-failure with `ava run show`. `ava run` prints a run id and exits 0 even when the input has a
-wrong type or breaks a constraint, so always read the run. A failed run with no steps and
+failure with `ava run show`. Input that does not fit the model's schema is refused before a run exists:
+`ava run` exits 1 with `INVALID_ARGUMENT: The run's input is invalid: <field>: <message> (<Model>)`. A failed run with no steps and
 `error_code: unknown` failed while loading the file: read its log
 ([debugging.md](references/guides/debugging.md)). The operator reloads changed files, so edit and run again. Provider
 keys must be in the environment of the operator, not of the shell that runs `ava run`. Full

@@ -50,9 +50,12 @@ argument of a step call, and as the list argument of `.map(...)`
 - The model must subclass `ava.BaseInput`: `TypeError: workflow input type must inherit from
   ava.BaseInput`.
 - A run started without input builds `MyInput()`. Give every field a default unless the caller must
-  supply it. Missing required field on the operator: `Input is missing required fields: <names>`.
-- Invalid input fails the run once, with no retry, error code `input_invalid` and the model's messages:
-  `The run's input is invalid: <field>: <message> (MyInput)`. Unknown fields count as invalid.
+  supply it.
+- The operator checks input against the model's JSON schema before a run exists and refuses what
+  it rejects (missing field, wrong type, broken constraint, unknown field when the model forbids
+  extras): `The run's input is invalid: <field>: <message> (MyInput)`. A model validator runs in
+  the run: its failure fails the run once, with no retry and error code `input_invalid`, as does a
+  cron run whose stored input no longer fits.
 - Put the rules in the model (`Field(ge=1)`, validators), not in the first step.
 - `ava.input` works only as a direct argument. Inside a list or dict it is passed through unresolved.
 - Only attribute access: `ava.input.items[0]` is not supported. Pass the list and index in the step.

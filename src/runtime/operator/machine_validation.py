@@ -16,6 +16,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, ValidationError
 
 from avalanche.machine import Machine
+from avalanche.run_input import (
+    RunInputInvalidError,
+    build_run_input,
+    describe_validation_errors,
+    input_invalid_message,
+)
 from avalanche.run_keys import derive_run_key
 
 from .discovery import ConfiguredRoot
@@ -47,6 +53,8 @@ class ValidationResponse(BaseModel):
     value: JsonValue = None
     error: str | None = None
     definition_unavailable: bool = False
+    # The run's input or key fields were refused: the caller's input, not the code.
+    input_invalid: bool = False
 
 
 def validate_native(
@@ -83,6 +91,8 @@ def validate_native(
     if response.error is not None:
         if response.definition_unavailable:
             raise MachineDefinitionUnavailableError(response.error)
+        if response.input_invalid:
+            raise RunInputInvalidError(response.error)
         raise ValueError(response.error)
     return response.value
 
@@ -111,15 +121,30 @@ def main() -> None:
                 if workflow.input_type is None or not workflow.key_fields:
                     raise ValueError("Workflow does not declare a run key")
                 values = TypeAdapter(dict[str, JsonValue]).validate_python(request.value)
-                value = list(derive_run_key(workflow.input_type, workflow.key_fields, values))
+                fields = workflow.key_fields
+                try:
+                    value = list(derive_run_key(workflow.input_type, fields, values))
+                except ValueError as exc:
+                    raise RunInputInvalidError(
+                        f"The run's input is invalid: {exc} ({workflow.input_type.__name__})"
+                    ) from exc
             elif request.op == "input":
-                value = (
-                    workflow.input_type.model_validate_json(wire, strict=True).model_dump(
+                if workflow.input_type is None:
+                    value = request.value
+                elif isinstance(builder, Machine):
+                    try:
+                        value = workflow.input_type.model_validate_json(
+                            wire, strict=True
+                        ).model_dump(mode="json")
+                    except ValidationError as exc:
+                        raise RunInputInvalidError(
+                            input_invalid_message(workflow.input_type, exc)
+                        ) from exc
+                else:
+                    # A flow's run builds its input with this same rule.
+                    value = build_run_input(workflow.input_type, request.value).model_dump(
                         mode="json"
                     )
-                    if workflow.input_type is not None
-                    else request.value
-                )
             else:
                 if not isinstance(builder, Machine):
                     raise ValueError("Target is not a machine")
@@ -145,13 +170,11 @@ def main() -> None:
         response = ValidationResponse(value=value)
     except MachineDefinitionUnavailableError as exc:
         response = ValidationResponse(error=str(exc), definition_unavailable=True)
+    except RunInputInvalidError as exc:
+        response = ValidationResponse(error=str(exc), input_invalid=True)
     except ValidationError as exc:
-        issues = [
-            ".".join(map(str, issue["loc"])) + ": " + issue["type"]
-            for issue in exc.errors(include_input=False, include_url=False)
-        ]
         response = ValidationResponse(
-            error="Invalid machine input/payload: " + "; ".join(issues)
+            error="Invalid event data: " + describe_validation_errors(exc)
         )
     except (ValueError, KeyError) as exc:
         response = ValidationResponse(error=str(exc))

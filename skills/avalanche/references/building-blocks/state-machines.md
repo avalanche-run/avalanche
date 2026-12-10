@@ -357,8 +357,8 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - An event the current state neither accepts nor defers is not an error: the receipt says
   `"status": "ignored"` and nothing happens. Check the receipt.
 - On entering a state, inbox events it neither accepts nor defers are dropped.
-- Event data must be a JSON object matching the transition's `payload` model: `Invalid machine
-  input/payload: <field>: missing`. With no `payload`, send `{}`.
+- Event data must be a JSON object matching the transition's `payload` model: `Invalid event
+  data: <field>: Field required`. With no `payload`, send `{}`.
 - Sending to a closed instance fails with `run_closed`. A full inbox (64 events or 1 MiB) fails with
   `inbox_full`. The same idempotency key with different data fails with `idempotency_conflict`.
 - Reuse the idempotency key when you resend the same event (a webhook delivery id). The duplicate is

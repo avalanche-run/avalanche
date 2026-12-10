@@ -49,20 +49,28 @@ bare name when only one workflow has that name.
 | REST | `input_json` in the body |
 | Webhook | The POST body, which must be one JSON object |
 | Cron | The input stored when the schedule was enabled, else the model's defaults. The same stored input is replayed on every occurrence; enabling is refused while a required field has no value |
-| `ava.call` / `ava.start_run` | The `input` argument; with invalid input the child run fails |
+| `ava.call` / `ava.start_run` | The `input` argument; with invalid input the parent's start step fails with the reason and no child run exists |
 
-What invalid input does depends on the fault and on `key=`. Only the first row and the keyed
-column refuse the start; elsewhere a run is created and fails.
+Input that does not fit the input model's JSON schema (a missing required field, a wrong type, a
+broken constraint such as `le=`, an unknown field the model forbids) is refused before a run exists,
+the same way with or without `key=`. The answer names each field and the reason:
+`The run's input is invalid: qty: Input should be less than or equal to 10 (OrderInput)`.
+Values the model converts (`"5"` for an `int`) pass, and so does every name a field accepts
+(an alias, alias choices, or the field name under `populate_by_name`). A field or model with a
+`mode="before"`, `"wrap"` or `"plain"` validator is left to the run, since that validator may
+accept anything.
 
-| Fault | `ava run` / REST, no `key=` | `ava run` / REST, with `key=` | Webhook, no `key=` | Webhook, with `key=` |
-|---|---|---|---|---|
-| A required field is missing | No run: `INVALID_ARGUMENT: Input is missing required fields: a, b` (REST `400`) | No run: `INVALID_ARGUMENT: missing run key field '<name>'` for a key field (REST `400`); `FAILED_PRECONDITION: Invalid machine input/payload: <field>: missing` for another field (REST `409`) | `202` and a run id; the run fails | `409`, no run |
-| Wrong type, broken constraint (`ge=`, `le=`), unknown field | A run id is printed, exit 0 (REST `202`); the run fails at once | No run: `FAILED_PRECONDITION: Invalid machine input/payload: <field>: <error type>` (REST `409`) | `202` and a run id; the run fails | `409`, no run |
+| Entry point | Answer |
+|---|---|
+| `ava run` | exit 1, `INVALID_ARGUMENT: The run's input is invalid: ...` |
+| REST `POST /api/v1/runs` | `400` `{"error": {"code": "INVALID_ARGUMENT", "message": "The run's input is invalid: ..."}}` |
+| Webhook | `400` `{"error": "The run's input is invalid: ..."}` |
+| `ava.call` / `ava.start_run` | the start step fails: `ValueError: The run's input is invalid: ...` |
 
-A run that fails on its input has `error_code: input_invalid`, `error_message: Run failed` and no
-steps. The reason (`The run's input is invalid: <field>: <message> (<Model>)`) is only in the run
-log: see [debugging](../guides/debugging.md#investigate-a-failed-run-from-the-command-line). The
-webhook `409` body is always `{"error": "workflow could not be started"}`, without the reason.
+A rule the schema cannot carry (a model validator) is checked when the run starts, and a run
+that fails it ends at once, like a cron run whose stored input no longer fits: `error_code:
+input_invalid`, `error_message: The run's input is invalid; see run activity`, and the reason in
+the run log ([debugging](../guides/debugging.md#investigate-a-failed-run-from-the-command-line)).
 
 File and folder inputs are covered in [inputs and files](../building-blocks/inputs-and-files.md).
 

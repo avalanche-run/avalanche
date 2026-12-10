@@ -321,10 +321,11 @@ ava run book_invoice --input '{"invoice_id": "INV-1", "amount": 999}'   # run_bb
   two or more fresh starts back accepted reaches the newest run.
 - Changing `key=` in the code changes the identity: runs started under the old key fields are
   no longer found by key (`NOT_FOUND`), only by run id.
-- Invalid input on a keyed workflow is refused and no run is created:
-  `FAILED_PRECONDITION: Invalid machine input/payload: <field>: <error type>`.
+- Invalid input is refused and no run is created, as on any workflow:
+  `INVALID_ARGUMENT: The run's input is invalid: <field>: <message> (<Model>)`.
 - The key applies to every way of starting: CLI, UI, REST, webhook, cron, `ava.call`, `ava.start_run`.
-- A start without a key field fails: `missing run key field 'invoice_id'`.
+- A start without a key field fails:
+  `The run's input is invalid: invoice_id: Field required (<Model>)`.
 - Key fields must be plain: no alias, no `default_factory`, no custom validators or serializers
   on the field or its model. Otherwise the workflow fails to build with `run key field '<name>': ...`.
 - Keyed workflows need the operator or Cloud. An embedded `.run()` raises

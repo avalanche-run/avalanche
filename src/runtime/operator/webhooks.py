@@ -10,6 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit
 
+from avalanche.run_input import RunInputInvalidError
+
 from .models import TriggerKind, WorkflowDescriptor
 
 if TYPE_CHECKING:
@@ -167,6 +169,10 @@ class WebhookServer:
             run_id = self._operator.start_run(
                 route.workflow_id, input=body, triggered_by=TriggerKind.WEBHOOK
             )
+        except RunInputInvalidError as exc:
+            # The sender's body fails the input model: say which field and why.
+            self._reply(handler, HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            return
         except Exception:
             self._reply(
                 handler,

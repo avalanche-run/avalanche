@@ -76,6 +76,7 @@ ERROR_TEMPLATES = {
     "flow_load_timeout": "Loading {file} took longer than {seconds} s; raise --prepare-timeout",
     "flow_load_failed_type": "{error_type} while loading {file}; see run activity",
     "flow_load_failed": "Loading {file} failed; see run activity",
+    "input_invalid": "The run's input is invalid; see run activity",
     "unknown": "Run failed",
 }
 _ERROR_TYPE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]{0,63}$")

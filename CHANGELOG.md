@@ -15,6 +15,21 @@
   output of `a`, silently, and ran `c` without waiting for `b`. Indexing a
   chain (`(a() >> b())[0]`) reads `b` too. A chain that ends in an `&` group
   has no single output: passing or indexing one raises `TypeError`.
+- Changed: the local operator checks run input against its workflow's input
+  schema before a run exists, at every entry point and with or without `key=`:
+  `ava run` exits 1, REST and webhooks answer 400, and `ava.call` /
+  `ava.start_run` fail their start step. The answer names each field and the
+  reason (`The run's input is invalid: qty: Input should be less than or equal
+  to 10 (OrderInput)`). The check is `avalanche.run_input.check_run_input`,
+  which any host can share with the schema `run_input_schema` records; it
+  adds the `jsonschema` dependency. Every name a field accepts passes
+  (aliases, `populate_by_name`), and a field or model with a before, wrap or
+  plain validator is left to the run. A model validator still runs in the
+  run, which then fails at once with `input_invalid` and the reason, as a cron
+  run with stale input does. Key
+  field errors use the same words, and resolving an unknown key says `No run
+  of FLOW has this key`.
+
 - Fixed: an `ava.Signature` subclass without a docstring no longer takes
   `ava.Signature`'s own class docstring as its instructions. Its agent gets
   DSPy's default instructions, as a plain `dspy.Signature` does, and its step

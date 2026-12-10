@@ -262,12 +262,11 @@ uv run ava run price_orders --rerun-of "$RUN" --from price_order --only
   already in use by another process`. Use another `--state-db` and other ports for a second one.
 - `--port`, `--webhook-port` and `--web-port` must differ.
 - `--input` must be a JSON object. Errors: `--input must be a JSON object`,
-  `INVALID_ARGUMENT: Input is missing required fields: quantity`, `NOT_FOUND: Unknown workflow: nope`.
-- Only a missing required field is refused at the start. A wrong type, a broken constraint or an
-  unknown field still prints a run id and exits 0; that run fails at once with
-  `error_code: input_invalid`, `error_message: Run failed`, no steps, and the reason only in the
-  run log. Always read the run after starting it. A workflow with `key=` refuses instead: see
-  [triggers.md](../connect/triggers.md#inputs-per-trigger).
+  `INVALID_ARGUMENT: The run's input is invalid: quantity: Field required (OrderInput)`,
+  `NOT_FOUND: Unknown workflow: nope`.
+- Input that does not fit the input schema (missing field, wrong type, broken constraint, unknown
+  field) is refused before a run exists, with each field and the reason, keyed or not; a model
+  validator fails the run instead: see [triggers.md](../connect/triggers.md#inputs-per-trigger).
 - Workflow inputs do not bind to step parameters by name. A step reads the input through a
   parameter typed with the workflow's input model, or through `ava.input.<field>`.
 - `ava run` prints only the run ID on stdout and exits 0 once the run is accepted, not when

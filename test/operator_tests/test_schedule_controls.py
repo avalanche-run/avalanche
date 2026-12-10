@@ -14,6 +14,7 @@ import grpc
 import pytest
 
 import avalanche as ava
+from avalanche.run_input import RunInputInvalidError
 from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.convert_v2 import run_summary_from_v2
 from runtime.operator.models import (
@@ -485,23 +486,26 @@ def test_a_schedule_cannot_be_enabled_without_its_required_input(operator):
     assert operator.set_schedule_enabled(selector, True).schedule_enabled is True
 
 
-@pytest.mark.parametrize("trigger", [TriggerKind.MANUAL, TriggerKind.API])
+@pytest.mark.parametrize("trigger", [TriggerKind.MANUAL, TriggerKind.API, TriggerKind.WEBHOOK])
 def test_a_run_without_its_required_input_is_refused_before_it_starts(operator, trigger):
     selector = _flow(operator, "greeting").selector
 
-    with pytest.raises(MissingRunInputError):
+    with pytest.raises(RunInputInvalidError) as error:
         operator.start_run(selector, trigger, run_id="missing", input={"punctuation": "?"})
 
+    assert "name: Field required" in str(error.value)
     assert operator.list_runs(selector) == []
 
 
-@pytest.mark.parametrize("trigger", [TriggerKind.SCHEDULED, TriggerKind.WEBHOOK])
-def test_cron_and_webhook_runs_without_required_input_still_start_and_fail(operator, trigger):
+def test_a_cron_run_without_required_input_still_starts_and_fails_with_the_reason(operator):
     selector = _flow(operator, "greeting").selector
 
-    run_id = operator.start_run(selector, trigger, run_id="unattended", input={})
+    run_id = operator.start_run(selector, TriggerKind.SCHEDULED, run_id="unattended", input={})
 
-    assert _wait_terminal(operator, run_id).status is RunStatus.FAILED
+    run = _wait_terminal(operator, run_id)
+    assert run.status is RunStatus.FAILED
+    assert run.error_code == "input_invalid"
+    assert run.error_message == "The run's input is invalid; see run activity"
 
 
 def test_rest_refuses_runs_and_schedules_without_required_input(served):
@@ -520,6 +524,7 @@ def test_rest_refuses_runs_and_schedules_without_required_input(served):
 
     assert (enable_status, start_status) == (400, 400)
     assert enable_error["error"]["code"] == start_error["error"]["code"] == "INVALID_ARGUMENT"
+    assert "name: Field required" in start_error["error"]["message"]
     assert operator.list_runs(selector) == []
 
 

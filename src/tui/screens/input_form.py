@@ -70,7 +70,8 @@ def validate_input(
         "oneOf",
         "allOf",
     }
-    unknown = set(schema) - supported
+    # Notes the start check reads (run_input_schema) assert nothing here.
+    unknown = {key for key in schema if not key.startswith("x-avalanche-")} - supported
     if unknown:
         raise ValueError(f"Unsupported schema assertions: {', '.join(sorted(unknown))}")
     for keyword in ("anyOf", "oneOf", "allOf"):

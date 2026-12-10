@@ -213,7 +213,7 @@ Start a run of a flow or machine on a running operator and print its run ID. It 
 | `--from SLUG` (repeatable) | none | With --rerun-of, a step to run again along with everything after it; repeatable. |
 | `--only` | off | With --rerun-of, run only the --from steps and nothing after them. |
 
-Output: stdout: the run ID. Exit 1 with the reason on stderr for invalid JSON, a duplicate input field, an unknown flow (`NOT_FOUND: Unknown workflow: NAME`), a missing key field, or a refused rerun (`Rerun refused, nothing was started:` followed by one line per problem and `Earliest step to rerun from: ...`). A run of a keyed flow cannot be rerun from a step: `--rerun-of` on a keyed flow exits 1 with `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step; start the flow again with the same key instead: once its run failed or was cancelled, the key starts a fresh run`, whatever `--input` holds, and starts nothing. Input that does not fit the model: on a keyed flow, exit 1 with `FAILED_PRECONDITION: Invalid machine input/payload: FIELD: ERROR_TYPE`; on any other flow only a missing required field is refused (`INVALID_ARGUMENT: Input is missing required fields: ...`), while a wrong type, a broken constraint or an unknown field still prints a run ID and exits 0, and that run fails with `error_code: input_invalid`.
+Output: stdout: the run ID. Exit 1 with the reason on stderr for invalid JSON, a duplicate input field, an unknown flow (`NOT_FOUND: Unknown workflow: NAME`), a missing key field, or a refused rerun (`Rerun refused, nothing was started:` followed by one line per problem and `Earliest step to rerun from: ...`). A run of a keyed flow cannot be rerun from a step: `--rerun-of` on a keyed flow exits 1 with `FAILED_PRECONDITION: keyed flow runs cannot be rerun from a step; start the flow again with the same key instead: once its run failed or was cancelled, the key starts a fresh run`, whatever `--input` holds, and starts nothing. Input that does not fit the model's schema (missing field, wrong type, broken constraint, unknown field), keyed or not: exit 1 with `INVALID_ARGUMENT: The run's input is invalid: FIELD: MESSAGE (MODEL)`, and no run is started.
 
 ```bash
 uv run ava run review_order --input '{"order_id": "A1"}'
@@ -417,7 +417,7 @@ Send an external event to a machine run. Address the run with `--run RUN_ID` (an
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Emit JSON. |
 
-Output: stdout: the receipt `{receipt_id, key, accepted_at, duplicate, status}`; `status` is `accepted` or `ignored`. Exit 1 on an unknown key (`Unknown machine key`) or a payload that does not fit the event's model.
+Output: stdout: the receipt `{receipt_id, key, accepted_at, duplicate, status}`; `status` is `accepted` or `ignored`. Exit 1 on an unknown key (`No run of FLOW has this key`) or a payload that does not fit the event's model.
 
 ```bash
 uv run ava machine send resolve --run RUN_ID --data '{"note": "fixed"}'

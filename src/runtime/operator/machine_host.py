@@ -197,6 +197,13 @@ class DefinitionReloadDeferredError(Exception):
     """Resume this command once the shared reload interval has elapsed."""
 
 
+class UnknownRunKeyError(KeyError):
+    """No run of the workflow has the key; reads as its message, not a repr."""
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
 class MachineHost:
     def __init__(self, operator: Operator) -> None:
         self.op = operator
@@ -662,7 +669,7 @@ class MachineHost:
         with self.op._state_store.transaction() as connection:
             existing = MachinesTable.find(connection, descriptor.workflow_id, key)
         if existing is None:
-            raise KeyError("Unknown machine key")
+            raise UnknownRunKeyError(f"No run of {descriptor.display_name} has this key")
         return existing
 
     def key_fields(self, selector: str, values: dict[str, JsonValue]) -> list[JsonValue]:
