@@ -245,7 +245,8 @@ is skipped (`Upstream step 'score_lead' was skipped`), `write_summary` runs and 
 - A workflow with `output=Model` whose final step is skipped succeeds with a null result, and the
   run lists the skip; an `ava.call` parent gets `None`. To always return a `Model`, return a step
   that always runs and takes `X | None`. Any other value that does not fit `Model` fails the run
-  with `error_code: output_invalid`, the model's field errors in the log.
+  with `error_code: output_invalid`, the model's field errors in the log. Returning several
+  values (`a() & b()`, a tuple, a `.map`) with `output=Model` is refused when the workflow loads.
 
 ### In the UI
 

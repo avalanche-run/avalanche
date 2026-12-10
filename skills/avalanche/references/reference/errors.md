@@ -47,6 +47,7 @@ Errors of the authoring API raised as built-in exceptions, all at declaration:
 | `ValueError: emits must contain unique nonempty names` | bad `emits=` |
 | `ValueError: workflow emits must match its returned node emits` | `@ava.workflow(emits=...)` differs from the returned step's `emits` |
 | `ValueError: workflow key must contain at least one input field` / `workflow key fields must be declared input fields` / `duplicate workflow key fields` | bad `key=` |
+| `ValueError: Workflow '<name>' declares output=<Model> but returns several values (a() & b(), a tuple or a .map)...` | `output=` with a return of several steps; return one step that builds the model |
 | `TypeError: workflow input type must inherit from ava.BaseInput` / `workflow context type must inherit from ava.BaseContext` / `workflow output must be a Pydantic model` | bad `input=`, `context=`, `output=` |
 | `ValueError: Use either context= or ctx=, not both` | both given with different types |
 | `TypeError: webhook must be ava.Webhook, True, False, or None`; `ValueError: Webhook path must ...` | bad `webhook=` |

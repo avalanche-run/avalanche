@@ -126,8 +126,9 @@ Composition (the mistakes that cost the most time):
 14. **A step output must be JSON-like, a Pydantic model, a dataclass, an `ava.File` or an
     `ava.Workspace`.** Put a `datetime` or a custom class inside a model. Only the operator
     checks this; an in-process run does not.
-15. **With `output=Model` on the workflow, the returned step must never be skipped.** A
-    skipped result is `None` and fails the run.
+15. **With `output=Model` on the workflow, return one step that builds the `Model`.** Returning
+    `a() & b()`, a tuple or a `.map` is refused when the workflow loads. A skipped returned step
+    gives the run a null result.
 
 Working:
 

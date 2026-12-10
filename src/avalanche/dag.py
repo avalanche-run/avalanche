@@ -2275,6 +2275,10 @@ class Workflow:
         self.returns = returns
         if output_type is not None and not issubclass(output_type, BaseModel):
             raise TypeError("workflow output must be a Pydantic model")
+        if output_type is not None:
+            from .run_output import check_output_return
+
+            check_output_return(output_type, name, returns)
         self.output_type = output_type
         self.emits = emits
         from .machine_spec import MachineSpec

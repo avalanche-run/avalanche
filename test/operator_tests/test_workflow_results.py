@@ -25,6 +25,7 @@ from runtime.operator import Operator
 from runtime.operator import operator as operator_module
 from runtime.operator import result_store as result_store_module
 from runtime.operator.client import GrpcStateProvider
+from runtime.operator.discovery import WorkflowDiscoveryError
 from runtime.operator.models import LogLevel, NodeStatus, RunState, RunStatus
 from runtime.operator.operator import RunAlreadyExistsError, RunResultUnavailableError
 from runtime.operator.result_store import (
@@ -304,7 +305,6 @@ def result_client(tmp_path):
         "@ava.source\ndef one():\n    return 1\n"
         "@ava.source\ndef two():\n    return 2\n"
         "@ava.workflow\ndef pair_result():\n    return one() & two()\n"
-        "@ava.workflow(output=Report)\ndef invalid_pair_result():\n    return one() & two()\n"
         "@ava.source\ndef fail():\n    raise ValueError('failed result')\n"
         "@ava.workflow\ndef failed_result():\n    return fail()\n"
         "@ava.source\ndef slow():\n    time.sleep(10)\n    return 'finished'\n"
@@ -353,7 +353,9 @@ def test_spawned_results_materialize_nested_files_workspaces_and_large_payloads(
         } == {"report.txt": b"workspace-content"}
 
 
-def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(result_client):
+def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(
+    result_client, tmp_path
+):
     operator, client = result_client
     before = set(operator._result_store.root.rglob("*"))
     cancelled = client.start_run("slow_result")
@@ -383,15 +385,7 @@ def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(r
     assert "title: Field required" in invalid_run.terminal_seal.reason
     stored_run = operator.get_run(invalid)
     assert stored_run is not None and stored_run.terminal_seal == invalid_run.terminal_seal
-    # `return a() & b()` gives one value per branch; with an output model that
-    # tuple is checked like any other returned value.
-    invalid_pair = client.start_run("invalid_pair_result")
-    invalid_pair_run = _wait_for_terminal(client, invalid_pair)
-    assert invalid_pair_run.status == RunStatus.FAILED
-    assert all(node.status == NodeStatus.SUCCESS for node in invalid_pair_run.nodes.values())
-    assert invalid_pair_run.error_code == "output_invalid"
-    assert "(returned tuple)" in invalid_pair_run.terminal_seal.reason
-    for run_id in (cancelled, failed, invalid, invalid_pair):
+    for run_id in (cancelled, failed, invalid):
         with pytest.raises(grpc.RpcError) as unavailable:
             client.get_run_result(run_id)
         assert unavailable.value.code() == grpc.StatusCode.FAILED_PRECONDITION
@@ -402,6 +396,23 @@ def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(r
     pair = client.start_run("pair_result")
     assert _wait_for_terminal(client, pair).status == RunStatus.SUCCESS
     assert client.get_run_result(pair) == (1, 2)
+    # An output model is one step's value: output= with several returned steps is
+    # refused when the operator loads the workflow, by the rule Delta's deploy uses.
+    refused = tmp_path / "refused.py"
+    refused.write_text(
+        "import avalanche as ava\nfrom pydantic import BaseModel\n"
+        "class Pair(BaseModel):\n    left: int\n    right: int\n"
+        "@ava.source\ndef one():\n    return 1\n"
+        "@ava.workflow(output=Pair)\ndef pair_output():\n    return one() & one()\n"
+    )
+    with pytest.raises(
+        WorkflowDiscoveryError,
+        match=(
+            "build_error .*refused.py: ValueError: Workflow 'pair_output' declares output=Pair "
+            r"but returns several values \(a\(\) & b\(\), a tuple or a .map\)"
+        ),
+    ):
+        Operator([str(refused)], watch=False, schedule=False, state_db=":memory:")
     # A skipped final step gives the run no output: it succeeds with a null result,
     # marked skipped, and an ava.call parent gets None.
     skipped = client.start_run("skipped_result")

@@ -177,8 +177,10 @@ ava result RUN_ID --wait --json      # the Report, as tagged JSON: count 2, tota
 - Never pass a `>>` chain as an argument, and never keep one in a variable to pass it on: the argument
   is the chain's first step's output, with no error. Write `x = b(a())`, then `c(x)`.
 - Returning `a() & b()` gives a tuple, one value per branch, the same as `return a(), b()`.
-- With `output=Model`, the returned value must fit `Model`, or the run fails after its steps with
-  `error_code: output_invalid` and the model's field errors in the log. If the returned step is
+- With `output=Model`, return one step that builds the `Model`. Returning several values (`a() & b()`,
+  a tuple or a `.map`) is refused when the workflow loads: `ValueError: Workflow '<name>' declares
+  output=Model but returns several values`. The returned value must fit `Model`, or the run fails
+  with `error_code: output_invalid` and the model's field errors in the log. If the returned step is
   skipped (by `ava.skip` or by a skipped input) the run succeeds with a null result instead. To
   always return a `Model`, end with a step whose inputs are typed `X | None`.
 - Do not call a step outside a workflow function: `RuntimeError: Node '<step>' invoked outside of
