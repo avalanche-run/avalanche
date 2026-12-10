@@ -6,6 +6,7 @@ import json
 import sys
 from datetime import timedelta
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from pydantic import BaseModel, ValidationError
@@ -789,6 +790,85 @@ def test_review_loop():
         assert next(iter(conditional.host.instances.values())).state == (
             "ready_to_merge" if start else "closed"
         )
+
+    # The driver answers mapped decisions, skips and flow events as run() does.
+    from avalanche.local_waits import WaitRefusalError
+
+    class Verdict(ava.Event):
+        kind: Literal["approve", "reject"]
+
+    class Signed(BaseModel):
+        envelope_id: str
+
+    @ava.step
+    def documents() -> list[str]:
+        return ["a", "b"]
+
+    @ava.step
+    def nothing_to_send(log=ava.Logger()) -> str:
+        log.info("no envelope to send")
+        ava.skip("no envelope to send")
+
+    @ava.step
+    def after_skip(envelope: str) -> str:
+        return f"sent {envelope}"
+
+    @ava.step
+    def tally(verdicts: list[Verdict], signed: Signed, sent: str | None) -> str:
+        return f"{[v.kind for v in verdicts]} {signed.envelope_id} {sent}"
+
+    @ava.workflow
+    def review_and_sign():
+        verdicts = ava.decision.map(
+            Verdict,
+            documents(),
+            prompt="Approve the document?",
+            timeout=timedelta(hours=1),
+            on_timeout=Verdict(kind="reject"),
+            slug="verdict",
+        )
+        signed = ava.wait_for_event(Signed, key="signed", timeout=None)
+        skipped = nothing_to_send()
+        return tally(verdicts, signed, skipped), after_skip(skipped)
+
+    def items_waiting(handle) -> bool:
+        # run() expands the mapped decision on its own thread: wait for both items.
+        def ready():
+            cards = handle.waits.snapshot()
+            items = [card for card in cards if card["kind"] == "decision"]
+            return sum("[" in card["node_id"] for card in items) == 2
+
+        with handle.waits.condition:
+            return handle.waits.condition.wait_for(ready, timeout=5)
+
+    expected = ("['approve', 'reject'] e1 None", None)
+    driver = review_and_sign().test()
+    assert driver.decide("verdict[0]", {"kind": "approve"}, reason="ok").reason == "ok"
+    assert driver.send("signed", {"envelope_id": "e1"}).reason == ""
+    driver.decide("verdict[1]", Verdict(kind="reject"), reason="no")
+    assert driver.handle.result(timeout=1) == expected
+    handle = review_and_sign().run()
+    assert items_waiting(handle)
+    handle.decide("verdict[0]", {"kind": "approve"}, idempotency_key="d0", reason="ok")
+    handle.send_event("signed", {"envelope_id": "e1"}, idempotency_key="e1")
+    handle.decide("verdict[1]", {"kind": "reject"}, idempotency_key="d1", reason="no")
+    assert handle.result(timeout=5) == expected
+
+    # A mapped decision's timeout gives every item its on_timeout answer, in a list.
+    timed_out = ("['reject', 'reject'] e2 None", None)
+    driver = review_and_sign().test()
+    driver.send("signed", {"envelope_id": "e2"})
+    driver.advance_time(timedelta(hours=2))
+    assert driver.handle.result(timeout=1) == timed_out
+    handle = review_and_sign().run(events={"signed": {"envelope_id": "e2"}})
+    assert items_waiting(handle)
+    handle.advance_time(timedelta(hours=2))
+    assert handle.result(timeout=5) == timed_out
+    with pytest.raises(WaitRefusalError, match="unknown_key"):
+        review_and_sign().test().send("unsigned", {"envelope_id": "e3"})
+    # Called as a plain function, a step's default logger logs.
+    with pytest.raises(ava.StepSkipped, match="no envelope"):
+        nothing_to_send.fn()
 
 
 @pytest.mark.parametrize(

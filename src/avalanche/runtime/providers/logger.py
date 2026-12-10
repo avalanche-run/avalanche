@@ -82,6 +82,34 @@ class Logger(ParameterProvider):
     def __repr__(self) -> str:
         return f"Logger(name={self.name!r}, level={self.level})"
 
+    # Outside a run (a step's ``.fn`` called directly) the marker itself is the
+    # default argument, so it logs like the injected logger, without run context.
+    def _outside_run(self) -> "LoggerInstance":
+        base_logger = logging.getLogger(self.name or "avalanche.node")
+        if self.level is not None:
+            base_logger.setLevel(self.level)
+        return LoggerInstance(base_logger, {})
+
+    def debug(self, msg: str, **kwargs: Any) -> None:
+        self._outside_run().debug(msg, **kwargs)
+
+    def info(self, msg: str, **kwargs: Any) -> None:
+        self._outside_run().info(msg, **kwargs)
+
+    def warning(self, msg: str, **kwargs: Any) -> None:
+        self._outside_run().warning(msg, **kwargs)
+
+    def error(self, msg: str, **kwargs: Any) -> None:
+        self._outside_run().error(msg, **kwargs)
+
+    def critical(self, msg: str, **kwargs: Any) -> None:
+        self._outside_run().critical(msg, **kwargs)
+
+    def exception(self, msg: str, **kwargs: Any) -> None:
+        self._outside_run().exception(msg, **kwargs)
+
+    warn = warning
+
     # ParameterProvider protocol implementation
     @classmethod
     def can_resolve(cls, param_value: Any) -> bool:

@@ -167,3 +167,12 @@ class MachineWaits(LocalWaits):
     def close(self) -> None:
         self.buffer.clear()
         super().close()
+
+
+class FlowWaits(MachineWaits):
+    """A workflow's waits on the fake clock: an event answers ``ava.wait_for_event``.
+
+    A workflow has no machine inbox, so events take the same path as on ``run()``.
+    """
+
+    send_event = LocalWaits.send_event

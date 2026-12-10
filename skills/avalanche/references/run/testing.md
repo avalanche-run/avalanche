@@ -99,7 +99,8 @@ def test_step_function_directly():
 ```
 
 `.fn` runs the bare function: no retries, no input validation, nothing injected. Pass every
-argument yourself, including a logger for a `log=ava.Logger()` parameter:
+argument yourself. A `log=ava.Logger()` parameter left out logs to the `avalanche.node`
+logger, without the run's context; pass your own logger to capture or check what it logs:
 
 ```python
 import logging
@@ -179,8 +180,8 @@ the run finished or parked on a wait. `await workflow().test_async(...)` is the 
 | On the returned driver | Meaning |
 | --- | --- |
 | `.handle` | A `RunHandle`: `.handle.result(timeout=1)`, `.handle.done()`. |
-| `.send(name, payload=None)` | Send a state machine event. It does not answer `ava.wait_for_event` in a flow, and neither does `.handle.send_event(...)` here: both return a receipt with `reason='ignored'`. |
-| `.decide(node, payload, *, reason)` | Answer a decision by its slug. Not a mapped one (`ava.decision.map`): use `run()`. |
+| `.send(name, payload=None)` | Deliver an event to the flow's `ava.wait_for_event` with key `name`, as `handle.send_event` does on `run()`. A key no wait declares raises `WaitRefusalError: unknown_key`. |
+| `.decide(node, payload, *, reason)` | Answer a decision by its slug; one item of an `ava.decision.map` by `"slug[i]"`. |
 | `.advance_time(timedelta)` | Move fake time forward; sleeps and timeouts that are due fire. |
 | `.host` | The in-memory host: `.host.flow_runs`, `.host.instances` (started child runs and machines). |
 
@@ -283,9 +284,9 @@ def test_preloaded_event():
 
 ### Workflows that `run()` cannot start
 
-`run()` refuses a workflow with `key=`, `ava.call` or `ava.start_run`; `test()` accepts them
-but cannot deliver an event to `ava.wait_for_event`. To test the event path of such a workflow,
-build its graph in a plain function that takes the parts `run()` cannot host as arguments:
+`run()` refuses a workflow with `key=`, `ava.call` or `ava.start_run`; test it with `test()`.
+The driver answers its waits the way `run()` does: `.send(key, payload)` delivers an event to
+`ava.wait_for_event`, and `.advance_time(...)` passes its timeout:
 
 ```python
 # src/fulfil/flow.py
@@ -328,48 +329,24 @@ def close_order(shipment: Shipment, payment: Payment | None) -> str:
     return f"{shipment.order_id} via {shipment.carrier}: {paid}"
 
 
-def wire_fulfilment(order, ship):
-    """Build the graph; `ship` makes the node that ships the order."""
-    payment = ava.wait_for_event(Payment, key="payment.received", timeout=timedelta(days=10))
-    return close_order(ship(order), payment)
-
-
 @ava.workflow(input=Order, key=("order_id",))
 def fulfil_order():
     """Ship an order through a child workflow and wait for its payment."""
-    return wire_fulfilment(ava.input, lambda order: ava.call(ship_order, order))
+    payment = ava.wait_for_event(Payment, key="payment.received", timeout=timedelta(days=10))
+    return close_order(ava.call(ship_order, ava.input), payment)
 ```
-
-The test builds a twin with the same wiring, no key, and a stand-in step for the child, and
-drives the event on a `run()` handle. The child call and the timeout are tested on the real
-workflow with `test()`:
 
 ```python
 # tests/test_fulfil.py
 from datetime import timedelta
 
-from fulfil.flow import Order, Shipment, fulfil_order, ship_order, wire_fulfilment
-
-import avalanche as ava
-
-
-@ava.step
-def ship_stand_in(order: Order) -> Shipment:
-    """Stand in for the child workflow."""
-    return Shipment(order_id=order.order_id, carrier="test")
-
-
-@ava.workflow(input=Order)
-def fulfil_order_twin():
-    """The same wiring without key= and without ava.call, so run() accepts it."""
-    return wire_fulfilment(ava.input, ship_stand_in)
+from fulfil.flow import fulfil_order, ship_order
 
 
 def test_event_arrives():
-    run = fulfil_order_twin().run(input={"order_id": "A1"})
-    assert run.wait_until_waiting(timeout=5)
-    run.send_event("payment.received", {"amount": 5.0}, idempotency_key="p1")
-    assert run.result(timeout=5) == "A1 via test: paid 5.0"
+    driver = fulfil_order().test({"order_id": "A1"}, targets=[ship_order])
+    driver.send("payment.received", {"amount": 5.0})
+    assert driver.handle.result(timeout=1) == "A1 via post: paid 5.0"
 
 
 def test_child_call_and_timeout():
@@ -378,9 +355,6 @@ def test_child_call_and_timeout():
     driver.advance_time(timedelta(days=10))
     assert driver.handle.result(timeout=1) == "A1 via post: unpaid"
 ```
-
-No in-process run takes an event on the keyed workflow itself; that path is proven on the
-operator ([waits](../orchestration/waits.md#sending-an-event-from-another-system)).
 
 A step that fails on the test driver raises an `ExceptionGroup` from `test()`:
 
@@ -745,20 +719,12 @@ uv run ava result "$RUN" --wait --json    # queue "today", text "[stand-in reply
   `advance_time()`, after its retries, wrapped in an `ExceptionGroup`. Use
   `pytest.raises(ExceptionGroup)` and `group_contains(...)`. A `run()` handle re-raises the
   step's own exception from `result()`.
-- `step.fn(...)` on a step with `log=ava.Logger()` and no `log` argument fails with
-  `'Logger' object has no attribute 'info'`. Pass `log=logging.getLogger(...)`.
-- The test driver's `send()` reaches state machine events only. For `ava.wait_for_event` in a
-  flow, use `run()` with `events=` or `handle.send_event(...)`.
 - Steps retry in tests as in production (up to 8 attempts by default). Set `retries=0` on a
   step, or stub it, when a test counts calls.
-- `workflow().test()` treats `ava.skip` as a failure: it raises an `ExceptionGroup` holding
-  `StepSkipped`. Test a path that skips with `workflow().run()` or on the operator.
+- A step that calls `ava.skip` ends as skipped on the test driver as on `run()`: the steps
+  that depend on it are skipped too, and a skipped returned step gives `None`.
 - `step.fn(...)` on a step that calls `ava.skip` raises `ava.StepSkipped`:
   `pytest.raises(ava.StepSkipped, match="reason")`.
-- `workflow().test()` does not support `ava.decision.map`: `driver.decide("reviews[0]", ...)`
-  raises `KeyError: 'decision_1[0]'`, and a timeout gives the next step one answer instead of a
-  list. Use `run()` with `decisions={"reviews[0]": ...}`, `handle.decide("reviews[0]", ...)` and
-  `handle.advance_time(...)`.
 - `stub=` replaces the step wherever it runs, including inside child workflows started through
   `ava.call` / `ava.start_run`. A child given as a function needs no `targets=`; a child
   addressed by name does.

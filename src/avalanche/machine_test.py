@@ -50,7 +50,7 @@ from .machine_host import (
     payload_to_json,
 )
 from .machine_nodes import MachineNode, execute_machine_node
-from .machine_waits import MachineWaits
+from .machine_waits import FlowWaits, MachineWaits
 from .policies import MAX_GENERATION, Event, NonRetryableError, OutcomeUnknownError, event
 from .results import RunResult, encode_workflow_result
 from .run_handle import RunHandle
@@ -66,6 +66,12 @@ from .run_steps import (
 )
 from .runtime import BaseInput, RunContext
 from .runtime.providers import PROVIDERS
+from .skips import (
+    SkippedValue,
+    StepSkipped,
+    bind_skipped_inputs,
+    fills_one_input,
+)
 from .waits import WaitNode
 
 if TYPE_CHECKING:
@@ -178,6 +184,8 @@ class MachineTest:
         address = (machine.builder.__name__, self.host._key(machine.key(self.input)))
         self.host.instances.setdefault(address, self)
         self._stubs = {node: deque(values) for node, values in (stub or {}).items()}
+        # Each expanded ava.decision.map, by its step ID: its per-item decisions.
+        self._decision_maps: dict[str, tuple[str, ...]] = {}
         self._busy = False
         self._values: dict[str, LocalValue] = {}
         self._payload: LocalValue = None
@@ -511,11 +519,16 @@ class MachineTest:
         if isinstance(value, NodeFuture):
             target = value.chain_end
             if isinstance(target, ParallelTasks):
-                return tuple(self._output(branch) for branch in target.branches)
+                return tuple(self._item_output(branch) for branch in target.branches)
             return _resolve_to_ref(target, self._values)
         if isinstance(value, tuple):
-            return tuple(self._output(item) for item in value)
+            return tuple(self._item_output(item) for item in value)
         return value
+
+    def _item_output(self, value):
+        """One returned value of several: a skipped step's is None, as on run()."""
+        output = self._output(value)
+        return None if isinstance(output, SkippedValue) else output
 
     @property
     def work(self) -> Workflow:
@@ -555,6 +568,22 @@ class MachineTest:
                 ref = work.nodes[name]
                 if name in self._holds and not self.waits.resolved(name):
                     continue
+                skipped_parent = next(
+                    (
+                        parent
+                        for parent in dependencies.get(name, ())
+                        if _is_skipped(self._values[parent])
+                    ),
+                    None,
+                )
+                if skipped_parent is not None and (
+                    isinstance(ref.node, WaitNode)
+                    or ref.node.node_type.value in {"machine", "run"}
+                ):
+                    # Waits and host operations take no nullable inputs: they are skipped
+                    # with any step they depend on, as on run().
+                    self._values[name] = _skipped(ref)
+                    continue
                 if isinstance(ref.node, RunWaitNode):
                     start = _resolve_to_ref(ref.args[0], self._values)
                     if start is None:
@@ -585,6 +614,13 @@ class MachineTest:
                     elif self.waits.resolved(name):
                         self.host.finished_calls.add(address)
                         raise ChildRunError("child_run_timeout", start.run_id)
+                elif isinstance(ref.node, WaitNode) and ref.node.spec.map_max_items is not None:
+                    children = self._decision_maps.get(self._step_id(name))
+                    if children is None:
+                        children = self._expand_decisions(name, ref)
+                        self._decision_maps[self._step_id(name)] = children
+                    if all(self.waits.resolved(child) for child in children):
+                        self._values[name] = [self.waits.result(child) for child in children]
                 elif isinstance(ref.node, WaitNode):
                     self.waits.arm(name)
                     if self.waits.resolved(name):
@@ -607,6 +643,31 @@ class MachineTest:
             elif not any(name in self._values for name in ready):
                 return False
         return True
+
+    def _expand_decisions(self, name: str, ref: NodeFuture) -> tuple[str, ...]:
+        """One decision per item of an ``ava.decision.map``, by the run()'s rules."""
+        spec = ref.node.spec
+        if spec.map_source_node_id is not None:
+            items = _resolve_to_ref(ref.kwargs["items"], self._values)
+            if not isinstance(items, list):
+                raise TypeError("decision.map input must resolve to a list")
+            wire = [
+                item.model_dump(mode="json") if isinstance(item, BaseModel) else item
+                for item in items
+            ]
+        else:
+            wire = spec.map_items
+        shown = (
+            None
+            if spec.show_node_id is None
+            else _resolve_to_ref(ref.kwargs["show"], self._values)
+        )
+        children = self.waits.expand_decisions(
+            name, TypeAdapter(list[JsonValue]).validate_python(wire), arm=shown is None
+        )
+        for child, item in zip(children, shown or (), strict=False):
+            self.waits.arm_shown_decision(child, item.model_dump(mode="json"))
+        return children
 
     def _stub(self, node: Node) -> LocalValue:
         if not self._stubs[node]:
@@ -638,6 +699,9 @@ class MachineTest:
                 node.name,
                 work.name,
             )
+            if any(isinstance(value, SkippedValue) for value in mapped):
+                # With nothing to map over, the whole map is skipped.
+                return _skipped(ref)
             if not all(isinstance(value, list) for value in mapped):
                 raise NonRetryableError("map positional inputs must resolve to lists")
             lengths = {len(value) for value in mapped}
@@ -662,7 +726,12 @@ class MachineTest:
                 if value is not _Pending.HOLD:
                     results[index] = value
             return (
-                [results[index] for index in range(count)]
+                # Skipped items are left out of the collected list.
+                [
+                    results[index]
+                    for index in range(count)
+                    if not isinstance(results[index], SkippedValue)
+                ]
                 if len(results) == count
                 else _Pending.HOLD
             )
@@ -745,6 +814,15 @@ class MachineTest:
             if name not in runtime and name not in providers
         }
         args, kwargs = _resolve_input_refs(args, kwargs, self.input, node.name, work.name)
+        if not ref.args and any(
+            binding.may_expand_single_return
+            and _is_skipped(self._values[binding.ref.future_id])
+            and not fills_one_input(binding.ref.node.fn)
+            for binding in plan.implicit_parent_bindings
+        ):
+            # How many inputs a skipped tuple would have filled is unknown; binding
+            # fewer would shift every later input. The step is skipped, as on run().
+            return _skipped(ref)
         if not ref.args:
             upstream = _collect_implicit_parent_results(
                 ref, work.nodes, self._values, dependencies, ref.future_id
@@ -767,6 +845,10 @@ class MachineTest:
                 node.fn, upstream, skipped, consuming, kwargs
             )
             kwargs.update(implicit)
+        try:
+            args, kwargs = bind_skipped_inputs(node.fn, args, kwargs)
+        except StepSkipped:
+            return _skipped(ref)
         actual_fn = node.fn
         if providers:
             from .dag import _data_param_position
@@ -823,6 +905,9 @@ class MachineTest:
                         **bind_references(kwargs, LocalReferenceBinder()),
                     )
                     return await value if inspect.isawaitable(value) else value
+                except StepSkipped:
+                    # A skip is the step's own outcome: never retried, never a failure.
+                    return _skipped(ref)
                 except NonRetryableError:
                     raise
                 except OutcomeUnknownError:
@@ -842,6 +927,20 @@ class MachineTest:
         finally:
             _current_run_context.reset(token)
         raise AssertionError("unreachable retry ladder")
+
+
+def _skipped(ref: NodeFuture) -> SkippedValue | tuple[SkippedValue, ...]:
+    """A skipped step's stand-in output, one per declared return, as on run()."""
+    value = SkippedValue(ref.node_slug)
+    if ref.node.num_returns > 1 and not isinstance(ref, MapFuture):
+        return (value,) * ref.node.num_returns
+    return value
+
+
+def _is_skipped(value: object) -> bool:
+    return isinstance(value, SkippedValue) or (
+        isinstance(value, tuple) and any(isinstance(item, SkippedValue) for item in value)
+    )
 
 
 def _holds_key(driver) -> bool:
@@ -1036,7 +1135,7 @@ class WorkflowTest(MachineTest):
             LocalReferenceBinder(),
         )
         self.handle: RunHandle[LocalValue] = RunHandle(uuid4().hex)
-        self.waits = MachineWaits(self.handle.run_id)
+        self.waits = FlowWaits(self.handle.run_id)
         self.handle.waits = self.waits
         self.handle.node_aliases = {slug: name for name, slug in workflow.node_slugs.items()}
         self.waits.add_state_entry_waits(
@@ -1047,6 +1146,8 @@ class WorkflowTest(MachineTest):
             }
         )
         self._stubs = {node: deque(values) for node, values in (stub or {}).items()}
+        # Each expanded ava.decision.map, by its step ID: its per-item decisions.
+        self._decision_maps: dict[str, tuple[str, ...]] = {}
         self._values: dict[str, LocalValue] = {}
         self._map_values: dict[str, dict[int, LocalValue]] = {}
         self._holds: set[str] = set()

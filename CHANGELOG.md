@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed: `workflow().test()` now answers waits and skips as `run()` does.
+  `driver.decide("slug[i]", ...)` answers one item of an `ava.decision.map`
+  (it raised `KeyError`), and a timeout gives every item its `on_timeout`
+  answer, in a list. A step that calls `ava.skip` ends as skipped, and the
+  steps that depend on it are skipped in turn (it raised an `ExceptionGroup`).
+  `driver.send(key, payload)` and `driver.handle.send_event(...)` deliver an
+  event to `ava.wait_for_event` (they returned `reason='ignored'` and
+  delivered nothing).
+- Fixed: `step.fn(...)` on a step with `log=ava.Logger()` and no `log`
+  argument logs to the `avalanche.node` logger instead of failing with
+  `'Logger' object has no attribute 'info'`.
 - Fixed: a run whose flow file is slow to load or fails to import no longer
   fails as `unknown` ("Run failed"). The local operator reports
   `flow_load_timeout` ("Loading flow.py took longer than 60 s; raise
