@@ -78,10 +78,19 @@ def tidy_email(text: str) -> str:
     return text.strip().lower()
 
 
-class Triage(ava.Signature):
-    """Report the region of the customer with this email address."""
+class Contact(BaseModel):
+    email: str
 
-    email: str = ava.InputField()
+
+class Account(BaseModel):
+    owner: Contact
+
+
+class Triage(ava.Signature):
+    """Report the region of the account's owner, the first of its contacts."""
+
+    account: Account = ava.InputField()
+    contacts: list[Contact] = ava.InputField()
     region: str = ava.OutputField()
 
 
@@ -91,7 +100,9 @@ def _scripted_agent() -> ava.runtimes.PredictRLM:
             {
                 "plan": "Tidy the address, look the customer up, search, report the region.",
                 "code": (
-                    "address = await tidy_email(text=email)\n"
+                    "address = await tidy_email(text=account['owner']['email'])\n"
+                    "emails = [contact['email'].lower() for contact in contacts]\n"
+                    "assert emails == [address, 'grace@example.com'], emails\n"
                     "customer = await acme_crm__find_customer(email=address)\n"
                     "await kb__search(query=customer['region'], limit=1)\n"
                     "SUBMIT(region=customer['region'])"
@@ -110,7 +121,11 @@ def _scripted_agent() -> ava.runtimes.PredictRLM:
 @ava.agent_step(Triage, runtime=_scripted_agent(), tools=[tidy_email], integrations=[crm, kb])
 async def triage(found: dict[str, str], *, agent: ava.Agent) -> dict[str, str]:
     _journal(found["journal"], "triage started")
-    result = await agent(email=f" {found['email'].upper()} ")
+    # Model inputs, a nested one and a list, reach the agent's code as plain data.
+    result = await agent(
+        account=Account(owner=Contact(email=f" {found['email'].upper()} ")),
+        contacts=[Contact(email=found["email"]), Contact(email="grace@example.com")],
+    )
     return {"us": found["us"], "eu": found["eu"], "agent": result.outputs.region}
 
 
