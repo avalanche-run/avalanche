@@ -19,7 +19,10 @@ ava run chain --rerun-of run_a0a8d9c6 --from c --from e
 
 - `--from SLUG` names a step to run again, and can be repeated. Everything after it runs too.
 - `--only` runs just the `--from` steps. A workflow return that does not run is reused; a
-  step in between that nothing running reads is not run.
+  step in between that nothing running reads is not run. The steps after the `--from` steps
+  do not run either, even when they could take the start step's output: they show as
+  skipped with the reason `Not part of this rerun: it ran only <steps>`. Rerun without
+  `--only` to run them.
 - `--input`, `--context` and `--file` are optional. A rerun reuses the source run's input,
   context and input files, and these replace only the fields they name.
 

@@ -3174,7 +3174,7 @@ class Workflow:
                     )
 
         if planned_rerun is not None:
-            from .reruns import load_reused_step
+            from .reruns import left_out_reason, load_reused_step
 
             slug_to_node_id = {slug: node_id for node_id, slug in node_slugs.items()}
             for step in planned_rerun.plan.reused:
@@ -3186,6 +3186,17 @@ class Workflow:
                     )
                 if hooks and hooks.on_node_reused:
                     hooks.on_node_reused(node_id, step.source_run_id)
+            if hooks and hooks.on_node_skipped:
+                # Neither run nor reused: shown skipped with why, as on Delta. Nothing
+                # that runs reads these (plan_rerun reuses what it reads).
+                reason = left_out_reason(
+                    planned_rerun.plan.source_run_id,
+                    planned_rerun.plan.start,
+                    planned_rerun.plan.mode,
+                )
+                for node_id in self._topological_sort():
+                    if node_id not in scheduled_node_ids and node_id not in reused_node_ids:
+                        hooks.on_node_skipped(node_id, reason)
 
         has_maps = any(isinstance(node, MapFuture) for node in nodes.values())
         if has_maps and rerun_spec is not None and planned_rerun is None:

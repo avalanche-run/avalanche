@@ -180,6 +180,20 @@ class RerunPlan(_RerunModel):
         )
 
 
+def left_out_reason(
+    source_run_id: str, start: tuple[str, ...] | list[str], mode: Literal["autorun", "lazy"]
+) -> str:
+    """The skip reason of a step a rerun neither runs nor reuses, on every host.
+
+    A lazy rerun runs only its start steps, so the steps after them are left out. Any
+    rerun also leaves out an earlier step the source run holds no output of (one that
+    skipped itself, say) when nothing that runs reads it.
+    """
+    if mode == "lazy":
+        return f"Not part of this rerun: it ran only {', '.join(start)}"
+    return f"Not part of this rerun: run {source_run_id} holds no output of this step to reuse"
+
+
 @dataclass(frozen=True)
 class PlannedRerun:
     """A checked plan and the provider that supplies its reused outputs."""
