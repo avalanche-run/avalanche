@@ -96,7 +96,7 @@ it.each([false, true])(
     expect(onClick).toHaveBeenCalledOnce();
     expect(onSelectRun).not.toHaveBeenCalled();
     const tabs = screen.getByRole("tablist", { name: "Runs view" });
-    const runsTab = within(tabs).getByRole("tab", { name: "Overview" });
+    const runsTab = within(tabs).getByRole("tab", { name: "Runs" });
     const deploymentsTab = within(tabs).getByRole("tab", { name: "Deployments" });
     expect(screen.queryByRole("heading", { name: "Runs" })).not.toBeInTheDocument();
     expect(runsTab).toHaveAttribute("aria-selected", "true");
@@ -106,7 +106,7 @@ it.each([false, true])(
     expect(deploymentsTab).toHaveAttribute("tabindex", "-1");
     expect(deploymentsTab).toHaveClass("text-run-status-muted");
     expect(deploymentsTab).not.toHaveClass("after:bg-acid");
-    const tabPanel = screen.getByRole("tabpanel", { name: "Overview" });
+    const tabPanel = screen.getByRole("tabpanel", { name: "Runs" });
     expect(runsTab).toHaveAttribute("aria-controls", tabPanel.id);
     expect(tabPanel).toHaveAttribute("aria-labelledby", runsTab.id);
     runsTab.focus();
@@ -176,13 +176,13 @@ it.each([false, true])(
     expect(currentDeployment.parentElement!.querySelectorAll("button")).toHaveLength(1);
     expect(onSelectRun).not.toHaveBeenCalled();
     expect(view.container.querySelector(".run-list-scroll")).not.toContainElement(current);
-    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Runs" }));
     expect(onTimelineViewChange).toHaveBeenLastCalledWith("runs");
     const restoredCurrent = screen.getByRole("button", { name: "Current deployment" });
     expect(screen.getByRole("button", { name: "see all" })).toBeVisible();
     fireEvent.click(restoredCurrent);
     expect(onSelectRun).toHaveBeenLastCalledWith(undefined);
-    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -195,10 +195,10 @@ it("keeps the timeline tab controlled and falls back to runs when deployments ar
   const deployments = { items: [], hasMore: false, loading: false, onSelect: vi.fn() };
   const props = { ...timelineProps, deployments, onTimelineViewChange };
   const view = render(<RunListPanel {...props} timelineView="runs" />);
-  fireEvent.keyDown(screen.getByRole("tab", { name: "Overview" }), { key: "ArrowRight" });
+  fireEvent.keyDown(screen.getByRole("tab", { name: "Runs" }), { key: "ArrowRight" });
   expect(screen.getByRole("tab", { name: "Deployments" })).toHaveFocus();
   expect(onTimelineViewChange).toHaveBeenCalledWith("deployments");
-  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+  expect(screen.getByRole("tab", { name: "Runs" })).toHaveAttribute(
     "aria-selected",
     "true",
   );

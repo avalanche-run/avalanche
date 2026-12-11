@@ -976,7 +976,7 @@ describe("operator workflows", () => {
       "true",
     );
     expect(screen.queryByRole("group", { name: "Filter by status" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Runs" }));
     expect(screen.getByRole("group", { name: "Filter by status" })).toBeVisible();
   });
 
@@ -1675,6 +1675,8 @@ describe.each(["hosted", "local"] as const)("%s shared workspace", (host) => {
 });
 
 describe("run tree", () => {
+  /** The tree opens beside the runs panel when such a run is selected. */
+  const openRunTree = () => screen.findByRole("dialog", { name: "Run tree" });
   const machine = FlowInfoMsg.create({
     ...workflow,
     name: "tickets",
@@ -1751,7 +1753,7 @@ describe("run tree", () => {
     render(<OperatorUi host={{ api, presentation }} />);
     fireEvent.click(await screen.findByRole("button", { name: /run-1,/ }));
 
-    const tree = await screen.findByRole("region", { name: "Run tree" });
+    const tree = await openRunTree();
     expect(getRunLinks).toHaveBeenCalledWith(parent.runId, expect.any(AbortSignal));
     const current = within(tree).getByText("this run").closest("[aria-current]")!;
     expect(current).toHaveTextContent("Orders");
@@ -1772,7 +1774,7 @@ describe("run tree", () => {
         "true",
       ),
     );
-    const childTree = await screen.findByRole("region", { name: "Run tree" });
+    const childTree = await openRunTree();
     await within(childTree).findByRole("button", {
       name: "Open parent run Orders, run-1, waiting",
     });
@@ -1815,7 +1817,7 @@ describe("run tree", () => {
       />,
     );
 
-    const tree = await screen.findByRole("region", { name: "Run tree" });
+    const tree = await openRunTree();
     fireEvent.click(
       await within(tree).findByRole("button", {
         name: "Open child run Tickets #611, run-child, success",
@@ -1831,7 +1833,7 @@ describe("run tree", () => {
     fireEvent.click(await screen.findByRole("button", { name: /run-1,/ }));
 
     await waitFor(() => expect(getRunLinks).toHaveBeenCalled());
-    expect(screen.queryByRole("region", { name: "Run tree" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Run tree" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Open child run/ })).toBeNull();
   });
 });

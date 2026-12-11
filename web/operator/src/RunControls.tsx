@@ -1,5 +1,5 @@
 import { capText } from "./capText";
-import { ChevronDown, Clock } from "lucide-react";
+import { ChevronDown, Clock, TriangleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import { describeCron, formatCountdown } from "./cron";
@@ -10,6 +10,18 @@ import type { OperatorProjection } from "./state";
 import { isUnknownRecord } from "./guards";
 import { runStatusLive, runStatusTerminal } from "./runStatus";
 import { useIntegrationsView } from "./integrationsView";
+
+/**
+ * The host refuses new runs for now (for example, a hosted plan is required). Run and
+ * the schedule switch are shown off and disabled, and the notice says why.
+ */
+export interface RunsPaused {
+  /** One sentence, such as "Runs are paused: subscribe to run". */
+  message: string;
+  /** A link-styled action after the message, such as "Plan & billing". */
+  actionLabel?: string;
+  onAction?: () => void;
+}
 
 interface RunControlsProps {
   workflow?: FlowInfoMsg;
@@ -32,6 +44,8 @@ interface RunControlsProps {
   inputDraft?: InputDraft;
   /** Opens the input panel, offered next to errors when the workflow takes input. */
   onEditInput?: () => void;
+  /** Set while the host refuses new runs; unset, the controls work as usual. */
+  runsPaused?: RunsPaused;
 }
 
 /** Key-order independent JSON, to tell whether two inputs differ. */
@@ -81,6 +95,7 @@ export function RunControls({
   runActionsEnabled = true,
   inputDraft,
   onEditInput,
+  runsPaused,
 }: RunControlsProps) {
   const [showSchedule, setShowSchedule] = useState(false);
   // One input for both Run and the cron schedule (see useInputDraft).
@@ -107,7 +122,8 @@ export function RunControls({
   }, [workflowId]);
 
   const scheduled = Boolean(workflow?.cron) && onSetScheduleEnabled !== undefined;
-  const scheduleEnabled = workflow?.scheduleEnabled ?? false;
+  // While runs are paused no window fires, so the schedule reads off and cannot be turned on.
+  const scheduleEnabled = !runsPaused && (workflow?.scheduleEnabled ?? false);
   const scheduleBusy = pending?.kind === "schedule";
 
   /** The draft's input, with its picked files when it has any. */
@@ -199,11 +215,16 @@ export function RunControls({
   if (!startable && !cancellable && !outcome && !error) return null;
 
   return (
-    <div className="run-controls relative flex items-center gap-2 max-[700px]:flex-wrap [&_button:disabled]:cursor-wait [&_button:disabled]:opacity-50">
+    <div
+      data-runs-paused={runsPaused ? "" : undefined}
+      className="run-controls relative flex items-center gap-2 max-[700px]:flex-wrap [&_button:disabled]:cursor-wait [&_button:disabled]:opacity-50 data-[runs-paused]:[&_button:disabled]:cursor-not-allowed"
+    >
       {workflow && runActionsEnabled && (
         <>
           <button
             type="button"
+            disabled={runsPaused !== undefined}
+            title={runsPaused?.message}
             className="run-button inline-flex cursor-pointer items-center gap-1.5 rounded border border-acid bg-acid px-[11px] py-[7px] text-[10px] font-bold text-on-accent hover:border-acid-hover hover:bg-acid-hover [&_svg]:size-[11px] [&_svg]:fill-current"
             onClick={() => void start()}
           >
@@ -223,7 +244,8 @@ export function RunControls({
                 role="switch"
                 aria-checked={scheduleEnabled}
                 aria-label="Run on schedule"
-                disabled={scheduleBusy}
+                disabled={scheduleBusy || runsPaused !== undefined}
+                title={runsPaused?.message}
                 onClick={toggleSchedule}
                 className={`relative h-4 w-7 shrink-0 cursor-pointer rounded-full border-0 p-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid ${scheduleEnabled ? "bg-acid" : "bg-line-strong"}`}
               >
@@ -314,8 +336,32 @@ export function RunControls({
           )}
         </div>
       )}
-      {(error || (workflow && runActionsEnabled && scheduled && showSchedule)) && (
+      {(error || (workflow && runActionsEnabled && (runsPaused || (scheduled && showSchedule)))) && (
         <div className="run-popovers absolute right-0 bottom-[43px] z-20 flex w-[390px] flex-col gap-2 max-[700px]:w-[calc(100vw-32px)]">
+          {runsPaused && workflow && runActionsEnabled && (
+            <div
+              role="status"
+              data-testid="runs-paused-notice"
+              className="runs-paused-notice flex items-center gap-2 rounded border border-line-strong bg-panel px-3 py-2 text-[11px] text-ink"
+            >
+              <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="min-w-0 flex-1">
+                {runsPaused.message}.
+                {runsPaused.actionLabel && runsPaused.onAction && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="cursor-pointer border-0 bg-transparent p-0 font-bold underline underline-offset-2 hover:text-acid"
+                      onClick={runsPaused.onAction}
+                    >
+                      {runsPaused.actionLabel}
+                    </button>
+                  </>
+                )}
+              </span>
+            </div>
+          )}
           {error && (
             <div
               role="alert"

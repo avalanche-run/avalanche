@@ -1,6 +1,7 @@
 import { capText } from "./capText";
-import { useCallback } from "react";
-import { CornerDownRight } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { CornerDownRight, X } from "lucide-react";
 
 import type { OperatorApi, RunLink, RunLinks } from "./api";
 import { type MachineReadRefresh, useRead } from "./MachineWorkspace";
@@ -24,7 +25,14 @@ export function useRunLinks(
     [api, runId],
   );
   const read = useRead(api.getRunLinks && runId ? load : undefined, refresh);
-  return { links: read.value, error: read.error };
+  // A host may hand a new api on every update (the console rebuilds its adapter when
+  // any run changes), which restarts the read: keep this run's last links meanwhile,
+  // so its child badges and run tree do not blink out until the reread lands.
+  const [kept, setKept] = useState<{ runId: string; links: RunLinks }>();
+  if (runId && read.value && (kept?.runId !== runId || kept.links !== read.value))
+    setKept({ runId, links: read.value });
+  const links = read.value ?? (runId && kept?.runId === runId ? kept.links : undefined);
+  return { links, error: read.error };
 }
 
 /** The child run each start/call node of the shown graph created or attached to. */
@@ -59,13 +67,55 @@ interface RunTreeProps {
   onOpenRun: (runId: string) => void;
 }
 
+const TREE_WIDTH = 360;
+const TREE_GAP = 8;
+
 /**
- * The selected run between its parents and its children, in the runs panel under
- * the run list. The same for flow and machine runs; rows are the run rows of the
- * list above (status, time ago with the exact time on hover) and never truncate.
+ * The selected run between its parents and its children, in a panel that opens
+ * beside the runs panel (over the canvas) whenever such a run is selected, so the
+ * run list keeps its height. Closing it hides it for that run; the next selected
+ * run opens it again. The same for flow and machine runs; rows are the run rows of
+ * the list (status, time ago with the exact time on hover) and never truncate.
  */
 export function RunTree({ runId, links, runs, workflowName, onOpenRun }: RunTreeProps) {
   const now = useNow();
+  const [open, setOpen] = useState(true);
+  const bar = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState<{ top: number; left: number; maxHeight: number }>();
+  useLayoutEffect(() => {
+    if (!open) return;
+    // An extension of the runs panel: flush on its right edge (sharing its border),
+    // same top, its own height (its rows); clamped to the window.
+    const measure = () => {
+      const panel = bar.current?.closest(".run-list-panel, .all-runs-panel") ?? bar.current;
+      const rect = panel?.getBoundingClientRect();
+      if (!rect) return;
+      const left = Math.max(
+        TREE_GAP,
+        Math.min(rect.right - 1, window.innerWidth - TREE_WIDTH - TREE_GAP),
+      );
+      setPlace({ top: rect.top, left, maxHeight: window.innerHeight - rect.top - TREE_GAP });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    const panel = bar.current?.closest(".run-list-panel, .all-runs-panel");
+    if (panel) observer.observe(panel);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  // Another run selected: open again, even after a close.
+  useEffect(() => setOpen(true), [runId]);
   const parents = links.parents.filter((link) => link.childRunId === runId);
   const children = links.children.filter((link) => link.parentRunId === runId);
   if (!parents.length && !children.length) return null;
@@ -140,16 +190,38 @@ export function RunTree({ runId, links, runs, workflowName, onOpenRun }: RunTree
   };
   const depth = parents.length ? 1 : 0;
   return (
-    <section aria-label="Run tree" className="run-tree shrink-0 border-t-2 border-line">
-      <div className="run-list-columns grid h-7 grid-cols-[minmax(0,1fr)_100px] items-center gap-3 border-b border-run-list-line pl-[16px] pr-[30px] font-mono text-[9px] tracking-[0.16em] text-run-status-muted uppercase">
-        <span>Run tree</span>
-        <span className="text-right">Status</span>
-      </div>
-      <ul className="m-0 max-h-48 list-none overflow-auto p-0">
-        {parents.map((link) => row(link.parentRunId, 0, "parent", link))}
-        {row(runId, depth, "this run")}
-        {children.map((link) => row(link.childRunId, depth + 1, "child", link))}
-      </ul>
-    </section>
+    <>
+      {/* Where the panel measures the runs panel from; takes no space. */}
+      <span ref={bar} aria-hidden="true" className="run-tree-anchor hidden" />
+      {open &&
+        place &&
+        createPortal(
+          <div
+            id="run-tree-panel"
+            role="dialog"
+            aria-label="Run tree"
+            className="avalanche-operator-ui run-tree-panel fixed z-40 flex flex-col overflow-hidden rounded-r border border-line bg-overlay-panel shadow-[6px_6px_20px_var(--color-shadow-2)]"
+            style={{ top: place.top, left: place.left, width: TREE_WIDTH, height: "auto", maxHeight: place.maxHeight }}
+          >
+            <div className="run-list-columns grid h-9 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-run-list-line pl-[16px] pr-2 font-mono text-[9px] tracking-[0.16em] text-run-status-muted uppercase">
+              <span>Run tree</span>
+              <button
+                type="button"
+                aria-label="Close run tree"
+                onClick={() => setOpen(false)}
+                className="inline-flex size-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-secondary hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-acid"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+              </button>
+            </div>
+            <ul className="m-0 min-h-0 list-none overflow-auto p-0">
+              {parents.map((link) => row(link.parentRunId, 0, "parent", link))}
+              {row(runId, depth, "this run")}
+              {children.map((link) => row(link.childRunId, depth + 1, "child", link))}
+            </ul>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

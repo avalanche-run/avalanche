@@ -50,6 +50,7 @@ function familyMarkerReserve(summary: RunSummaryMsg, fontSize: number) {
 interface RunListPanelProps extends Pick<
   WorkflowWorkspaceProps,
   | "currentLabel"
+  | "currentSelected"
   | "currentRowAction"
   | "showCurrentRow"
   | "deployments"
@@ -157,6 +158,7 @@ export function RunListPanel({
   expanded = false,
   onCollapse,
   currentLabel,
+  currentSelected,
   currentRowAction,
   showCurrentRow = true,
   deployments,
@@ -164,6 +166,7 @@ export function RunListPanel({
   onTimelineViewChange,
   selectedRunSection,
 }: RunListPanelProps) {
+  const currentActive = currentSelected ?? selectedRunId === undefined;
   const [internalView, setInternalView] = useState<"runs" | "deployments">("runs");
   const view = deployments ? (timelineView ?? internalView) : "runs";
   const scrollElement = useRef<HTMLDivElement>(null);
@@ -386,7 +389,7 @@ export function RunListPanel({
                   }}
                   className={`${tabClass(view === tab)} cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-acid`}
                 >
-                  {tab === "runs" ? "Overview" : "Deployments"}
+                  {tab === "runs" ? "Runs" : "Deployments"}
                 </button>
               ))}
             </div>
@@ -535,18 +538,18 @@ export function RunListPanel({
         )}
         {view === "runs" && showCurrentRow && (
           <div
-            className={`flex shrink-0 items-center shadow-[inset_0_-1px_var(--color-run-list-line)] ${selectedRunId === undefined ? "bg-selected" : "bg-transparent"}`}
+            className={`flex shrink-0 items-center shadow-[inset_0_-1px_var(--color-run-list-line)] ${currentActive ? "bg-selected" : "bg-transparent"}`}
           >
             <button
               type="button"
-              aria-pressed={selectedRunId === undefined}
+              aria-pressed={currentActive}
               onClick={() => onSelectRun(undefined)}
               style={{
                 height: currentHeight,
                 paddingTop: currentPadding,
                 paddingBottom: currentPadding,
               }}
-              className={`run-list-current flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 border-b border-run-list-line text-left font-mono font-medium text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acid pl-[16px] ${currentRowAction ? "pr-3" : "pr-[30px]"} ${expanded ? "text-xs" : "text-[10px]"} ${selectedRunId === undefined ? "active bg-selected shadow-[inset_2px_0_var(--color-acid)] hover:bg-selected-hover" : "bg-transparent hover:bg-hover"}`}
+              className={`run-list-current flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 border-b border-run-list-line text-left font-mono font-medium text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-acid pl-[16px] ${currentRowAction ? "pr-3" : "pr-[30px]"} ${expanded ? "text-xs" : "text-[10px]"} ${currentActive ? "active bg-selected shadow-[inset_2px_0_var(--color-acid)] hover:bg-selected-hover" : "bg-transparent hover:bg-hover"}`}
             >
               {capText(
                 <>

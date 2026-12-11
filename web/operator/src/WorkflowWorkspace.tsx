@@ -36,7 +36,7 @@ import type { FlowInfoMsg, InputFileAttachment, RunSnapshotMsg } from "./model";
 import { runSkipsNote } from "./model";
 import { RunLogPane, stateEntryStep } from "./RunLogPane";
 import { stepScopeLabel } from "./ScopeChip";
-import { RunControls } from "./RunControls";
+import { RunControls, type RunsPaused } from "./RunControls";
 import { DecisionForm, type WaitCard } from "./RunWaitPanel";
 import { childRunsByNode, RunTree, runName, useRunLinks } from "./RunTree";
 import { RunTimeline, type TimelineFocus } from "./RunTimeline";
@@ -113,6 +113,8 @@ export interface WorkflowWorkspaceProps {
   layoutStorageKey?: string;
   /** Pinned Current row label. Default "Current definition". */
   currentLabel?: string;
+  /** Whether the pinned Current row reads selected. Default: while no run is selected. */
+  currentSelected?: boolean;
   /** Muted trailing text action. Omitted: no action and no caret. */
   currentRowAction?: { label: string; onClick: () => void };
   /** Render the pinned current row on the Overview tab. Default true; false hides it on every tab. */
@@ -128,6 +130,10 @@ export interface WorkflowWorkspaceProps {
   className?: string;
   onSelectedRunChange?: (runId: string | undefined) => void;
   runActionsEnabled?: boolean;
+  /** Set while the host refuses new runs: Run and the schedule switch read off and disabled. */
+  runsPaused?: RunsPaused;
+  /** The flow name / kind row above the graph. Default true; false when the host shows the flow in its own header. */
+  showFlowHeader?: boolean;
   definitionLabel?: string;
   /** Overrides the graph actions panel; null hides it, undefined uses built-in controls. */
   bottomRightPanel?: ReactNode;
@@ -160,6 +166,7 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   | "layoutStorageKey"
   | "definitionRunId"
   | "currentLabel"
+  | "currentSelected"
   | "currentRowAction"
   | "showCurrentRow"
   | "deployments"
@@ -189,6 +196,10 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   workflowReloadDescription?: string;
   className?: string;
   runActionsEnabled?: boolean;
+  /** Set while the host refuses new runs: Run and the schedule switch read off and disabled. */
+  runsPaused?: RunsPaused;
+  /** The flow name / kind row above the graph. Default true; false when the host shows the flow in its own header. */
+  showFlowHeader?: boolean;
   definitionLabel?: string;
   bottomRightPanel?: ReactNode;
   /**
@@ -265,10 +276,13 @@ export function WorkflowWorkspaceSurface({
   workflowReloadDescription = "Workflow change detected. Scanning...",
   className = "",
   runActionsEnabled = true,
+  runsPaused,
+  showFlowHeader = true,
   definitionLabel,
   bottomRightPanel,
   definitionRunId,
   currentLabel,
+  currentSelected,
   currentRowAction,
   showCurrentRow,
   deployments,
@@ -1396,6 +1410,7 @@ export function WorkflowWorkspaceSurface({
       onClose={closeAllRuns}
       onCollapse={historical ? () => setRunsCollapsed(true) : undefined}
       currentLabel={currentLabel}
+      currentSelected={currentSelected}
       currentRowAction={currentRowAction}
       showCurrentRow={showCurrentRow}
       deployments={deployments}
@@ -1413,6 +1428,7 @@ export function WorkflowWorkspaceSurface({
       onCancel={cancelRun}
       onSetScheduleEnabled={setScheduleEnabled}
       runActionsEnabled={runActionsEnabled}
+      runsPaused={runsPaused}
       inputDraft={!historical ? inputDraft : undefined}
       onEditInput={() => openNode(INPUT_NODE_ID)}
     />
@@ -1464,7 +1480,7 @@ export function WorkflowWorkspaceSurface({
       className={`avalanche-operator-ui avalanche-workspace flex min-h-0 min-w-0 flex-col ${className}`}
       style={{ height: "100%" }}
     >
-      {workflow && (
+      {workflow && showFlowHeader && (
         <header className="workspace-flow-header flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 font-mono text-xs text-ink">
           <h2 className="m-0 text-xs font-semibold">{workflow.displayName || workflow.name}</h2>
           <span className="workspace-flow-kind inline-flex items-center gap-1.5 font-medium">
@@ -1833,6 +1849,8 @@ export function WorkflowWorkspace({
   className,
   onSelectedRunChange,
   runActionsEnabled = true,
+  runsPaused,
+  showFlowHeader,
   definitionLabel,
   bottomRightPanel,
   loadingFallback,
@@ -1840,6 +1858,7 @@ export function WorkflowWorkspace({
   navigation,
   initialNodeId,
   currentLabel,
+  currentSelected,
   currentRowAction,
   showCurrentRow,
   deployments,
@@ -1917,10 +1936,13 @@ export function WorkflowWorkspace({
         setScheduleEnabled={setScheduleEnabled}
         className={className}
         runActionsEnabled={runActionsEnabled}
+        runsPaused={runsPaused}
+        showFlowHeader={showFlowHeader}
         definitionLabel={definitionLabel}
         bottomRightPanel={bottomRightPanel}
         definitionRunId={definitionRunId}
         currentLabel={currentLabel}
+        currentSelected={currentSelected}
         currentRowAction={currentRowAction}
         showCurrentRow={showCurrentRow}
         deployments={deployments}

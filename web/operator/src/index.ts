@@ -85,6 +85,7 @@ export type {
 export { FlowGraph } from "./FlowGraph";
 export type { FlowGraphDefinition, FlowGraphProps } from "./FlowGraph";
 export { WorkflowWorkspace } from "./WorkflowWorkspace";
+export type { RunsPaused } from "./RunControls";
 export type {
   WorkflowWorkspaceProps,
   WorkspaceDeployment,
