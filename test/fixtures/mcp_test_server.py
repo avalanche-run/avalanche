@@ -68,6 +68,13 @@ def search(query: str, limit: int = 2) -> list[str]:
 
 
 @server.tool()
+def label(name: str) -> str:
+    """Save the current search under a name."""
+    _journal(event="call", tool="label", name=name)
+    return f"saved as {name}"
+
+
+@server.tool()
 def broken(reason: str) -> str:
     """Look up the archive, which is always offline."""
     _journal(event="call", tool="broken", reason=reason)

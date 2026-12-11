@@ -25,14 +25,15 @@ _SERVER = [sys.executable, str(Path(__file__).with_name("mcp_test_server.py"))]
 kb = ava.MCP(
     "kb",
     url=os.environ.get("MCP_KB_URL", "http://127.0.0.1:9/mcp"),
-    allow=["search", "broken", "window"],
+    allow=["search", "broken", "window", "label"],
     display_name="Knowledge base",
 )
 local_kb = ava.MCP("local-kb", command=_SERVER, allow=["search", "wait", "ping"])
 
 # The calls every agent makes, in order: one to each server, one whose tool
 # fails, one whose arguments do not match the tool's schema, one with an
-# argument named like a Python keyword, and one to a tool without arguments.
+# argument named like a Python keyword, one to a tool without arguments, and one
+# with an argument called ``name``, which the agent's own tool bridge also uses.
 CALLS: list[tuple[str, dict[str, str | int]]] = [
     ("kb__search", {"query": "refunds", "limit": 2}),
     ("local_kb__search", {"query": "returns"}),
@@ -40,6 +41,7 @@ CALLS: list[tuple[str, dict[str, str | int]]] = [
     ("local_kb__search", {"limit": "many"}),
     ("kb__window", {"from": "monday"}),
     ("local_kb__ping", {}),
+    ("kb__label", {"name": "refund-policies"}),
 ]
 
 

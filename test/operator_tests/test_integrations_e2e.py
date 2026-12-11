@@ -613,8 +613,8 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
                 run = _finished(provider, f"on_{runtime}", journal, topic)
                 errors = [node.error for node in run.nodes.values()]
                 assert run.status is RunStatus.SUCCESS, (runtime, errors, log.read_text())
-                remote, local, failed, invalid, period, pong = provider.get_run_result(
-                    run.run_id
+                remote, local, failed, invalid, period, pong, saved = (
+                    provider.get_run_result(run.run_id)
                 )
                 assert "refunds-0" in remote and "refunds-1" in remote, runtime
                 assert "returns-0" in local, runtime
@@ -623,6 +623,8 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
                 # An argument named ``from``, and a tool whose schema names no argument.
                 assert "monday..now" in period, runtime
                 assert "pong" in pong, runtime
+                # An argument called ``name`` reaches the tool on every runtime.
+                assert "saved as refund-policies" in saved, (runtime, saved)
                 # The connection and the process ended with the step.
                 _local_servers_stopped(servers, started=started)
                 shown.append(repr(run))
@@ -633,7 +635,13 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
             ]
             # Each runtime made the same calls; the refused one never left.
             calls = [
-                (call["tool"], call.get("query") or call.get("reason") or call.get("period"))
+                (
+                    call["tool"],
+                    call.get("query")
+                    or call.get("reason")
+                    or call.get("period")
+                    or call.get("name"),
+                )
                 for call in servers.entries("call")
             ]
             assert calls == 3 * [
@@ -642,6 +650,7 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
                 ("broken", "maintenance"),
                 ("window", {"from": "monday", "until": "now"}),
                 ("ping", None),
+                ("label", "refund-policies"),
             ]
             assert all(request["authorized"] for request in servers.entries("request"))
 
@@ -652,6 +661,7 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
                 "kb__search",
                 "kb__broken",
                 "kb__window",
+                "kb__label",
                 "local_kb__search",
                 "local_kb__wait",
                 "local_kb__ping",
