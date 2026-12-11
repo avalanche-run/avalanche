@@ -265,7 +265,10 @@ describe("agent runtime on graph nodes", () => {
         color === "amber" ? "text-amber" : `text-run-status-${color}`,
       );
       expect(card.querySelectorAll(".run-status-glyph")).toHaveLength(1);
-      expect(card.querySelector(".node-title")?.firstElementChild).toBe(marker.parentElement);
+      // The glyph leads the title (in its own spacing span).
+      expect(card.querySelector(".node-title")?.firstElementChild).toContainElement(
+        marker.parentElement as HTMLElement,
+      );
     }
   });
 });

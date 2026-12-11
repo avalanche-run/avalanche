@@ -45,6 +45,7 @@ import {
   type Node,
   type NodeChange,
   type NodeProps,
+  type ReactFlowInstance,
   type Viewport,
   type XYPosition,
 } from "@xyflow/react";
@@ -91,6 +92,7 @@ import {
   type GraphOrientation,
   useGraphOrientation,
 } from "./useGraphOrientation";
+import { PythonLogo } from "./PythonLogo";
 import { ClaudeLogo, isClaudeRuntime } from "./ClaudeLogo";
 import { ReusedFromLink } from "./RerunDialog";
 import {
@@ -397,6 +399,8 @@ const RESERVED_MIN_ZOOM = 0.12;
 // the shared canvas uses its existing pan/zoom controls rather than shrinking.
 const MACHINE_MIN_ZOOM = 0.4;
 const MAX_ZOOM = 1.8;
+/** Double-clicking a node zooms in to at least this (never out). */
+const NODE_FOCUS_ZOOM = 1.5;
 // Keep state identity readable independently of the arc-label fit. A small
 // margin above 11 px avoids subpixel rounding below the readable screen size.
 const MIN_STATE_TEXT_PX = 11.25;
@@ -465,6 +469,9 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
   const firstFrameZoom = useContext(FirstFrameZoom);
   const zoom = liveZoom ?? firstFrameZoom ?? 1;
   const isCompact = zoom < NODE_DETAIL_ZOOM_THRESHOLD;
+  // A plain step runs Python code: its kicker is a "Python" badge, not "step".
+  const hasTitleGlyph = !data.machineState || !!data.status;
+  const isPythonStep = !data.isClassifier && !data.isAgent && !data.machineState && data.nodeType === "step";
   const showDescription =
     Boolean(data.instructionLine) && zoom >= NODE_DESCRIPTION_ZOOM_THRESHOLD;
   const hasEvaluations = data.evaluationCount !== undefined || data.evaluationDeclarationError;
@@ -572,7 +579,7 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
                 }
               : undefined
           }
-          className={`${data.isClassifier || data.isAgent ? `mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${data.isClassifier ? "node-classifier-identity bg-classifier-light text-classifier" : data.isClaude ? `node-agent-identity bg-claude/10 text-claude ${isCompact ? "" : "ml-6"}` : "node-agent-identity bg-agent/10 text-agent"}` : "node-card-meta text-secondary"} node-kicker font-mono ${isCompact && data.isAgent ? "text-sm" : "text-[8px]"} tracking-[.12em] uppercase`}
+          className={`${data.isClassifier || data.isAgent || isPythonStep ? `mb-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${data.isClassifier ? "node-classifier-identity bg-classifier-light text-classifier" : data.isClaude ? `node-agent-identity bg-claude/10 text-claude ${isCompact ? "" : "ml-6"}` : data.isAgent ? "node-agent-identity bg-agent/10 text-agent" : "node-python-identity bg-ink/[0.06] text-ink/80"}` : "node-card-meta text-secondary"} node-kicker font-mono ${isCompact && data.isAgent ? "text-sm" : "text-[8px]"} tracking-[.12em] uppercase`}
         >
           {capText(
             <>
@@ -580,8 +587,10 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
                 <ListFilter aria-hidden="true" className="size-3" />
               ) : data.isAgent ? (
                 <Bot aria-hidden="true" className={isCompact ? "size-4" : "size-3"} />
+              ) : isPythonStep ? (
+                <PythonLogo className="size-3 p-[1.5px]" />
               ) : null}
-              {data.isClassifier ? "Classifier" : data.isAgent ? "Agent" : data.nodeType}
+              {data.isClassifier ? "Classifier" : data.isAgent ? "Agent" : isPythonStep ? "Python" : data.nodeType}
             </>,
           )}
         </span>
@@ -598,14 +607,17 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
         >
           {capText(
             <>
-              {(!data.machineState || data.status) && (
-                <RunStatus
-                  status={state}
-                  errorCode={data.errorCode}
-                  waitKind={data.waitKind}
-                  glyphOnly
-                />
-              )}{" "}
+              {hasTitleGlyph && (
+                // The status glyph, a quarter-em from the title.
+                <span className="mr-[0.25em] inline-flex">
+                  <RunStatus
+                    status={state}
+                    errorCode={data.errorCode}
+                    waitKind={data.waitKind}
+                    glyphOnly
+                  />
+                </span>
+              )}
               {data.label}
               {data.identity && ` ${data.identity}`}
             </>,
@@ -1208,17 +1220,13 @@ function FitGraphOnWidthChange({
     const optionsChanged = previousOptions.current !== options;
     previousWidth.current = width;
     previousOptions.current = options;
-    const resized = previous !== width;
-    // Initial fitting belongs to React Flow. Re-fit only after its resize observer
-    // has committed a changed canvas width (timeline, inspector or window resize),
-    // or when the fit options change.
-    if (previous <= 0 || width <= 0 || (!resized && !optionsChanged)) return;
-    // New fit options alone (the side of the runs panel, the arc label scale) follow
-    // the measured cards, and a card's size follows the zoom (its detail level). Once
-    // the user has zoomed or panned, re-fitting on them would undo that zoom, and the
-    // re-fit's own zoom could flip the options back. Only a resized canvas re-fits a
-    // view the user moved.
-    if (!resized && userMoved.current) return;
+    // Initial fitting belongs to React Flow. A changed canvas width (the inspector
+    // or runs panel opening, a window resize) never re-fits: the graph keeps its
+    // zoom and position, and the panel simply covers or reveals its edge.
+    // Re-fit only when the fit options change (the side of the runs panel, the arc
+    // label scale), and not once the user has zoomed or panned: that would undo
+    // their zoom, and the re-fit's own zoom could flip the options back.
+    if (previous <= 0 || width <= 0 || !optionsChanged || userMoved.current) return;
     userMoved.current = false;
     const frame = requestAnimationFrame(() => void fitView(options));
     return () => cancelAnimationFrame(frame);
@@ -1924,6 +1932,7 @@ function GraphCanvasView({
   // no event for a programmatic fit or zoom). A new graph starts fitted.
   const flowKey = JSON.stringify([orientation, graphNodeIds]);
   const userMoved = useRef(false);
+  const flow = useRef<ReactFlowInstance<Node, Edge> | null>(null);
   useEffect(() => {
     userMoved.current = false;
   }, [flowKey]);
@@ -1950,6 +1959,18 @@ function GraphCanvasView({
             maxZoom={MAX_ZOOM}
             onMove={(event) => {
               if (event) userMoved.current = true;
+            }}
+            onInit={(instance) => {
+              flow.current = instance;
+            }}
+            // Double-click centres the node and zooms in to a readable size (never out).
+            zoomOnDoubleClick={false}
+            onNodeDoubleClick={(_, node) => {
+              const instance = flow.current;
+              if (!instance) return;
+              const zoom = instance.getZoom();
+              userMoved.current = true;
+              void instance.fitView({ nodes: [{ id: node.id }], minZoom: zoom, maxZoom: Math.max(zoom, NODE_FOCUS_ZOOM), padding: 0, duration: 300 });
             }}
             nodesDraggable={false}
             nodesConnectable={false}
