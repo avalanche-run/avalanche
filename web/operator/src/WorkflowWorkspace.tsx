@@ -33,7 +33,7 @@ import { Inspector } from "./Inspector";
 import { RerunDialog } from "./RerunDialog";
 import { canRerunRun, type RerunRequest } from "./rerun";
 import type { FlowInfoMsg, InputFileAttachment, RunSnapshotMsg } from "./model";
-import { runSkipsNote } from "./model";
+import { runCostLabel, runCostTitle, runSkipsNote } from "./model";
 import { RunLogPane, stateEntryStep } from "./RunLogPane";
 import { stepScopeLabel } from "./ScopeChip";
 import { RunControls, type RunsPaused } from "./RunControls";
@@ -1455,6 +1455,9 @@ export function WorkflowWorkspaceSurface({
     ) : (
       normalRunControls
     );
+  // The run list's summary moves with each finished agent step; the snapshot's may lag.
+  const headerRunSummary = run?.summary && (state.runs[run.summary.runId] ?? run.summary);
+  const headerRunCost = headerRunSummary?.cost;
   const rerunOfRunId = run?.summary?.rerunOfRunId;
   const retryLink = machineInstance?.retry_of ?? machineInstance?.retried_by;
   const runSkips = run?.summary?.skips;
@@ -1498,6 +1501,15 @@ export function WorkflowWorkspaceSurface({
           <span className="text-secondary">
             {machineSpec ? "States and transitions" : "Steps and dependencies"}
           </span>
+          {headerRunCost && (
+            <span
+              className="run-cost-header ml-auto inline-flex items-center gap-1.5 whitespace-nowrap"
+              title={runCostTitle(headerRunCost, headerRunSummary?.childRunCount)}
+            >
+              <span className="text-secondary">Run cost</span>
+              <strong className="font-semibold">{runCostLabel(headerRunCost)}</strong>
+            </span>
+          )}
         </header>
       )}
       <div

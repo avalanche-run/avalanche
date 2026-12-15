@@ -356,8 +356,37 @@ export interface RunSummaryMsg {
   parentRunId?: string;
   /** Child runs this one started or attached to, one per start step; absent when none. */
   childRunCount?: number;
+  /** Model cost the run's agent invocations reported; absent when none reported usage. */
+  cost?: RunCost;
   /** Steps skipped with a reason, map items aside; absent when none was. */
   skips?: RunSkips;
+}
+
+/**
+ * A run's model cost, kept by its host as each agent invocation finishes: every
+ * attempt and map item counted, child runs excluded.
+ */
+export interface RunCost {
+  /** Summed reported cost in USD; absent when no invocation reported one. */
+  usd?: number;
+  /** Some invocation reported usage without a cost (an unpriced model). */
+  partial: boolean;
+}
+
+/** The run row's cost, such as `$0.0421`; a partial total ends in `+`. */
+export function runCostLabel(cost: RunCost): string {
+  const usd = cost.usd ?? 0;
+  const total = usd > 0 && usd < 0.0001 ? "<$0.0001" : `$${usd.toFixed(4)}`;
+  return cost.usd === undefined ? "$?" : cost.partial ? `${total}+` : total;
+}
+
+/** A run cost's tooltip, in the page header and the expanded runs pane. */
+export function runCostTitle(cost: RunCost, childRunCount?: number): string {
+  return [
+    "Model cost this run's agent steps reported, all attempts and map items",
+    ...(cost.partial ? ["some steps reported no cost, so the total is partial"] : []),
+    ...(childRunCount ? ["child runs not included"] : []),
+  ].join("; ");
 }
 
 /** The ⑂ marker's words for a run started by another run or with child runs. */

@@ -61,6 +61,25 @@ class TokenUsage(BaseModel):
     cost_usd: NonNegativeFloat | None = None
 
 
+class RunCost(BaseModel):
+    """A run's model cost: what its agent invocations reported, every attempt and map
+    item counted, child runs excluded. Each host adds an invocation once, when it
+    finishes, so a run list reads one total per run."""
+
+    model_config = _STRICT
+
+    # Summed reported cost; None until some invocation reports one.
+    usd: NonNegativeFloat | None = None
+    # Some invocation reported model usage without a cost (an unpriced model).
+    partial: bool = False
+
+    def add(self, usage: TokenUsage) -> RunCost:
+        """This cost with one finished agent invocation's usage added."""
+        if usage.cost_usd is None:
+            return self if self.partial else RunCost(usd=self.usd, partial=True)
+        return RunCost(usd=round((self.usd or 0.0) + usage.cost_usd, 6), partial=self.partial)
+
+
 class ToolCall(BaseModel):
     """A tool invoked by the model directly or by code the agent ran."""
 

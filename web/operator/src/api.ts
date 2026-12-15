@@ -2082,6 +2082,14 @@ function mapRunSummary(summary: RunSummaryV2): RunSummaryMsg {
     ...(summary.rerunOfRunId !== undefined ? { rerunOfRunId: summary.rerunOfRunId } : {}),
     ...(summary.parentRunId !== undefined ? { parentRunId: summary.parentRunId } : {}),
     ...(summary.childRunCount ? { childRunCount: summary.childRunCount } : {}),
+    ...(summary.costUsd !== undefined || summary.costPartial
+      ? {
+          cost: {
+            ...(summary.costUsd !== undefined ? { usd: summary.costUsd } : {}),
+            partial: summary.costPartial ?? false,
+          },
+        }
+      : {}),
     ...(summary.skips
       ? {
           skips: {

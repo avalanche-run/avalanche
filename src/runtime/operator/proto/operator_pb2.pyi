@@ -910,7 +910,7 @@ class EvaluationListV2(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[EvaluationRecordV2, _Mapping]]] = ...) -> None: ...
 
 class RunSummaryV2(_message.Message):
-    __slots__ = ("run_id", "workflow_selector", "workflow_display_name", "status", "started_at", "ended_at", "created_sequence", "revision", "triggered_by", "triggered_at", "key_json", "read_state", "kind", "lifecycle", "waiting_on", "error_code", "error_step", "error_message", "rerun_of_run_id", "skips", "run_name", "parent_run_id", "child_run_count")
+    __slots__ = ("run_id", "workflow_selector", "workflow_display_name", "status", "started_at", "ended_at", "created_sequence", "revision", "triggered_by", "triggered_at", "key_json", "read_state", "kind", "lifecycle", "waiting_on", "error_code", "error_step", "error_message", "rerun_of_run_id", "skips", "run_name", "parent_run_id", "child_run_count", "cost_usd", "cost_partial")
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     WORKFLOW_DISPLAY_NAME_FIELD_NUMBER: _ClassVar[int]
@@ -934,6 +934,8 @@ class RunSummaryV2(_message.Message):
     RUN_NAME_FIELD_NUMBER: _ClassVar[int]
     PARENT_RUN_ID_FIELD_NUMBER: _ClassVar[int]
     CHILD_RUN_COUNT_FIELD_NUMBER: _ClassVar[int]
+    COST_USD_FIELD_NUMBER: _ClassVar[int]
+    COST_PARTIAL_FIELD_NUMBER: _ClassVar[int]
     run_id: str
     workflow_selector: str
     workflow_display_name: str
@@ -957,7 +959,9 @@ class RunSummaryV2(_message.Message):
     run_name: str
     parent_run_id: str
     child_run_count: int
-    def __init__(self, run_id: _Optional[str] = ..., workflow_selector: _Optional[str] = ..., workflow_display_name: _Optional[str] = ..., status: _Optional[str] = ..., started_at: _Optional[float] = ..., ended_at: _Optional[float] = ..., created_sequence: _Optional[int] = ..., revision: _Optional[int] = ..., triggered_by: _Optional[str] = ..., triggered_at: _Optional[float] = ..., key_json: _Optional[str] = ..., read_state: _Optional[str] = ..., kind: _Optional[str] = ..., lifecycle: _Optional[str] = ..., waiting_on: _Optional[_Union[RunWaitingOnV2, _Mapping]] = ..., error_code: _Optional[str] = ..., error_step: _Optional[str] = ..., error_message: _Optional[str] = ..., rerun_of_run_id: _Optional[str] = ..., skips: _Optional[_Union[RunSkipsV2, _Mapping]] = ..., run_name: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., child_run_count: _Optional[int] = ...) -> None: ...
+    cost_usd: float
+    cost_partial: bool
+    def __init__(self, run_id: _Optional[str] = ..., workflow_selector: _Optional[str] = ..., workflow_display_name: _Optional[str] = ..., status: _Optional[str] = ..., started_at: _Optional[float] = ..., ended_at: _Optional[float] = ..., created_sequence: _Optional[int] = ..., revision: _Optional[int] = ..., triggered_by: _Optional[str] = ..., triggered_at: _Optional[float] = ..., key_json: _Optional[str] = ..., read_state: _Optional[str] = ..., kind: _Optional[str] = ..., lifecycle: _Optional[str] = ..., waiting_on: _Optional[_Union[RunWaitingOnV2, _Mapping]] = ..., error_code: _Optional[str] = ..., error_step: _Optional[str] = ..., error_message: _Optional[str] = ..., rerun_of_run_id: _Optional[str] = ..., skips: _Optional[_Union[RunSkipsV2, _Mapping]] = ..., run_name: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., child_run_count: _Optional[int] = ..., cost_usd: _Optional[float] = ..., cost_partial: bool = ...) -> None: ...
 
 class RunSkipsV2(_message.Message):
     __slots__ = ("count", "first_step", "first_reason")

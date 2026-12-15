@@ -23,7 +23,7 @@ from pydantic import (
 from avalanche.agent.declaration import AgentDeclaration
 from avalanche.agent.live import AgentTraceFinished, AgentTraceUnavailable
 from avalanche.agent.native import TraceHeaderNative
-from avalanche.agent.trace import AgentTraceStatus, TokenUsage
+from avalanche.agent.trace import AgentTraceStatus, RunCost, TokenUsage
 from avalanche.integrations.declaration import StepIntegrations
 from avalanche.machine_host import MachineOpSpec
 from avalanche.mapping import MapSpec
@@ -406,6 +406,8 @@ class RunState:
     # one started or attached to.
     parent_run_id: str | None = None
     child_run_count: int = 0
+    # Model cost its agent invocations reported, added as each finishes; stored.
+    cost: RunCost = RunCost()
     # Steps skipped with a reason (ava.skip or an upstream skip), map items aside.
     skips: RunSkips | None = None
     # The steps counted in skips: a step skipped again (a resumed run re-runs it)
@@ -569,6 +571,8 @@ class RunSummary:
     parent_run_id: str | None = None
     # Child runs this one started or attached to, one per start step.
     child_run_count: int = 0
+    # Model cost the run's agent invocations reported, every attempt counted.
+    cost: RunCost = RunCost()
 
 
 @dataclass(frozen=True)

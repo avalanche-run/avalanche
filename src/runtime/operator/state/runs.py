@@ -16,17 +16,20 @@ import sqlite3
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     JsonValue,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveInt,
     TypeAdapter,
 )
 
+from avalanche.agent.trace import RunCost
 from avalanche.run_status import WaitingOn
 
 from ..input_files import StagedInputFile
@@ -143,6 +146,8 @@ class _RunRow(BaseModel):
     error_step: str | None
     error_message: str | None
     run_name: str | None
+    cost_usd: NonNegativeFloat | None
+    cost_partial: Literal[0, 1]
     process_group: PositiveInt | None
     process_started: str | None
     process_booted: str | None
@@ -218,6 +223,8 @@ _STATE_COLUMNS = (
     "error_step",
     "error_message",
     "run_name",
+    "cost_usd",
+    "cost_partial",
 )
 _START_COLUMNS = ("request_json", "process_group", "process_started", "process_booted")
 _NODE_COLUMNS = (
@@ -495,6 +502,8 @@ def _state_values(stored: StoredRun) -> tuple[str | float | int | None, ...]:
         run.error_step,
         run.error_message,
         run.run_name,
+        run.cost.usd,
+        int(run.cost.partial),
     )
 
 
@@ -564,6 +573,7 @@ def _loaded_run(row: _RunRow, node_rows: Collection[_NodeRow]) -> LoadedRun:
         ),
         rerun_of_run_id=row.rerun_of_run_id,
         run_name=row.run_name,
+        cost=RunCost(usd=row.cost_usd, partial=row.cost_partial == 1),
     )
     node_revisions = {}
     for node in node_rows:

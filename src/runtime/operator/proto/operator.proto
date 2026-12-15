@@ -632,6 +632,12 @@ message RunSummaryV2 {
   // How many child runs this one started or attached to, one per start step as
   // its run tree lists them; unset when none.
   optional uint32 child_run_count = 23;
+  // Model cost in USD its agent invocations reported, every attempt and map item
+  // counted, child runs excluded; unset until one reports a cost.
+  optional double cost_usd = 24;
+  // Some agent invocation reported model usage without a cost, so cost_usd is
+  // a partial total.
+  optional bool cost_partial = 25;
 }
 
 message RunSkipsV2 {

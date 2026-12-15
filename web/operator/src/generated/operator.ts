@@ -1557,6 +1557,20 @@ export interface RunSummaryV2 {
      * @generated from protobuf field: optional uint32 child_run_count = 23
      */
     childRunCount?: number;
+    /**
+     * Model cost in USD its agent invocations reported, every attempt and map item
+     * counted, child runs excluded; unset until one reports a cost.
+     *
+     * @generated from protobuf field: optional double cost_usd = 24
+     */
+    costUsd?: number;
+    /**
+     * Some agent invocation reported model usage without a cost, so cost_usd is
+     * a partial total.
+     *
+     * @generated from protobuf field: optional bool cost_partial = 25
+     */
+    costPartial?: boolean;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSkipsV2
@@ -7565,7 +7579,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
             { no: 20, name: "skips", kind: "message", T: () => RunSkipsV2 },
             { no: 21, name: "run_name", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "parent_run_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 23, name: "child_run_count", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
+            { no: 23, name: "child_run_count", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 24, name: "cost_usd", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 25, name: "cost_partial", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<RunSummaryV2>): RunSummaryV2 {
@@ -7662,6 +7678,12 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
                 case /* optional uint32 child_run_count */ 23:
                     message.childRunCount = reader.uint32();
                     break;
+                case /* optional double cost_usd */ 24:
+                    message.costUsd = reader.double();
+                    break;
+                case /* optional bool cost_partial */ 25:
+                    message.costPartial = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7743,6 +7765,12 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
         /* optional uint32 child_run_count = 23; */
         if (message.childRunCount !== undefined)
             writer.tag(23, WireType.Varint).uint32(message.childRunCount);
+        /* optional double cost_usd = 24; */
+        if (message.costUsd !== undefined)
+            writer.tag(24, WireType.Bit64).double(message.costUsd);
+        /* optional bool cost_partial = 25; */
+        if (message.costPartial !== undefined)
+            writer.tag(25, WireType.Varint).bool(message.costPartial);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

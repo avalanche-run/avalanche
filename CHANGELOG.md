@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added: the operator UI shows each run's total model cost (`$0.0421`) in the
+  workflow page header for the displayed run, and in a Cost column of the
+  expanded runs pane: the costs its agent invocations reported, every attempt
+  and map item counted, child runs excluded. A total ends in `+` when some
+  invocation reported tokens but no cost (such as OpenAI agents). The local
+  operator adds each invocation's cost once as it finishes and stores it on
+  the run, so local run summaries (`ListRunSummaries` and run updates) carry
+  `cost_usd` and `cost_partial` with no read per listed run. Runs recorded
+  before this release show no cost.
+
 ## 0.20.71
 
 Releases 0.20.51 to 0.20.71 shipped from this section; it holds every change since 0.20.50.

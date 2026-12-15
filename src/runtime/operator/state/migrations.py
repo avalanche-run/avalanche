@@ -752,6 +752,21 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=27,
+        name="run cost",
+        statements=(
+            # The model cost a run's agent invocations reported, added as each one
+            # finishes: NULL until one reports a cost; cost_partial marks a run where
+            # one reported usage without a cost. Earlier runs read back no cost.
+            "ALTER TABLE runs ADD COLUMN cost_usd REAL CHECK (cost_usd >= 0)",
+            "ALTER TABLE runs ADD COLUMN cost_partial INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (cost_partial IN (0, 1))",
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

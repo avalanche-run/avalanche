@@ -537,6 +537,8 @@ class _AgentEvidenceMutation:
     entry: LogEntry
     agent_event: AgentEvent | None = None
     finalized_trace: bytes | None = None
+    # The finished invocation reported usage, now added to its run's cost.
+    cost_changed: bool = False
 
 
 @dataclass(frozen=True)
@@ -2068,6 +2070,7 @@ class Operator:
             run_name=run.run_name,
             parent_run_id=run.parent_run_id,
             child_run_count=run.child_run_count,
+            cost=run.cost,
         )
 
     def saved_output_index(self, run_id: str) -> SavedOutputIndex | None:
@@ -4360,6 +4363,7 @@ class Operator:
                                 agent_events[node_id] = mutation.agent_event
                             if mutation.finalized_trace is not None:
                                 finalized_traces[node_id] = mutation.finalized_trace
+                            summary_changed = mutation.cost_changed
                             mutated = True
                     elif event_type == "classifier_evidence":
                         active_handle = self._active_runs.get(run_id)
@@ -4530,7 +4534,7 @@ class Operator:
             )
             notifications = self._publish_run_locked(
                 run,
-                summary_changed=False,
+                summary_changed=mutation.cost_changed,
                 changed_node_ids=(node_id,),
                 status_node_ids=(),
                 trace_node_ids=(node_id,),
@@ -4725,10 +4729,17 @@ class Operator:
             self._run_detail_bytes[run.run_id] = (
                 self._run_detail_bytes.get(run.run_id, 0) + body_size
             )
+        # The run's cost counts each finished invocation once (a repeated final trace
+        # returned above), every attempt included; the run row stores it in the
+        # publication that stores this trace.
+        usage = descriptor.header.usage if finalized_trace and descriptor.header else None
+        if usage is not None:
+            run.cost = run.cost.add(usage)
         return _AgentEvidenceMutation(
             entry=entry,
             agent_event=projected_agent_event,
             finalized_trace=finalized_trace,
+            cost_changed=usage is not None,
         )
 
     def _record_classifier_evidence_event_locked(

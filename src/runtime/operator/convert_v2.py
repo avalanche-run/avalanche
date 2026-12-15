@@ -13,7 +13,7 @@ from pydantic import JsonValue, TypeAdapter
 
 from avalanche.agent.declaration import AgentDeclaration
 from avalanche.agent.native import TraceHeaderNative
-from avalanche.agent.trace import AgentTraceStatus, TokenUsage
+from avalanche.agent.trace import AgentTraceStatus, RunCost, TokenUsage
 from avalanche.integrations.declaration import StepIntegrations
 from avalanche.mapping import MapSpec
 from avalanche.policies import StepPolicy, WaitSpec
@@ -286,6 +286,8 @@ def run_summary_to_v2(summary) -> pb.RunSummaryV2:
         run_name=summary.run_name,
         parent_run_id=summary.parent_run_id,
         child_run_count=summary.child_run_count or None,
+        cost_usd=summary.cost.usd,
+        cost_partial=summary.cost.partial or None,
     )
     if summary.skips is not None:
         message.skips.CopyFrom(
@@ -1147,6 +1149,10 @@ def run_summary_from_v2(msg: pb.RunSummaryV2) -> RunSummary:
         run_name=msg.run_name if msg.HasField("run_name") else None,
         parent_run_id=msg.parent_run_id if msg.HasField("parent_run_id") else None,
         child_run_count=msg.child_run_count,
+        cost=RunCost(
+            usd=msg.cost_usd if msg.HasField("cost_usd") else None,
+            partial=msg.cost_partial,
+        ),
     )
 
 

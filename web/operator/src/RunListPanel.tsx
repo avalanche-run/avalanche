@@ -6,7 +6,7 @@ import { ChevronUp, Maximize2, Minimize2, Workflow } from "lucide-react";
 import { formatElapsedSeconds } from "./elapsedDuration";
 import { waitingOnLabel } from "./runStatus";
 import type { RunSummaryMsg } from "./model";
-import { runFamilyNote, runSkipsNote } from "./model";
+import { runCostLabel, runCostTitle, runFamilyNote, runSkipsNote } from "./model";
 import {
   type PriorityFit,
   type TextMeasure,
@@ -33,6 +33,8 @@ const statusChipClass = (active: boolean) =>
 // The row's horizontal chrome around its fields cell: pl-[16px] pr-[30px], the
 // 12px column gap and the 100px status column.
 const RUN_ROW_CHROME = 16 + 30 + 12 + 100;
+// The expanded pane's Cost column and its gap, between the fields and status.
+const COST_COLUMN = 80 + 12;
 const RUN_FIELD_GAP = 8;
 
 /** Room a rerun's row keeps clear for its "rerun of" link, which sits on top of it. */
@@ -252,6 +254,7 @@ export function RunListPanel({
       return fitRunRow(
         listWidth -
           RUN_ROW_CHROME -
+          (expanded ? COST_COLUMN : 0) -
           (summary.rerunOfRunId ? rerunBadgeReserve(expanded) : 0) -
           familyMarkerReserve(summary, fontSize),
         {
@@ -582,10 +585,11 @@ export function RunListPanel({
           <>
             <div
               ref={columnsHeader}
-              className={`run-list-columns grid shrink-0 grid-cols-[minmax(0,1fr)_100px] items-center gap-3 border-b border-run-list-line font-mono text-[9px] tracking-[0.16em] text-run-status-muted uppercase ${expanded ? "h-9 pl-[16px] pr-[30px]" : "h-7 pl-[16px] pr-[30px]"}`}
+              className={`run-list-columns grid shrink-0 ${expanded ? "grid-cols-[minmax(0,1fr)_80px_100px]" : "grid-cols-[minmax(0,1fr)_100px]"} items-center gap-3 border-b border-run-list-line font-mono text-[9px] tracking-[0.16em] text-run-status-muted uppercase ${expanded ? "h-9 pl-[16px] pr-[30px]" : "h-7 pl-[16px] pr-[30px]"}`}
               aria-hidden="true"
             >
               <span>Run</span>
+              {expanded && <span className="text-right">Cost</span>}
               <span className="text-right">Status</span>
             </div>
             <div
@@ -628,7 +632,7 @@ export function RunListPanel({
                       <Fragment key={summary.runId}>
                         <button
                           type="button"
-                          className={`run-list-row run-list-columns select-none absolute top-0 left-0 grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_100px] items-center gap-x-3 gap-y-1 border-0 border-b border-run-list-line text-left font-mono text-ink leading-none ${expanded ? "pl-[16px] pr-[30px] text-[11px]" : "pl-[16px] pr-[30px] text-[10px]"} ${selectedRunId === summary.runId ? "active bg-selected shadow-[inset_2px_0_var(--color-acid)] hover:bg-selected-hover" : "bg-transparent hover:bg-hover"}`}
+                          className={`run-list-row run-list-columns select-none absolute top-0 left-0 grid w-full cursor-pointer ${expanded ? "grid-cols-[minmax(0,1fr)_80px_100px]" : "grid-cols-[minmax(0,1fr)_100px]"} items-center gap-x-3 gap-y-1 border-0 border-b border-run-list-line text-left font-mono text-ink leading-none ${expanded ? "pl-[16px] pr-[30px] text-[11px]" : "pl-[16px] pr-[30px] text-[10px]"} ${selectedRunId === summary.runId ? "active bg-selected shadow-[inset_2px_0_var(--color-acid)] hover:bg-selected-hover" : "bg-transparent hover:bg-hover"}`}
                           onClick={() => onSelectRun(summary.runId)}
                           aria-pressed={selectedRunId === summary.runId}
                           style={rowStyle}
@@ -641,7 +645,7 @@ export function RunListPanel({
                                   .join(" ")
                               : undefined
                           }
-                          aria-label={`${summary.label ? `${summary.label}, ` : ""}${summary.runId}, ${summary.status}${summary.expired ? ", expired" : ""}, ${runDuration(elapsedSeconds)}, ${rerunOf ? `rerun of ${rerunOf}, ` : ""}${family ? `${family}, ` : ""}${
+                          aria-label={`${summary.label ? `${summary.label}, ` : ""}${summary.runId}, ${summary.status}${summary.expired ? ", expired" : ""}, ${runDuration(elapsedSeconds)}, ${summary.cost ? `cost ${runCostLabel(summary.cost)}, ` : ""}${rerunOf ? `rerun of ${rerunOf}, ` : ""}${family ? `${family}, ` : ""}${
                             triggeredAt
                               ? `started ${timeAgo}, ${absolute}`
                               : "start time not recorded"
@@ -705,6 +709,18 @@ export function RunListPanel({
                               )}
                             </span>
                           </span>
+                          {expanded && (
+                            <span
+                              className="run-cost justify-self-end whitespace-nowrap text-right text-ink"
+                              title={
+                                summary.cost
+                                  ? runCostTitle(summary.cost, summary.childRunCount)
+                                  : undefined
+                              }
+                            >
+                              {summary.cost ? runCostLabel(summary.cost) : ""}
+                            </span>
+                          )}
                           <span className="justify-self-end text-right">
                             <RunStatus
                               expanded={expanded}
@@ -718,7 +734,7 @@ export function RunListPanel({
                           </span>
                           {rowNotes[virtualRow.index] && (
                             <span
-                              className={`run-summary-note col-span-2 normal-case tracking-normal ${summary.errorMessage === undefined && summary.skips ? "run-skips-note text-run-status-skipped [overflow-wrap:anywhere]" : "break-all text-secondary"}`}
+                              className={`run-summary-note col-span-full normal-case tracking-normal ${summary.errorMessage === undefined && summary.skips ? "run-skips-note text-run-status-skipped [overflow-wrap:anywhere]" : "break-all text-secondary"}`}
                               style={{ lineHeight: `${fontSize + 3}px` }}
                             >
                               {rowNotes[virtualRow.index]}
@@ -729,7 +745,7 @@ export function RunListPanel({
                           // A sibling on top of the row: a row is a button, which cannot hold one.
                           <button
                             type="button"
-                            className={`run-rerun-of absolute top-0 z-[1] flex cursor-pointer items-center border-0 bg-transparent p-0 font-mono text-run-status-reused hover:underline ${expanded ? "right-[142px] w-[166px] text-[11px]" : "right-[142px] w-[48px] text-[10px]"}`}
+                            className={`run-rerun-of absolute top-0 z-[1] flex cursor-pointer items-center border-0 bg-transparent p-0 font-mono text-run-status-reused hover:underline ${expanded ? "right-[234px] w-[166px] text-[11px]" : "right-[142px] w-[48px] text-[10px]"}`}
                             style={{
                               // The run's own line, above any note line.
                               height: rowHeight + (fit?.wrapped.has("key") ? fontSize : 0),
