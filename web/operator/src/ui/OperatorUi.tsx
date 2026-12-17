@@ -252,6 +252,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
               onOpenIntegrations={openIntegrations}
               dataflowsSelected={dataflows && !integrations}
               onOpenDataflows={api.listDataflows ? openDataflows : undefined}
+              hostingLink={presentation.hostingLink}
             />
             {explorerPinned && (
               <WorkspaceDivider

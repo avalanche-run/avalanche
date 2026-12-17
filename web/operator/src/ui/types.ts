@@ -8,6 +8,8 @@ export interface OperatorUiPresentation {
   brandImageUrl: string;
   unavailableDescription: string;
   workflowReloadDescription: string;
+  /** Where these workflows can be hosted: a link at the foot of the sidebar. None by default. */
+  hostingLink?: { label: string; href: string };
   definitionLabel?: string;
 }
 

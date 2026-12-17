@@ -1,6 +1,6 @@
 import { capText } from "./capText";
 import { memo, useEffect, useState } from "react";
-import { Clock, Folder, PanelLeft, Plug, Table2, X } from "lucide-react";
+import { ArrowUpRight, Clock, Cloud, Folder, PanelLeft, Plug, Table2, X } from "lucide-react";
 
 import { integrationAccountState } from "./integrationAccounts";
 import { useIntegrationsView } from "./integrationsView";
@@ -26,6 +26,8 @@ interface ExplorerProps {
   dataflowsSelected?: boolean;
   /** Adds the Data flows entry (hosts that list data flows). */
   onOpenDataflows?: () => void;
+  /** A link at the foot of the sidebar to where these workflows can be hosted. */
+  hostingLink?: { label: string; href: string };
 }
 
 /** The sidebar's entry to the integrations screen, with what still needs an account. */
@@ -197,6 +199,7 @@ function ExplorerView({
   onOpenIntegrations,
   dataflowsSelected = false,
   onOpenDataflows,
+  hostingLink,
 }: ExplorerProps) {
   const [dismissedDiagnosticKey, setDismissedDiagnosticKey] = useState<string>();
   const visibleDiagnostics =
@@ -345,6 +348,23 @@ function ExplorerView({
             {contentVisible && <span className="block truncate leading-5">Data flows</span>}
           </button>
         </section>
+      )}
+      {catalog && hostingLink && contentVisible && (
+        <a
+          href={hostingLink.href}
+          target="_blank"
+          rel="noreferrer"
+          data-testid="hosting-link"
+          className="flex h-10 shrink-0 items-center gap-2 border-t border-line px-4 text-sm text-muted no-underline transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-primary"
+        >
+          {capText(
+            <>
+              <Cloud aria-hidden="true" className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{hostingLink.label}</span>
+              <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+            </>,
+          )}
+        </a>
       )}
       {onTogglePin && (
         <footer className="flex h-12 shrink-0 items-center justify-start bg-panel px-2 max-[700px]:hidden">

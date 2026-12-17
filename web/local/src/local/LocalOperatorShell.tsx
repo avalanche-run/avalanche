@@ -8,6 +8,7 @@ const avalancheDiamond = new URL(
 ).href;
 
 const DEFAULT_ROOT_LABEL = "Local operator";
+const HOSTING_GUIDE = "https://docs.avalanche.run/run/cloud/overview";
 
 class LocalOperatorApi extends GrpcWebOperatorApi {
   constructor(private readonly onCatalogLoaded: (catalog: CatalogSnapshotMsg) => void) {
@@ -44,6 +45,7 @@ export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShell
       rootLabel,
       unavailableDescription: `No operator process found at port ${operatorPort}`,
       workflowReloadDescription: "Workflow change detected. Scanning...",
+      hostingLink: { label: "Host on Avalanche Cloud", href: HOSTING_GUIDE },
     },
   };
 
