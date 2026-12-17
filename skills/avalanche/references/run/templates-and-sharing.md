@@ -52,8 +52,9 @@ An unknown or unpublished slug gives one uniform "Workflow not found" page.
 
 ### How someone starts from a template
 
-1. Open the share link and choose **Use this workflow** (`/t/<slug>/use`). This needs a
-   signed-in user, an organization enabled on Avalanche Cloud, and deploy rights in it.
+1. Open the share link and choose **Use this workflow** (`/t/<slug>/use`), or run
+   `delta template import <share link>`. Both need a signed-in user, an organization enabled on
+   Avalanche Cloud, and deploy rights in it.
 2. The console imports the template: a new project in the user's organization with a copy of
    the pinned deployment as its current deployment. The copy is one snapshot, without the
    publisher's history, variables or build logs.
@@ -99,6 +100,8 @@ uv run delta deploy
 
 What a coding agent can do:
 
+- Import a template into the user's organization: `delta template import LINK_OR_SLUG`. It prints
+  the new project, its requirements and the variables to set.
 - Run and inspect the imported project's flows with `delta runs ...`.
 - Set its variables: `delta env set NAME --secret`.
 - `delta clone`, edit, `delta deploy`: everything in [cloud.md](cloud.md).
@@ -107,8 +110,6 @@ What it cannot do:
 
 - Publish, republish or unpublish a template: there is no `delta` command, and the API
   refuses every organization but the publisher.
-- Import a template: the `delta` CLI has no import command. The user does it in the console
-  with **Use this workflow**.
 - Read a template's source before it is imported. The share page shows the
   graph and the input shape, not the code.
 

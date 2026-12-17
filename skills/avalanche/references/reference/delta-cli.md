@@ -4,7 +4,7 @@ Every `delta` command, with every argument and default. `delta` deploys a workfl
 
 Related: [Avalanche Cloud](../run/cloud.md), [templates and sharing](../run/templates-and-sharing.md), [`ava` CLI](ava-cli.md) for the local operator, [integrations](../connect/integrations.md), [triggers](../connect/triggers.md).
 
-47 of the CLI's 51 commands are listed; `delta dataflow ls`, `show` and `refresh` and `delta template import` are not covered here yet. `--execution-env`, `--s3-endpoint-url`, `--issuer-url`, `--client-id` and `--scopes` exist for non-default installations and are not needed on Avalanche Cloud.
+48 of the CLI's 51 commands are listed; `delta dataflow ls`, `show` and `refresh` are not covered here yet. `--execution-env`, `--s3-endpoint-url`, `--issuer-url`, `--client-id` and `--scopes` exist for non-default installations and are not needed on Avalanche Cloud.
 
 ## Conventions
 
@@ -239,6 +239,21 @@ Common options: `--org`, `--api-url`, `--token`.
 
 ```bash
 delta clone invoice-review ./invoice-review
+```
+
+### `delta template import TEMPLATE`
+
+Import a shared workflow into a new project of the organization, as the share page's **Use this workflow** button does. Prints the new project, its flows and requirements, the `delta env set` command for each variable it needs, and a link to it in the console. Every run of the command makes a new import.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `TEMPLATE` | required | The share link (`https://.../t/<slug>`) or the template's slug. |
+| `--json` | off | Print the import as JSON. |
+
+Common options: `--org`, `--api-url`, `--token`.
+
+```bash
+delta template import https://cloud.avalanche.run/t/invoice-triage
 ```
 
 ### `delta projects list`

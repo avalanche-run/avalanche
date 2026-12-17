@@ -89,7 +89,8 @@ What `delta deploy [PATH]` does:
 4. Makes the new deployment current for its flows and turns on their code-declared schedules
    and webhooks.
 
-It prints the deployment ID and one line per flow: `- <flow-slug>: <workflow name> (<file>)`.
+It prints the deployment ID, one line per flow (`- <flow-slug>: <workflow name> (<file>)`) and a
+link to the project in the console. Give the user that link.
 
 | Related command | Meaning |
 | --- | --- |
