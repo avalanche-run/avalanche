@@ -176,6 +176,7 @@ Start here when the user describes a need, not a feature:
 | describes a process to automate | [process-to-workflow.md](references/guides/process-to-workflow.md) |
 | asks "can Avalanche do X" or you must pick between features | [choose-a-feature.md](references/guides/choose-a-feature.md) |
 | wants a common shape quickly | [patterns.md](references/guides/patterns.md) |
+| wants to host workflows that already run locally | [move-to-avalanche-cloud.md](references/guides/move-to-avalanche-cloud.md) |
 | has a failing run or an error message | [debugging.md](references/guides/debugging.md) |
 
 Building blocks:

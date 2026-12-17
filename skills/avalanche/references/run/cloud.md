@@ -15,6 +15,8 @@ enabled. For any other organization the API and CLI answer 503
 - Use the local operator to develop and to test: [local.md](local.md). Deploy only what
   already runs locally.
 - To host everything yourself, use `ava operator`: [self-hosting.md](self-hosting.md).
+- To move a project that already runs locally:
+  [move-to-avalanche-cloud.md](../guides/move-to-avalanche-cloud.md).
 
 ## Interface
 
