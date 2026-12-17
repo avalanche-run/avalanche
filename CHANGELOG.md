@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.20.87
+
+Releases 0.20.72 to 0.20.87 shipped from this section.
+
 - Added: the operator UI shows each run's total model cost (`$0.0421`) in the
   workflow page header for the displayed run, and in a Cost column of the
   expanded runs pane: the costs its agent invocations reported, every attempt
@@ -11,6 +15,8 @@
   the run, so local run summaries (`ListRunSummaries` and run updates) carry
   `cost_usd` and `cost_partial` with no read per listed run. Runs recorded
   before this release show no cost.
+- Added: the local operator UI links to the Avalanche Cloud hosting guide at
+  the foot of the sidebar.
 
 ## 0.20.71
 
