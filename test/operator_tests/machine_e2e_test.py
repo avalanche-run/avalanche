@@ -1172,6 +1172,112 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
     assert calls == ["effect", "mapped:1", "mapped:2"]
     assert len(child_keys) == 2
 
+    # A decision state runs no work: its card waits on the same local waits, the
+    # answer chooses the way out, and the next entry's first steps receive the
+    # data the state carried, then the answer.
+    from avalanche.machine import _decision_state
+
+    class Order(BaseModel):
+        round: int
+
+    class PlanReview(ava.Event):
+        verdict: Literal["approve", "request changes"]
+        feedback: str = ""
+
+    planned: list[tuple[Order | None, PlanReview | None]] = []
+
+    @ava.step(emits=("planned",))
+    async def plan_work(
+        previous: Order | None = None, review: PlanReview | None = None
+    ) -> ava.Event[Order]:
+        planned.append((previous, review))
+        return ava.event("planned", Order(round=previous.round + 1 if previous else 1))
+
+    @ava.step
+    async def build_work(order: Order, review: PlanReview) -> str:
+        return f"{order.round}:{review.verdict}:{review.feedback}"
+
+    late = PlanReview(verdict="request changes", feedback="No answer in 3 days.")
+
+    def gated_machine(**decision):
+        @ava.machine(input=Input, key=("id",))
+        def gated():
+            plan = ava.state(plan_work, initial=True)
+            approve_plan = _decision_state(
+                PlanReview, prompt="Approve this plan?", **decision
+            )
+            build = ava.state(build_work, final=True)
+            dropped = ava.state(final=True)
+            plan.on("planned") >> approve_plan
+            approve_plan.on("approve") >> build
+            approve_plan.on("request changes") >> plan
+            approve_plan.on("withdrawn") >> dropped
+
+        return gated
+
+    gated = gated_machine(timeout=timedelta(days=3), on_timeout=late)
+    gate = gated.test(Input(id=3))
+
+    def card() -> dict:
+        (shown,) = gate.waits.snapshot()
+        return shown
+
+    assert gate.state == "approve_plan" and not gate.handle.done()
+    assert planned == [(None, None)]
+    assert (card()["node_id"], card()["kind"], card()["state"]) == (
+        "approve_plan",
+        "decision",
+        "waiting",
+    )
+    # With no show=, the card shows the data the state carries.
+    assert card()["show"] == {"round": 1}
+    assert card()["remaining_seconds"] == timedelta(days=3).total_seconds()
+    # An answer is given only by deciding: an event named like one is not taken.
+    assert gate.send("approve").reason == "ignored"
+    assert gate.state == "approve_plan" and card()["state"] == "waiting"
+    with pytest.raises(ValidationError):
+        gate.decide("approve_plan", {"verdict": "maybe"}, reason="not a verdict")
+    assert gate.state == "approve_plan" and card()["state"] == "waiting"
+    sent_back = gate.decide(
+        "approve_plan", {"verdict": "request changes", "feedback": "smaller"}, reason="too big"
+    )
+    assert sent_back.reason == "too big"
+    # Back through plan, which got the order and the answer, to a new card.
+    assert planned[1] == (
+        Order(round=1),
+        PlanReview(verdict="request changes", feedback="smaller"),
+    )
+    assert gate.state == "approve_plan" and card()["show"] == {"round": 2}
+    # The timeout answers as the system, routed like a person's answer.
+    gate.advance_time(timedelta(days=3))
+    assert planned[2] == (Order(round=2), late)
+    assert gate.state == "approve_plan" and card()["show"] == {"round": 3}
+    gate.decide(
+        "approve_plan", PlanReview(verdict="approve", feedback="ship it"), reason="good"
+    )
+    assert gate.handle.result(timeout=1) == "3:approve:ship it"
+    assert [(item.state, item.event, item.source) for item in gate.history] == [
+        ("plan", "planned", "internal"),
+        ("approve_plan", "request changes", "internal"),
+        ("plan", "planned", "internal"),
+        ("approve_plan", "request changes", "internal"),
+        ("plan", "planned", "internal"),
+        ("approve_plan", "approve", "internal"),
+        ("build", None, None),
+    ]
+    # An outside event the decision state has a transition for still leaves it.
+    withdrawn = gated.test(Input(id=4))
+    withdrawn.send("withdrawn")
+    assert withdrawn.state == "dropped" and withdrawn.handle.result(timeout=1) is None
+    # A decision state that can time out must say what the timeout answers.
+    with pytest.raises(ValueError, match="declare on_timeout"):
+        gated_machine(timeout=timedelta(days=3)).spec
+    # With no timeout it waits until answered.
+    patient = gated_machine(timeout=None).test(Input(id=5))
+    patient.advance_time(timedelta(days=365))
+    assert patient.state == "approve_plan"
+    assert patient.waits.snapshot()[0]["remaining_seconds"] is None
+
 
 def test_machine_discovery_warns_without_executing_work(tmp_path):
     fixture = tmp_path / "warning_flow.py"

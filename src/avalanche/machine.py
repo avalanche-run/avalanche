@@ -206,6 +206,8 @@ class _DecisionState(State):
     wait: WaitSpec
     route: str
     routes: tuple[str, ...]
+    # The model of the answer, which the hosts validate an answer against.
+    outcome: type[Event]
 
     def on(
         self,
@@ -313,7 +315,14 @@ def _decision_state(
     capture.frame = frame.f_back
     del frame
     result = _DecisionState(
-        None, False, False, (), wait=node.spec, route=field_name, routes=routes
+        None,
+        False,
+        False,
+        (),
+        wait=node.spec,
+        route=field_name,
+        routes=routes,
+        outcome=outcome,
     )
     capture.states.append(result)
     return result
@@ -435,6 +444,8 @@ class Machine:
         self._definition: Workflow | None = None
         self.works: dict[str, Workflow] = {}
         self.payloads: dict[str, dict[str, type[BaseModel] | None]] = {}
+        # Each decision state's answer model, by the state's name.
+        self.decisions: dict[str, type[Event]] = {}
 
     def __call__(self) -> Workflow:
         if self._definition is not None:
@@ -459,6 +470,7 @@ class Machine:
         works: dict[str, Workflow] = {}
         captured_work: dict[Node | Callable[[], Workflow], Workflow] = {}
         payloads: dict[str, dict[str, type[BaseModel] | None]] = {}
+        decisions: dict[str, type[Event]] = {}
 
         def capture_work(hook: Node | Callable[[], Workflow]) -> str:
             if hook not in captured_work:
@@ -477,6 +489,12 @@ class Machine:
                     "that has a transition"
                 )
             hook = definition.on_entry
+            # The answers of a decision state are not outside events: its inbox
+            # takes none of them.
+            routes: tuple[str, ...] = ()
+            if isinstance(definition, _DecisionState):
+                routes = definition.routes
+                decisions[name] = definition.outcome
             transitions: list[MachineTransitionSpec] = []
             timers: list[MachineTimerSpec] = []
             payloads[name] = {}
@@ -495,7 +513,8 @@ class Machine:
                             ),
                         )
                     )
-                    payloads[name][edge.event] = edge.payload
+                    if edge.event not in routes:
+                        payloads[name][edge.event] = edge.payload
                 else:
                     assert edge.delay is not None
                     timers.append(
@@ -578,7 +597,8 @@ class Machine:
             webhook=self.webhook,
         )
         result.machine_spec = spec
-        self.works, self.payloads, self._definition = works, payloads, result
+        self.works, self.payloads, self.decisions = works, payloads, decisions
+        self._definition = result
         return result
 
     @property

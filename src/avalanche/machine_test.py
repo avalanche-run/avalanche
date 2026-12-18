@@ -50,6 +50,7 @@ from .machine_host import (
     payload_to_json,
 )
 from .machine_nodes import MachineNode, execute_machine_node
+from .machine_spec import MachineDecisionSpec
 from .machine_waits import FlowWaits, MachineWaits
 from .policies import MAX_GENERATION, Event, NonRetryableError, OutcomeUnknownError, event
 from .results import RunResult, encode_workflow_result
@@ -154,6 +155,11 @@ class MachineTest:
     _reaction: _RunningReaction | None = None
     # The way out while the exit hook runs; its steps are "entry N, exit".
     _leaving: _Leaving | None = None
+    # The answer of the decision state just left: the entry hook's first steps
+    # receive it after the state's data, as a reaction's work receives its event.
+    _received: LocalValue = None
+    # The answer of the current decision state, once given.
+    _answer: BaseModel | None = None
 
     def __init__(
         self,
@@ -204,8 +210,9 @@ class MachineTest:
         coroutine.close()
         raise RuntimeError("use machine.test_async/asend/aadvance_time inside an event loop")
 
-    def _enter(self) -> None:
+    def _enter(self, received: LocalValue = None) -> None:
         self._entry += 1
+        self._received, self._answer = received, None
         declaration = self.spec.states[self.state]
         self.waits.payloads = self.machine.payloads
         self.waits.enter(self.machine.payloads[self.state], declaration.defer)
@@ -229,10 +236,29 @@ class MachineTest:
         self._ticks: tuple[MachineTick, ...] = first_ticks(
             declaration.reactions, self._busy_since
         )
+        if declaration.decision is not None:
+            self._arm_decision(declaration.decision)
+            return
         # With no entry hook nothing runs: no steps, no waits, the state's data unchanged.
         self._arm_work(
             None if declaration.work is None else self.machine.works[declaration.work]
         )
+
+    def _arm_decision(self, decision: MachineDecisionSpec) -> None:
+        """Show a decision state's card and start its timeout; nothing runs.
+
+        The card is addressed by the state's name. With no ``show`` it shows the
+        state's data: what the way in carried, the machine input until then.
+        """
+        wait = decision.wait
+        if wait.show is None:
+            shown = self.input if self._payload is None else self._payload
+            wait = wait.model_copy(update={"show": payload_to_json(shown)})
+        self.handle.node_aliases = {}
+        self.waits.add_state_entry_waits(
+            {self.state: (wait, self.machine.decisions[self.state])}
+        )
+        self.waits.arm(self.state)
 
     def _arm_work(self, work: Workflow | None) -> None:
         self.handle.node_aliases = (
@@ -412,12 +438,14 @@ class MachineTest:
         name: str | None,
         source: Literal["internal", "external", "timer"],
         payload: LocalValue,
+        received: LocalValue = None,
     ) -> None:
         self.history.append(MachineHistory(state=self.state, event=name, source=source))
         if payload is not None:
             self._payload = payload
         self.state = target
-        self._enter()  # Cancels old timers and drops unaccepted buffered events.
+        # Cancels old timers and drops unaccepted buffered events.
+        self._enter(received)
 
     async def _drive(self) -> None:
         if self._busy or self.handle.done():
@@ -442,6 +470,17 @@ class MachineTest:
                     self._outcome = work.validate_output(self._output(work.returns))
                     if self.handle.cancel_requested():
                         continue
+                if (
+                    declaration.decision is not None
+                    and not self._work_done
+                    and self.waits.resolved(self.state)
+                ):
+                    # Answered, by a person or by the timeout. The shared rules route
+                    # the answer; the next entry's first steps receive it.
+                    self._answer = self.waits.result(self.state)
+                    assert self._answer is not None
+                    self._outcome = self._answer.model_dump(mode="json")
+                    self._work_done = True
                 if self._reaction is not None and not await self._run_reaction():
                     return
                 result = self._outcome
@@ -506,7 +545,13 @@ class MachineTest:
                     self._arm_work(self.work)
                     continue
                 self._transition(
-                    transition.target, transition.event, transition.source, payload
+                    transition.target,
+                    transition.event,
+                    transition.source,
+                    payload,
+                    # Only the answer hands itself on; an outside event that leaves
+                    # a decision state withdraws its card.
+                    self._answer if transition.source == "internal" else None,
                 )
         except Exception as exc:
             self.handle._execution_receipts.set_exception(exc)
@@ -538,6 +583,18 @@ class MachineTest:
         if self._reaction is not None:
             return self.machine.works[self._reaction.run.work]
         return self.machine.works[self.spec.states[self.state].work]
+
+    def _event_data(self) -> LocalValue:
+        """What a first step of the running work receives after the state's data.
+
+        A reaction to an event gets the event's data; the entry hook of a state
+        entered from a decision state gets the answer; the exit hook gets nothing.
+        """
+        if self._leaving is not None:
+            return None
+        if self._reaction is not None:
+            return self._reaction.event_payload
+        return self._received
 
     @property
     def _scope(self) -> str:
@@ -834,7 +891,7 @@ class MachineTest:
                     for _, value in machine_work_inputs(
                         node.fn,
                         self._payload,
-                        None if self._reaction is None else self._reaction.event_payload,
+                        self._event_data(),
                         skipped,
                         consuming,
                         kwargs,
