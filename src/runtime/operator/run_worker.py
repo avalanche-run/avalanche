@@ -124,6 +124,7 @@ def run_worker(
     frame_lake: str,
     table_holder: str,
     table_owners: dict[str, str],
+    principal_name: str,
 ) -> None:
     """Detach exactly one inode-bound bundle capability and close it on exit.
 
@@ -190,6 +191,7 @@ def run_worker(
                 accounts_connection,
                 rerun_assignment_json,
                 catalog_bindings,
+                principal_name=principal_name,
             )
     finally:
         if store is not None:
@@ -220,6 +222,8 @@ def _run_worker(
     accounts_connection: Connection | None = None,
     rerun_assignment_json: str | None = None,
     catalog_bindings: CatalogBindings | None = None,
+    *,
+    principal_name: str,
 ) -> None:
     """Import/build exactly once, prepare, wait for the parent, and execute."""
     event_queue = _SealableEventQueue(event_queue)
@@ -592,7 +596,12 @@ def _run_worker(
         )
         if control_connection is not None:
             serve_wait_controls(
-                run_handle, control_connection, cancel_reader, machine_reader, machine_pending
+                run_handle,
+                control_connection,
+                cancel_reader,
+                machine_reader,
+                machine_pending,
+                principal_name=principal_name,
             )
         result = run_handle.result()
         status = "cancelled" if cancel_event.is_set() else "success"

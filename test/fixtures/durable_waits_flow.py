@@ -36,7 +36,6 @@ def durable_waits_flow():
         show=text,
         timeout=timedelta(days=2),
         on_timeout=Approval(kind="reject"),
-        approvers=["reviewer"],
         slug="review",
     )
     signed = ava.wait_for_event(Signed, key="docusign.signed", timeout=None)

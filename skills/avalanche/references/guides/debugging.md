@@ -227,7 +227,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | A decision or event timeout cannot be reached on the operator | There is no fast-forward for `ava.sleep`, `ava.wait_for_event` or `ava.decision` timeouts on an operator (`timers:fire-next` is for state machines). | Read the timeout from the run input or a constant you can set to seconds for a local check; or test in process with `advance_time`. |
 | `idempotency_conflict` (409) | Same idempotency key, different payload. | New key for a new payload; same key only to resend. |
 | `reason_required` (422) | Empty `--reason` on `ava run decide`. | Give a reason. |
-| `unauthorized` (403) on a decision | The caller is not in `approvers`. On the local operator the caller is the OS user running the operator. | Fix `approvers`, or leave it `None` locally. |
+| `unauthorized` (403) on a decision | The caller may not decide on this run (no `run:decide`). The owner of a local operator always may. | On Avalanche Cloud, ask an organization admin for a role that can decide on runs. |
 | `DecisionTimeoutError: decision_timeout`, run failed, not retried | The decision timed out and has no `on_timeout`. | Pass `on_timeout=Outcome(...)` when silence has a safe answer. |
 | The step after a wait got `None` | The event timeout passed. This is not an error. | Type the parameter `Model \| None` and handle both. |
 | A rejected approval did not stop the run | A rejection is data. | The acting step reads the answer and returns, skips or raises. |

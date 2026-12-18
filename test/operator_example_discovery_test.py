@@ -27,7 +27,6 @@ def test_durable_waits_admission_survives_subprocess_and_cache(tmp_path, monkeyp
     assert info.node_types["decision_1"] == "wait"
     review = info.node_waits["decision_1"]
     assert review.kind == "decision"
-    assert review.approvers == ("reviewer",)
     assert review.show_node_id == "draft_1"
     assert review.on_timeout == {"kind": "reject", "note": ""}
     event = info.node_waits["wait_for_event_1"]
@@ -43,6 +42,19 @@ def test_durable_waits_admission_survives_subprocess_and_cache(tmp_path, monkeyp
     fresh.scan([str(target)])
     (cached_info,) = fresh.list_workflows()
     assert cached_info.node_waits == info.node_waits
+    # A cache written while decisions still took approvers and assignees still loads.
+    legacy = json.loads(cache.path.read_text())
+    for entry in legacy["files"]:
+        for item in entry["descriptors"]:
+            for node_id, wait in item["node_waits"]:
+                if node_id == "decision_1":
+                    wait.update(approvers=["reviewer"], assignees=["contracts-team"])
+    cache.path.write_text(json.dumps(legacy))
+    legacy_registry = WorkflowRegistry()
+    legacy_registry.scan([str(target)])
+    (legacy_info,) = legacy_registry.list_workflows()
+    assert legacy_registry.view.diagnostics == ()
+    assert legacy_info.node_waits["decision_1"].approvers == ("reviewer",)
     stale = json.loads(cache.path.read_text())
     stale["schema_version"] = 12
     for entry in stale["files"]:

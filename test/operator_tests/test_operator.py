@@ -678,7 +678,7 @@ def wait_terminal(operator, run_id, timeout=10):
     pytest.fail(f"Run {run_id} did not finish")
 
 
-def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path):
+def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path, monkeypatch):
     """Use the real coordinator, pinned wait schema and synchronous control receipts."""
     import http.client
     import socket
@@ -692,14 +692,11 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path):
 
     fixture = Path(__file__).parents[1] / "fixtures" / "durable_waits_flow.py"
     target = tmp_path / "flow.py"
-    # Local operator derives the identity from its OS account, not a body field.
-    import getpass
-
-    target.write_text(
-        fixture.read_text().replace(
-            'approvers=["reviewer"]', f"approvers=[{getpass.getuser()!r}]"
-        )
-    )
+    target.write_text(fixture.read_text())
+    # The operator reads its identity once at start (git's user.email), never from a body.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "user.email")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "reviewer@example.com")
     state_db = tmp_path / "state.db"
     op = Operator([str(target)], watch=False, schedule=False, webhook_port=0, state_db=state_db)
     with socket.socket() as sock:
@@ -712,7 +709,6 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path):
     try:
         (info,) = client.list_workflows()
         assert info.node_policies["draft_1"].on_uncertain == "hold"
-        assert info.node_waits["decision_1"].approvers == (getpass.getuser(),)
         run_id = client.start_run(info.selector)
         # A REST event without its Idempotency-Key names the header, not server source.
         rest = http.client.HTTPConnection(browser.host, browser.port, timeout=10)
@@ -813,7 +809,7 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path):
         assert decided.returncode == 0, decided.stderr
         audit = client.wait_control(run_id, decision).receipt
         assert audit is not None
-        assert audit.principal == getpass.getuser()
+        assert audit.principal == "reviewer@example.com"
         assert audit.reason == "checked pinned draft"
         assert wait_terminal(op, run_id).status == RunStatus.SUCCESS
         assert op.wait_control(run_id, event).receipt == receipt

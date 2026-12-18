@@ -43,7 +43,6 @@ def test_buffered_event_decision_and_slot_free_sleep():
             prompt="Approve",
             show=doc,
             timeout=None,
-            approvers=["reviewer"],
             slug="review",
         )
         signed = ava.wait_for_event(Signed, key="signed/exact", timeout=None)
@@ -63,7 +62,7 @@ def test_buffered_event_decision_and_slot_free_sleep():
             {"kind": "approve"},
             idempotency_key="denied",
             principal=SENDER,
-            reason="not an approver",
+            reason="event:send only",
         )
     assert denied.value.code == "unauthorized"
     with pytest.raises(ValidationError):
@@ -123,7 +122,6 @@ def test_controlled_deadlines_preloads_and_cancellation():
             Approval,
             prompt="Approve",
             timeout=timedelta(days=2),
-            approvers=["reviewer"],
             slug="review",
         )
 
@@ -182,7 +180,6 @@ def test_mapped_decisions_are_independent_bounded_and_fan_in():
             drafts(),
             prompt="Publish?",
             timeout=None,
-            approvers=["reviewer"],
             max_items=2,
             slug="reviews",
         )

@@ -126,6 +126,8 @@ class WaitSpec(BaseModel):
     show_index: int | None = None
     show: JsonValue = None
     on_timeout: dict[str, JsonValue] | None = None
+    # No longer authored or read. Accepted for one release so discovery caches and
+    # manifests written by earlier versions still load.
     assignees: tuple[str, ...] = ()
     approvers: tuple[str, ...] | None = None
     map_items: list[JsonValue] | None = None

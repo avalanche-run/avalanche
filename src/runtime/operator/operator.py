@@ -107,6 +107,7 @@ from .discovery import (
 from .evaluation_models import EvaluationRecord
 from .evaluation_worker import EvaluationOutcome, EvaluationRequest, EvaluationWorkers
 from .frame_lake import FrameLake
+from .identity import operator_identity
 from .input_files import (
     INPUT_FILE_FOLDER_NAME,
     InputFileStaging,
@@ -697,6 +698,8 @@ class Operator:
         automatic follow-up of a refresh with failed streaming units; it doubles.
         """
         self._machine_dev = machine_dev
+        # Read once: every receipt of this operator names the same owner.
+        self._principal_name = operator_identity()
         if not 0 <= webhook_port <= 65535:
             raise ValueError("Webhook port must be between 0 and 65535")
         if cancel_grace < 0:
@@ -2497,6 +2500,7 @@ class Operator:
                             for item in self._registry.descriptors()
                             if item.dataflow_spec_json
                         ),
+                        "principal_name": self._principal_name,
                     },
                     name=f"avalanche-run-{run_id}",
                     daemon=False,

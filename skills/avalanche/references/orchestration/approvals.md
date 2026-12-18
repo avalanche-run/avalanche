@@ -17,11 +17,10 @@ next steps receive, so the code decides what each answer does.
 ## Interface
 
 ```python
-ava.decision(outcome, *, prompt, timeout, show=None, on_timeout=None,
-             assignees=None, approvers=None, slug=None)
+ava.decision(outcome, *, prompt, timeout, show=None, on_timeout=None, slug=None)
 
-ava.decision.map(outcome, items, *, prompt, timeout, on_timeout=None, assignees=None,
-                 approvers=None, max_items=8, slug=None, show=None)
+ava.decision.map(outcome, items, *, prompt, timeout, on_timeout=None, max_items=8,
+                 slug=None, show=None)
 ```
 
 Called in the workflow function. The result is the answer, an instance of `outcome`.
@@ -33,8 +32,6 @@ Called in the workflow function. The result is the answer, an instance of `outco
 | `timeout` | `timedelta`, seconds, or `None` | required (no default) | How long to wait for an answer. `None` waits without limit. |
 | `show` | step result, Pydantic model, or JSON value | `None` | What the person reviews before answering. Usually the output of the step that prepared the proposal. |
 | `on_timeout` | instance of `outcome` | `None` | The answer used when the timeout passes. Without it, a timeout fails the run with `DecisionTimeoutError: decision_timeout` (not retried). |
-| `assignees` | list of `str` | `None` | Who is asked. Stored on the wait; the local operator does not notify or enforce it. |
-| `approvers` | list of `str` | `None` | The only names allowed to answer. `None`: anyone who can reach the run. An answer from anyone else is refused with `unauthorized` (403). |
 | `slug` | `str` | `"decision"` | Stable name. Use it: it is the address the answer is sent to. |
 
 `ava.decision.map` only:
@@ -89,7 +86,7 @@ The codes below are the REST answers. The CLI prints the same code after a gRPC 
 |---|---|
 | `invalid_wait_submission` (422) | The answer does not validate against `outcome`, or the address is not a decision of this run. |
 | `reason_required` (422) | Empty reason. |
-| `unauthorized` (403) | The caller is not in `approvers`. |
+| `unauthorized` (403) | The caller may not decide on this run (no `run:decide`). The owner of a local operator always may. |
 | `not_armed` (409) | The decision has not started yet (the steps before it are still running). |
 | `already_resolved_or_withdrawn` (409) | Already answered or timed out. |
 | `run_closed` (409) | The run ended: succeeded, failed or cancelled. |
@@ -208,8 +205,9 @@ def review_each():
 - Give each decision a `slug`. Without one, addresses are `decision`, `decision_2`, ... and move
   when the workflow changes.
 - A decision is answered once. A second, different answer is refused.
-- On the local operator every answer is recorded under the OS user that runs the operator; an
-  `approvers` list that does not contain that name refuses all answers there.
+- Anyone allowed to decide on the run (`run:decide`) may answer; a decision cannot name its
+  approvers. On the local operator that is its owner, and every answer is recorded under the
+  identity the operator read when it started: `git config user.email`, else the OS user.
 - A decision is a wait: it is never retried, it is skipped if a step it depends on was skipped,
   and on a local operator it does not survive an operator restart (see [waits](waits.md#operator-restarts)).
 - An operator cannot fast-forward a decision's timeout. To check `on_timeout` on the operator,

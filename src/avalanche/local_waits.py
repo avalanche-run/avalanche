@@ -26,7 +26,10 @@ from .policies import DecisionTimeoutError, Event, WaitSpec
 
 @dataclass(frozen=True)
 class LocalPrincipal:
-    """Trusted local/test identity; remote hosts authenticate at their API boundary."""
+    """Trusted local/test identity; remote hosts authenticate at their API boundary.
+
+    ``run:decide`` is what allows an answer; ``name`` only says who on the receipt.
+    """
 
     name: str = "local"
     permissions: frozenset[str] = frozenset({"event:send", "run:decide"})
@@ -323,9 +326,6 @@ class LocalWaits:
     def _authorize(self, slot: _Wait, principal: LocalPrincipal, permission: str) -> None:
         if not principal.name or permission not in principal.permissions:
             raise WaitRefusalError("unauthorized", 403)
-        if permission == "run:decide" and slot.spec.approvers is not None:
-            if principal.name not in slot.spec.approvers:
-                raise WaitRefusalError("unauthorized", 403)
 
     def _expire(self) -> None:
         if self._closed:

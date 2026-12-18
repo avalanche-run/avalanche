@@ -225,12 +225,10 @@ ava.wait_for_event(model: type[BaseModel], *, key: str, timeout: timedelta | flo
                    slug: str | None = None) -> NodeFuture
 ava.decision(outcome: type[ava.Event], *, prompt: str, timeout: timedelta | float | None,
              show: NodeFuture | JsonValue | BaseModel = None, on_timeout: ava.Event | None = None,
-             assignees: list[str] | tuple[str, ...] | None = None,
-             approvers: list[str] | tuple[str, ...] | None = None,
              slug: str | None = None) -> NodeFuture
 ava.decision.map(outcome: type[ava.Event], items: NodeFuture | list, *, prompt: str,
                  timeout: timedelta | float | None, on_timeout: ava.Event | None = None,
-                 assignees=None, approvers=None, max_items: int = 8, slug: str | None = None,
+                 max_items: int = 8, slug: str | None = None,
                  show: Callable[[Item], BaseModel] | None = None) -> NodeFuture
 class ava.Event[T = JsonValue](BaseModel)   # fields: name: str | None = None, output: T = None
 ava.event(name: str, output: T) -> ava.Event[T]
@@ -242,7 +240,7 @@ Waits are declared in the workflow body, like steps. No worker is held while a r
 | --- | --- | --- |
 | `ava.sleep` | function | Pause for `duration` (seconds or `timedelta`) or until `until` (a timezone-aware `datetime`). Exactly one of the two, else `ValueError: sleep requires exactly one of duration or until`. |
 | `ava.wait_for_event` | function | Pause until an event with `key` is delivered to the run. Its output is an instance of `model`, or `None` on timeout. `timeout` is required; pass `None` to wait without limit. Event keys are unique per workflow. |
-| `ava.decision` | callable | Pause until a person answers. `outcome` is an `ava.Event` subclass whose own fields are the form; the step's output is an instance of it. `prompt` is the question. `show` is the data shown to the reviewer: a step output, a model or JSON. `timeout` is required (`None` waits without limit). On timeout the output is `on_timeout` (an instance of `outcome`); without `on_timeout` the step fails with `decision_timeout`. `assignees` names who is asked; `approvers`, when given, is the list of names allowed to answer (anyone else is refused as `unauthorized`). |
+| `ava.decision` | callable | Pause until a person answers. `outcome` is an `ava.Event` subclass whose own fields are the form; the step's output is an instance of it. `prompt` is the question. `show` is the data shown to the reviewer: a step output, a model or JSON. `timeout` is required (`None` waits without limit). On timeout the output is `on_timeout` (an instance of `outcome`); without `on_timeout` the step fails with `decision_timeout`. Anyone with `run:decide` on the run may answer; the receipt records who did. |
 | `ava.decision.map` | method | One decision per item of `items`, at most `max_items`. `show` is a function from one item to a pydantic model shown for that item. Output: the list of answers. |
 | `ava.Event` | generic pydantic model, frozen | Two uses. Subclass it with your own fields for a decision's outcome. Or return `ava.event(name, output)` from a step to emit a named event that drives a state machine. |
 | `ava.event` | function | Builds a named event: `ava.event("approved", order)`. The step must list the name in `emits=`; an undeclared name fails with `NonRetryableError: undeclared event 'x'; declares (...)`. |

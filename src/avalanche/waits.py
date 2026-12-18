@@ -106,8 +106,6 @@ def _decision_node(
     timeout: timedelta | float | None,
     show: NodeFuture | JsonValue | BaseModel = None,
     on_timeout: Event | None = None,
-    assignees: list[str] | tuple[str, ...] | None = None,
-    approvers: list[str] | tuple[str, ...] | None = None,
     slug: str | None = None,
 ) -> tuple[WaitNode, NodeFuture | None]:
     """Typed human decision. Missing on_timeout means decision_timeout failure."""
@@ -130,8 +128,6 @@ def _decision_node(
         show_index=show_ref.tuple_index if show_ref is not None else None,
         show=_JSON.validate_python(shown),
         on_timeout=on_timeout.model_dump(mode="json") if on_timeout is not None else None,
-        assignees=tuple(assignees) if assignees is not None else (),
-        approvers=tuple(approvers) if approvers is not None else None,
     )
     return WaitNode(spec, outcome, slug=slug), show_ref
 
@@ -154,8 +150,6 @@ class DecisionFactory:
         timeout: timedelta | float | None,
         show: NodeFuture | JsonValue | BaseModel = None,
         on_timeout: Event | None = None,
-        assignees: list[str] | tuple[str, ...] | None = None,
-        approvers: list[str] | tuple[str, ...] | None = None,
         slug: str | None = None,
     ) -> NodeFuture:
         node, show_ref = _decision_node(
@@ -164,8 +158,6 @@ class DecisionFactory:
             timeout=timeout,
             show=show,
             on_timeout=on_timeout,
-            assignees=assignees,
-            approvers=approvers,
             slug=slug,
         )
         return node(show=show_ref) if show_ref is not None else node()
@@ -178,8 +170,6 @@ class DecisionFactory:
         prompt: str,
         timeout: timedelta | float | None,
         on_timeout: Event | None = None,
-        assignees: list[str] | tuple[str, ...] | None = None,
-        approvers: list[str] | tuple[str, ...] | None = None,
         max_items: int = 8,
         slug: str | None = None,
         show: Callable[[Item], BaseModel] | None = None,
@@ -191,8 +181,6 @@ class DecisionFactory:
             prompt=prompt,
             timeout=timeout,
             on_timeout=on_timeout,
-            assignees=assignees,
-            approvers=approvers,
             slug=slug,
         )
         if isinstance(items, NodeFuture):

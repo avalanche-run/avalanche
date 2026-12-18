@@ -114,7 +114,7 @@ def contract_flow():
     review = ava.decision(
         Approval, prompt="Approve this contract?", show=draft,
         timeout=timedelta(days=2), on_timeout=Approval(kind="reject"),
-        approvers=["reviewer"], assignees=["contracts-team"], slug="review",
+        slug="review",
     )
     signed = ava.wait_for_event(
         Signed, key="docusign.signed", timeout=timedelta(days=14),
@@ -138,8 +138,8 @@ def contract_flow():
 A decision pins its schema, prompt and shown artifact. `show` accepts a JSON
 value, Pydantic model, or an upstream node reference (including a selected tuple
 item). Audit identity, time, reason and reviewed schema/artifact are outside
-author-controlled Event fields. `assignees` routes attention; it is not an ACL.
-Optional `approvers` further restricts `run:decide`. Event permission cannot
+author-controlled Event fields. Any principal with `run:decide` on the run may
+answer, and the receipt records who did. Event permission cannot
 resolve a decision. A second different decision conflicts; it cannot overwrite
 the first or resurrect a withdrawn run.
 
@@ -223,8 +223,10 @@ ava run decide RUN_ID decision_1 '{"kind":"approve"}' --reason 'checked draft' -
 `--connect HOST:PORT` selects the gRPC listener. The corresponding local REST API
 is mounted at `/api`: `GET /v1/runs/{run}/waits` returns pinned schemas/cards;
 `POST /v1/runs/{run}/decisions/{node}` accepts `{"outcome": {...}, "reason": "..."}`
-with `Idempotency-Key`. CLI and UI use these same validators. Local operator
-identity is the **operator OS account**, not an identity supplied in a body.
+with `Idempotency-Key`. CLI and UI use these same validators. The local
+operator's owner may answer every decision of its runs. Receipts record the
+identity the operator read when it started: `git config user.email`, else the
+**operator OS account**, never an identity supplied in a body.
 Loopback reachability is not authentication: do not expose this development
 operator as a production authorization boundary. Durable hosts must authenticate
 principals and enforce tenant/run permissions themselves. No automatic TTY prompt
@@ -252,7 +254,7 @@ Run the synthetic example with `uv run python examples/durable_waits.py`.
 reviews = ava.decision.map(
     Approval, drafts, prompt="Publish this article?",
     timeout=timedelta(days=2), on_timeout=Approval(kind="reject"),
-    approvers=["reviewer"], max_items=8,
+    max_items=8,
 )
 ```
 

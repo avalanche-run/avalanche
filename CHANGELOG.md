@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Removed (breaking): `ava.decision` and `ava.decision.map` no longer take
+  `approvers=` or `assignees=`; passing either is a `TypeError`. Remove them
+  from your workflows. `approvers` compared names with the operator's OS
+  account locally and with a raw user id on Avalanche Cloud, so no list worked
+  on both; `assignees` was shown nowhere. Anyone allowed to decide on the run
+  (`run:decide`) may answer, and the receipt records who did. Avalanche Cloud
+  no longer enforces `approvers` either: in a flow deployed while it set
+  them, anyone allowed to decide on the run may now answer. Discovery caches
+  and manifests that still carry the two fields load for one more release.
+- Changed: the local operator records decision and event receipts under
+  `git config user.email`, read once when it starts, else the OS account.
+  Before, it was always the OS account.
 - Fixed: the Avalanche Cloud guide in the skill creates the project with
   `delta init` before storing secrets and deploying.
 - Renamed: the file snapshot a run takes as input or returns, `ava.Workspace`,

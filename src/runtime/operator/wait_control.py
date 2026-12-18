@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import getpass
 import json
 from dataclasses import dataclass, field
 from multiprocessing.connection import Connection, wait
@@ -167,8 +166,13 @@ def serve_wait_controls(
     cancel_reader: Connection | None = None,
     machine_reader: Connection | None = None,
     machine_pending=None,
+    *,
+    principal_name: str,
 ) -> None:
-    """Use the coordinator's existing main thread; one wake pipe per run, not per wait."""
+    """Use the coordinator's existing main thread; one wake pipe per run, not per wait.
+
+    The operator's identity, ``principal_name``, is recorded on every receipt.
+    """
     from multiprocessing import Pipe
 
     done_reader, done_writer = Pipe(duplex=False)
@@ -180,7 +184,7 @@ def serve_wait_controls(
             pass  # Coordinator teardown may already have withdrawn the wake pipe.
 
     handle._future.add_done_callback(wake_done)
-    principal = LocalPrincipal(name=getpass.getuser())
+    principal = LocalPrincipal(name=principal_name)
     try:
         while not handle.done():
             ready = wait(
