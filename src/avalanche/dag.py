@@ -1698,6 +1698,7 @@ def _with_current_run_context(
     """
     from runtime._async import resolve_awaitable
 
+    from .local_named_workspaces import local_named_workspace_attempt
     from .references import LocalReferenceBinder, bind_run_workspaces, rebind_arguments
     from .runtime import RunContext
     from .runtime.context import _run_with_context
@@ -1760,7 +1761,13 @@ def _with_current_run_context(
             # Bind inside the run context: Workspace() names this run's workspace,
             # in the step's arguments and in what it returns.
             args, kwargs = rebuild(args, kwargs)
-            result = resolve_awaitable(fn(*args, **kwargs))
+            created_by = {
+                "kind": "run",
+                "run_id": context.run_id,
+                "step": context.node_slug or "",
+            }
+            with local_named_workspace_attempt(created_by):
+                result = resolve_awaitable(fn(*args, **kwargs))
             return bind_run_workspaces(result, LocalReferenceBinder())
 
         result = _run_with_context(context, invoke, *unwrapped_args, **unwrapped_kwargs)

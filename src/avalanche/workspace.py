@@ -215,6 +215,18 @@ class Workspace(BaseModel):
         workspace._directory_path = root
         return workspace
 
+    @staticmethod
+    def named(slug: str, *, version: int | None = None, create: bool = False):
+        """Load the named workspace ``slug`` inside step code; see ``NamedWorkspace``.
+
+        Loads the latest version, or ``version`` pinned read-only. The step's
+        changes publish the next version when it succeeds. An unknown slug raises
+        ``WorkspaceNotFound`` unless ``create=True``.
+        """
+        from .named_workspaces import load_named_workspace
+
+        return load_named_workspace(slug, version=version, create=create)
+
     @classmethod
     def from_path(cls, path: str | Path) -> "Workspace":
         """Copy a directory once into a host-owned folder and refer to the copy.

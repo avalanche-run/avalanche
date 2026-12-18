@@ -57,6 +57,14 @@ from .machine import Machine, machine, state
 from .machine_host import MachineEventReceipt, MachineHost, MachineInstance
 from .mapping import DEFAULT_MAX_ITEMS, HARD_CAP, MapItemFailure, MapItemsFailed
 from .model_frame import Json
+from .named_workspaces import (
+    NamedWorkspace,
+    NamedWorkspaceConflictError,
+    NamedWorkspaceContendedError,
+    NamedWorkspaceHost,
+    WorkspaceNotFound,
+    named_workspace_host,
+)
 from .policies import Event, NonRetryableError, OutcomeUnknownError, event
 from .protocol import PROTOCOL_VERSION, ProtocolVersion
 from .run_handle import RunHandle
@@ -205,6 +213,12 @@ __all__ = [
     "BaseModel",
     "File",
     "Workspace",
+    "NamedWorkspace",
+    "NamedWorkspaceConflictError",
+    "NamedWorkspaceContendedError",
+    "NamedWorkspaceHost",
+    "WorkspaceNotFound",
+    "named_workspace_host",
     "Rerun",
     "RunContext",
     "RunHandle",

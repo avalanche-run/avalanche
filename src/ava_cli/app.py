@@ -33,6 +33,11 @@ from ava_cli.dataflow_commands import (
 from ava_cli.state_commands import STATE_DESCRIPTION, STATE_HELP, add_state_commands
 from ava_cli.storage_commands import STORAGE_DESCRIPTION, STORAGE_HELP, add_storage_commands
 from ava_cli.table_commands import TABLE_DESCRIPTION, TABLE_HELP, add_table_commands
+from ava_cli.workspace_commands import (
+    WORKSPACES_DESCRIPTION,
+    WORKSPACES_HELP,
+    add_workspace_commands,
+)
 from runtime.operator._signals import request_shutdown, shutdown_cleanup
 from runtime.operator.discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
@@ -506,6 +511,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "storage", help=STORAGE_HELP, description=STORAGE_DESCRIPTION
     )
     add_storage_commands(storage)
+
+    workspaces = subcommands.add_parser(
+        "workspaces", help=WORKSPACES_HELP, description=WORKSPACES_DESCRIPTION
+    )
+    add_workspace_commands(workspaces)
 
     return parser
 
