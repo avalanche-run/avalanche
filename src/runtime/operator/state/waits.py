@@ -56,7 +56,11 @@ class WaitsTable:
             cards = []
             for row in rows[: request.limit]:
                 card = json.loads(row["card_json"])
-                if "machine_timer" in card:
+                if "machine_timer" in card or (
+                    "machine_decision" in card
+                    and card["state"] == "waiting"
+                    and card["until"] is not None
+                ):
                     card["remaining_seconds"] = max(0.0, card["until"] - time.time())
                 cards.append(
                     json.dumps(card, ensure_ascii=False, separators=(",", ":"), allow_nan=False)

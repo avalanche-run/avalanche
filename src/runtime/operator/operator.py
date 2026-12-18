@@ -131,7 +131,12 @@ from .integration_logins import (
     IntegrationLogins,
     StartIntegrationLoginRequest,
 )
-from .machine_host import CatalogReloaded, MachineHost, StateEntryFinished
+from .machine_host import (
+    CatalogReloaded,
+    MachineHost,
+    StateEntryFinished,
+    names_decision_state,
+)
 from .models import (
     TERMINAL_RUN_STATUSES,
     AgentEvent,
@@ -3371,6 +3376,18 @@ class Operator:
         with self._lock:
             if run_id not in self._runs:
                 raise WaitRefusalError("unknown_run", 404)
+            live = run_id in self._active_runs
+        if request.kind == "decision":
+            # An answer to a decision state of a machine goes to the machine's owner:
+            # no coordinator runs while it waits. At most two row reads per request.
+            with self._state_store.transaction() as connection:
+                machine = MachinesTable.load(connection, run_id)
+                owned = machine is not None and names_decision_state(
+                    connection, machine, request.address, live=live
+                )
+            if owned:
+                return self._machine_host.decide(run_id, request)
+        with self._lock:
             closed = self._runs[run_id].status in TERMINAL_RUN_STATUSES
             if closed or (
                 self._runs[run_id].status == RunStatus.WAITING

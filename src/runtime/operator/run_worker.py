@@ -565,9 +565,13 @@ def _run_worker(
             machine_payload=machine_state_entry.payload
             if machine_state_entry is not None
             else None,
-            machine_event_payload=machine_state_entry.hook.event_payload
-            if machine_state_entry is not None and machine_state_entry.hook is not None
-            else None,
+            # A reaction to an event gets the event's data; the entry hook of a state
+            # entered from a decision state gets the answer.
+            machine_event_payload=None
+            if machine_state_entry is None
+            else machine_state_entry.received
+            if machine_state_entry.hook is None
+            else machine_state_entry.hook.event_payload,
             on_nodes_expanded=nodes_expanded,
             on_node_start=lambda node_id: (
                 None

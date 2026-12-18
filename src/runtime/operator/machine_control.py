@@ -104,6 +104,12 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         timers = MachinesTable.timers(connection, run_id, record.entry)
         ticks = MachinesTable.ticks(connection, run_id, record.entry)
         inbox = MachinesTable.inbox(connection, run_id)
+        # A decision state's timeout is the state's deadline.
+        deadline = (
+            timers[0].due
+            if timers
+            else MachinesTable.decision_due(connection, run_id, record.entry)
+        )
         receipts = [
             MachineEventReceipt.model_validate_json(row[0])
             for row in connection.execute(
@@ -123,9 +129,14 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         accepts=[]
         if state is None
         else list(
-            handled_events((edge.event for edge in state.transitions), state.reactions)
+            handled_events(
+                (edge.event for edge in state.transitions),
+                state.reactions,
+                # The answers of a decision state are given by deciding, never sent.
+                () if state.decision is None else state.decision.routes,
+            )
         ),
-        due=timers[0].due if timers else None,
+        due=deadline,
         next_tick=ticks[0].due if ticks else None,
         finished=record.phase in {"final", "closed"},
         machine_spec=record.spec.model_dump(mode="json"),

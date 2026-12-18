@@ -1101,16 +1101,18 @@ from runtime.operator.operator import Operator
 from runtime.operator.state.machines import MachinesTable
 op = Operator([sys.argv[1]], watch=False, schedule=False, webhook_port=0, state_db=sys.argv[2])
 mode, journal = sys.argv[4], sys.argv[3]
-run_id = op.start_run("approval", input={
+decision = mode == "decision"
+run_id = op.start_run("order_approval" if decision else "approval", input={
     "ticket": 9, "journal": journal, "pause": mode == "active"})
-receipt = op._machine_host.send(run_id, "approved", {}, "before-crash")
+receipt = None if decision else op._machine_host.send(run_id, "approved", {}, "before-crash")
 deadline = time.monotonic() + 30
 while time.monotonic() < deadline:
     with op._state_store.transaction() as c:
         record = MachinesTable.load(c, run_id)
     active = mode == "active" and Path(journal).exists()
     waiting = mode == "waiting" and record.entry == 2 and record.phase == "waiting"
-    if active or waiting:
+    asked = decision and record.state == "approve_plan" and record.phase == "waiting"
+    if active or waiting or asked:
         break
     time.sleep(0.03)
 else:
@@ -1120,7 +1122,7 @@ with op._state_store.transaction() as c:
     timers = MachinesTable.timers(c, run_id, record.entry)
 print(json.dumps({"run_id": run_id, "coordinator": handle.process.pid if handle else None,
                   "due": timers[0].due if timers else None,
-                  "receipt": receipt.model_dump(mode="json")}), flush=True)
+                  "receipt": receipt and receipt.model_dump(mode="json")}), flush=True)
 sys.stdin.read()
 """
 
@@ -1216,6 +1218,196 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
             child.stdin.close()
             if report and report["coordinator"] and _process_alive(report["coordinator"]):
                 os.killpg(report["coordinator"], signal.SIGKILL)
+
+    # A decision state waits with no process of its own: its card, its answers and
+    # its timeout are the operator's records, so they outlive the operator.
+    from avalanche.local_waits import WaitRefusalError
+    from runtime.operator.wait_control import WaitControlRequest
+
+    root = tmp_path / "decision"
+    root.mkdir()
+    state_db, journal = root / "state.db", root / "orders.txt"
+    child = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            _KILLED_MACHINE_OPERATOR,
+            str(fixture),
+            str(state_db),
+            str(journal),
+            "decision",
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    op = None
+    try:
+        run_id = json.loads(child.stdout.readline())["run_id"]
+        child.send_signal(signal.SIGKILL)
+        child.wait(timeout=10)
+
+        def restart() -> Operator:
+            return Operator(
+                [str(fixture)], watch=False, schedule=False, webhook_port=0, state_db=state_db
+            )
+
+        def cards(run: str = run_id) -> dict[str, dict]:
+            waits = op.wait_control(run, WaitControlRequest(kind="list")).waits
+            return {card["node_id"]: card for card in waits}
+
+        def decide(
+            address: str, answer: dict, key: str, reason: str = "reviewed", run: str = run_id
+        ):
+            return op.wait_control(
+                run,
+                WaitControlRequest(
+                    kind="decision",
+                    address=address,
+                    payload=answer,
+                    idempotency_key=key,
+                    reason=reason,
+                ),
+            ).receipt
+
+        def asked(entry: int, run: str = run_id) -> None:
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                with op._state_store.transaction() as c:
+                    instance = MachinesTable.load(c, run)
+                if (instance.state, instance.entry, instance.phase) == (
+                    "approve_plan",
+                    entry,
+                    "waiting",
+                ):
+                    return
+                time.sleep(0.03)
+            raise AssertionError(f"not asked at entry {entry}: {instance}")
+
+        def refused(address: str, answer: dict, key: str) -> str:
+            with pytest.raises(WaitRefusalError) as refusal:
+                decide(address, answer, key)
+            return refusal.value.code
+
+        def planned() -> list:
+            return [json.loads(line) for line in journal.read_text().splitlines()]
+
+        op = restart()
+        asked(2)
+        assert op.get_run(run_id).waiting_on == (0, 1, 1, 0, 0)
+        (card,) = cards().values()
+        assert (card["node_id"], card["kind"], card["state"]) == (
+            "e2.approve_plan",
+            "decision",
+            "waiting",
+        )
+        # With no show=, the card shows the data the state carries.
+        assert (card["prompt"], card["show"]) == ("Approve this plan?", {"round": 1})
+        assert 0 < card["remaining_seconds"] <= 3 * 86400
+        # An answer is given only by deciding: an event named like one is not taken.
+        assert op._machine_host.send(run_id, "approve", {}, "not-an-answer").status == "ignored"
+        with pytest.raises(ValueError, match="Invalid answer: verdict"):
+            decide("approve_plan", {"verdict": "maybe"}, "invalid")
+        assert cards()["e2.approve_plan"]["state"] == "waiting"
+        smaller = {"verdict": "request changes", "feedback": "smaller"}
+        sent_back = decide("approve_plan", smaller, "round-1", "too big")
+        assert (sent_back.address, sent_back.principal, sent_back.reason) == (
+            "decision:e2.approve_plan",
+            op._principal_name,
+            "too big",
+        )
+        # Back through plan, which got the order and the answer, to a new card.
+        asked(4)
+        assert planned() == [[None, None], [{"round": 1}, smaller]]
+        answered = cards()
+        assert answered["e2.approve_plan"]["state"] == "resolved"
+        assert answered["e2.approve_plan"]["audit"]["receipt_id"] == sent_back.receipt_id
+        assert answered["e2.approve_plan"]["machine_decision"]["answer"] == smaller
+        assert answered["e4.approve_plan"]["state"] == "waiting"
+        assert answered["e4.approve_plan"]["show"] == {"round": 2}
+        # The same answer sent again is the same receipt and moves nothing; the key
+        # cannot carry another answer, and the entry it left takes none.
+        assert decide("approve_plan", smaller, "round-1", "too big") == sent_back
+        approve = {"verdict": "approve", "feedback": "ship it"}
+        assert refused("approve_plan", {**approve, "feedback": "x"}, "round-1") == (
+            "idempotency_conflict"
+        )
+        assert refused("e2.approve_plan", approve, "late") == "already_resolved_or_withdrawn"
+        op.close()
+        op = restart()
+        asked(4)
+        assert cards()["e4.approve_plan"]["state"] == "waiting"
+        assert decide("approve_plan", smaller, "round-1", "too big") == sent_back
+        # The timeout answers as the system, routed like a person's answer.
+        op._machine_host.fire_next(run_id)
+        asked(6)
+        late = {"verdict": "request changes", "feedback": "No answer in 3 days."}
+        assert planned()[2] == [{"round": 2}, late]
+        timed_out = cards()["e4.approve_plan"]
+        assert (timed_out["state"], timed_out["machine_decision"]["timed_out"]) == (
+            "resolved",
+            True,
+        )
+        assert (timed_out["audit"]["principal"], timed_out["audit"]["reason"]) == (
+            "system",
+            "decision_timeout",
+        )
+        # The next state gets the order and the answer that let it through.
+        decide("e6.approve_plan", approve, "round-3")
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and op.get_run(run_id).status != RunStatus.SUCCESS:
+            time.sleep(0.03)
+        assert op.get_run(run_id).status == RunStatus.SUCCESS
+        assert op.get_run_result(run_id) == "3:approve:ship it"
+        assert refused("approve_plan", approve, "closed") == "run_closed"
+        with op._state_store.transaction() as c:
+            facts = [
+                json.loads(row[0])
+                for row in c.execute(
+                    "SELECT record_json FROM machine_facts WHERE run_id=? ORDER BY tseq",
+                    (run_id,),
+                )
+            ]
+        assert [(fact["status"], fact["event"], fact.get("principal")) for fact in facts] == [
+            ("decision_requested", None, None),
+            ("ignored", "approve", None),
+            ("decided", "request changes", op._principal_name),
+            ("decision_requested", None, None),
+            ("decision_timed_out", "request changes", "system"),
+            ("decision_requested", None, None),
+            ("decided", "approve", op._principal_name),
+        ]
+        # Cancelling a run withdraws the card it waits at. A retry from an entry an
+        # answer led to hands that entry the answer again.
+        other = op.start_run("order_approval", input={"ticket": 10, "journal": str(journal)})
+        asked(2, other)
+        decide("approve_plan", smaller, "other-1", run=other)
+        asked(4, other)
+        op._machine_host.cancel(other)
+        assert op.get_run(other).status == RunStatus.CANCELLED
+        assert cards(other)["e4.approve_plan"]["state"] == "withdrawn"
+        retried = op._machine_host.retry_from(other, 3)
+        asked(2, retried)
+        assert planned()[-1] == [{"round": 1}, smaller]
+        assert cards(retried)["e2.approve_plan"]["show"] == {"round": 2}
+        # An outside event the decision state has a transition for still leaves it,
+        # and its card is withdrawn.
+        assert op._machine_host.send(retried, "withdrawn", {}, "gone").status == "accepted"
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and op.get_run(retried).status != RunStatus.SUCCESS:
+            time.sleep(0.03)
+        assert op.get_run(retried).status == RunStatus.SUCCESS
+        with op._state_store.transaction() as c:
+            assert MachinesTable.load(c, retried).state == "dropped"
+        assert cards(retried)["e2.approve_plan"]["state"] == "withdrawn"
+    finally:
+        if op is not None:
+            op.close()
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=10)
+        child.stdout.close()
+        child.stdin.close()
 
 
 @pytest.mark.parametrize("loss", ["deleted", "renamed", "syntax", "symbol", "build"])

@@ -433,6 +433,32 @@ def test_machine_instance_is_one_run_with_state_entries_events_and_real_timer(tm
             assert "TYPE" in cli("flow", "list")
             history = json.loads(cli("run", "history", second, "--limit", "1"))
             assert history["items"] and history["next_cursor"] is not None
+            # A decision state is answered like any decision card, by the state's name.
+            ordered = cli(
+                "run",
+                "order_approval",
+                "--input",
+                json.dumps({"ticket": 5, "journal": str(tmp_path / "orders.txt")}),
+            )
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and op.get_run(ordered).waiting_on[1] != 1:
+                time.sleep(0.03)
+            decided = json.loads(
+                cli(
+                    "run",
+                    "decide",
+                    ordered,
+                    "approve_plan",
+                    '{"verdict": "approve", "feedback": "as planned"}',
+                    "--reason",
+                    "fits the budget",
+                    "--idempotency-key",
+                    "cli-decide",
+                )
+            )
+            assert decided["address"] == "decision:e2.approve_plan"
+            assert wait_terminal(op, ordered).status == RunStatus.SUCCESS
+            assert op.get_run_result(ordered) == "1:approve:as planned"
             with grpc.insecure_channel(address) as channel:
                 stub = pb_grpc.OperatorServiceV2Stub(channel)
                 flows = stub.DiscoverFlows(pb.DiscoverFlowsRequestV2())

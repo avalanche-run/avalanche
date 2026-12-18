@@ -6,15 +6,18 @@ second top-level run. Admission and transitions commit before replies/publicatio
 
 from __future__ import annotations
 
+import hashlib
 import heapq
 import logging
 import queue
+import re
 import sqlite3
 import threading
 import time
 from collections import deque
 from concurrent.futures import Future
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from subprocess import TimeoutExpired
 from typing import TYPE_CHECKING, Callable, Literal
@@ -22,19 +25,21 @@ from uuid import uuid4
 
 from pydantic import JsonValue, TypeAdapter
 
-from avalanche.local_waits import WaitRefusalError
+from avalanche.local_waits import WaitReceipt, WaitRefusalError, reviewed_preview
 from avalanche.machine_core import (
     BufferedEvent,
     MachineReactionRun,
     MachineRecord,
     MachineTick,
+    decision_event,
+    decision_timeout_answer,
     first_ticks,
     handled_events,
     reduce_machine,
     retain_inbox,
 )
-from avalanche.machine_host import MachineEventReceipt
-from avalanche.machine_spec import MachineSpec
+from avalanche.machine_host import JsonObject, MachineEventReceipt
+from avalanche.machine_spec import MachineDecisionSpec, MachineSpec, MachineStateSpec
 from avalanche.policies import WaitSpec, event
 from avalanche.results import RunResult
 from avalanche.run_keys import allows_fresh_start, retry_from_refusal
@@ -62,6 +67,7 @@ from .results import encode_workflow_result
 from .source import resolve_live_source
 from .state.machines import (
     ChosenMove,
+    DecisionRecord,
     EntryData,
     HookRunRecord,
     HookStart,
@@ -78,6 +84,8 @@ from .state.machines import (
 from .state.results import RunResultTable
 from .state.run_calls import RunCallsTable
 from .state.runs import RunRequest, RunsTable
+from .state.waits import request_wire
+from .wait_control import WaitControlRequest, WaitControlResponse
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +109,16 @@ class Send:
     payload: JsonValue
     idempotency_key: str
     reply: Future[MachineEventReceipt]
+    queued_at: float = field(default_factory=time.monotonic)
+
+
+@dataclass(frozen=True)
+class Decide:
+    """An answer to a decision state: taken by the machine owner, like a sent event."""
+
+    run_id: str
+    request: WaitControlRequest
+    reply: Future[WaitControlResponse]
     queued_at: float = field(default_factory=time.monotonic)
 
 
@@ -181,6 +199,7 @@ class Stop:
 Command = (
     Start
     | Send
+    | Decide
     | MachineStep
     | StateEntryFinished
     | Retry
@@ -202,6 +221,57 @@ class UnknownRunKeyError(KeyError):
 
     def __str__(self) -> str:
         return str(self.args[0])
+
+
+_ENTRY_ADDRESS = re.compile(r"e([1-9][0-9]*)\.(.+)")
+
+
+def decision_state_address(spec: MachineSpec, address: str) -> tuple[str, int | None] | None:
+    """The decision state a decide address names, and its entry when it gives one.
+
+    ``approve_plan`` names the state's current entry; ``e3.approve_plan`` names one
+    entry exactly. None when the address names no decision state of the machine.
+    """
+    exact = _ENTRY_ADDRESS.fullmatch(address)
+    name, entry = (exact.group(2), int(exact.group(1))) if exact else (address, None)
+    state = spec.states.get(name)
+    return None if state is None or state.decision is None else (name, entry)
+
+
+def names_decision_state(
+    connection: sqlite3.Connection, record: InstanceRecord, address: str, *, live: bool
+) -> bool:
+    """Whether a decide address is for a decision state of the run, not for a step.
+
+    A step of an entry's work can be named like a decision state. While that work
+    runs (``live``) the bare name is the step's unless the machine is at the
+    state, and ``e3.review`` is the state's only when entry 3 was that state.
+    """
+    named = decision_state_address(record.spec, address)
+    if named is None:
+        return False
+    name, entry = named
+    if entry is None:
+        return record.state == name or not live
+    return (
+        entry > record.entry
+        or MachinesTable.entry(connection, record.run_id, entry).state == name
+    )
+
+
+def _digest(value: JsonValue) -> str:
+    return hashlib.sha256(journal_json(value).encode()).hexdigest()
+
+
+def _open_waits(state: MachineStateSpec | None) -> tuple[int, int, int, int, int]:
+    """What a waiting machine waits on, by slot: operator, decision, event, run, sleep."""
+    if state is None:
+        return (0, 0, 1, 0, 0)
+    if state.decision is None:
+        return (0, 0, 1, 0, int(bool(state.timers)))
+    # Its timeout belongs to the decision, as on a step's decision card.
+    outside = len(state.transitions) > len(state.decision.routes)
+    return (0, 1, int(outside), 0, 0)
 
 
 class MachineHost:
@@ -243,6 +313,12 @@ class MachineHost:
     ) -> MachineEventReceipt:
         reply: Future[MachineEventReceipt] = Future()
         self.queue.put(Send(run_id, name, payload, idempotency_key, reply))
+        return reply.result()
+
+    def decide(self, run_id: str, request: WaitControlRequest) -> WaitControlResponse:
+        """Answer a decision state; the reply carries the receipt, the same on a replay."""
+        reply: Future[WaitControlResponse] = Future()
+        self.queue.put(Decide(run_id, request, reply))
         return reply.result()
 
     @staticmethod
@@ -412,9 +488,15 @@ class MachineHost:
         )
 
     def _arm_timers(self, record: InstanceRecord, *, unavailable: bool = False) -> None:
+        state = record.spec.states.get(record.state)
         with self.op._state_store.transaction() as connection:
             timers = MachinesTable.timers(connection, record.run_id, record.entry)
             ticks = MachinesTable.ticks(connection, record.run_id, record.entry)
+            decision_due = (
+                MachinesTable.decision_due(connection, record.run_id, record.entry)
+                if state is not None and state.decision is not None
+                else None
+            )
         self.heap = [entry for entry in self.heap if entry[1] != record.run_id]
         heapq.heapify(self.heap)
         inbox_retry = self._inbox_retries.get(record.run_id)
@@ -440,6 +522,9 @@ class MachineHost:
         # A tick wakes the owner like a deadline; its heap index is the wake-only -1.
         wakes = [(timer.due, timer.timer_index) for timer in timers]
         wakes += [(tick.due, -1) for tick in ticks[:1]]
+        if decision_due is not None:
+            # A decision state's timeout wakes the owner the same way.
+            wakes.append((decision_due, -1))
         for due, index in wakes:
             # Watching owns recovery when enabled; no periodic discovery polling.
             if unavailable and self.op._watcher_thread is not None:
@@ -475,14 +560,7 @@ class MachineHost:
             run.status = status
             run.kind = "machine"
             if status == RunStatus.WAITING:
-                state = record.spec.states.get(record.state)
-                run.open_waits = (
-                    0,
-                    0,
-                    1,
-                    0,
-                    int(state is not None and bool(state.timers)),
-                )
+                run.open_waits = _open_waits(record.spec.states.get(record.state))
                 run.running_outside_wait = 0
             elif status == RunStatus.PENDING:
                 run.open_waits = (0, 0, 0, 0, 0)
@@ -527,8 +605,9 @@ class MachineHost:
             state=record.state,
             entered_at=now,
             catalog_revision=str(self.op.get_catalog().revision),
-            data=EntryData(payload=record.payload),
+            data=EntryData(payload=record.payload, received=record.received),
         )
+        decision = spec.states[record.state].decision
 
         def write(connection: sqlite3.Connection) -> None:
             connection.execute("DELETE FROM run_nodes WHERE run_id=?", (record.run_id,))
@@ -541,6 +620,11 @@ class MachineHost:
                 previous.transition = transition
                 MachinesTable.write_state_entry(connection, record.run_id, previous)
                 MachinesTable.cancel_timers(connection, record.run_id, previous.entry)
+                left = spec.states.get(previous.state)
+                if left is None or left.decision is not None:
+                    # A decision state left another way than by its answer: its
+                    # card is withdrawn. An answered card is closed already.
+                    MachinesTable.close_decisions(connection, record.run_id, previous.entry)
             self._take_way_out(
                 connection,
                 record.run_id,
@@ -594,6 +678,8 @@ class MachineHost:
                         target=timer.target,
                     ),
                 )
+            if decision is not None:
+                self._open_decision(connection, record, decision, now)
 
         self.heap = [entry for entry in self.heap if entry[1] != record.run_id]
         heapq.heapify(self.heap)
@@ -603,6 +689,13 @@ class MachineHost:
             run.topology = WorkflowTopology()
             run.expansions = {}
         self._commit(record, write, RunStatus.PENDING, request=request, release_key=release_key)
+        if decision is not None:
+            # A decision state runs nothing and waits at once, so no command finds
+            # its card before the machine can take the answer.
+            self._finished(
+                StateEntryFinished(record.run_id, record.entry, "success", None, None)
+            )
+            return
         if spec.states[record.state].work is None:
             # No entry hook: nothing starts. The entry ends at once with no outcome
             # and no steps; the machine then waits and the shared rules pick its move.
@@ -623,6 +716,187 @@ class MachineHost:
             self.queue.put(
                 StateEntryFinished(record.run_id, record.entry, "failed", None, None)
             )
+
+    @staticmethod
+    def _open_decision(
+        connection: sqlite3.Connection,
+        record: InstanceRecord,
+        decision: MachineDecisionSpec,
+        now: float,
+    ) -> None:
+        """Store a decision state's waiting card and, with a timeout, its deadline.
+
+        The card waits in the journal like a deadline's, so it survives a restart.
+        With no ``show`` it shows the state's data: what the way in carried, the
+        machine input until a transition carries data.
+        """
+        wait = decision.wait
+        shown = wait.show
+        if shown is None:
+            shown = record.payload
+        if shown is None:
+            shown = RunsTable.read_request(connection, record.run_id).input
+        due = None if wait.timeout_seconds is None else now + wait.timeout_seconds
+        MachinesTable.open_decision(
+            connection,
+            DecisionRecord(
+                run_id=record.run_id, entry=record.entry, state=record.state, due=due
+            ),
+            schema=wait.schema_,
+            prompt=wait.prompt,
+            show=reviewed_preview(shown),
+        )
+        MachinesTable.fact(
+            connection,
+            record.run_id,
+            record.entry,
+            status="decision_requested",
+            source="internal",
+            at=now,
+        )
+
+    def _answer_decision(
+        self,
+        record: InstanceRecord,
+        decision: MachineDecisionSpec,
+        answer: JsonObject,
+        *,
+        principal: str,
+        reason: str,
+        submitted: JsonValue,
+        request: WaitControlRequest | None = None,
+    ) -> WaitControlResponse:
+        """Record the answer of the current decision state: its receipt and its card.
+
+        One write closes the card with the receipt as its audit, stores the receipt
+        for a replay and sets the answer as the entry's outcome; the shared rules
+        then route it. ``request`` is absent when the timeout answers.
+        """
+        route = decision_event(decision, answer)
+        now = time.time()
+        with self.op._state_store.transaction() as connection:
+            card = MachinesTable.decision_card(connection, record.run_id, record.entry)
+        assert card is not None
+        receipt = WaitReceipt(
+            receipt_id=uuid4().hex,
+            run_id=record.run_id,
+            address=f"decision:e{record.entry}.{record.state}",
+            principal=principal,
+            accepted_at=datetime.fromtimestamp(now, UTC),
+            reason=reason,
+            reviewed=card["show"],
+            schema_digest=_digest(decision.wait.schema_),
+            payload_digest=_digest(submitted),
+        )
+        response = WaitControlResponse(receipt=receipt)
+        record.outcome, record.internal_event = answer, route
+
+        def write(connection: sqlite3.Connection) -> None:
+            MachinesTable.close_decisions(
+                connection,
+                record.run_id,
+                record.entry,
+                audit=receipt.model_dump(mode="json"),
+                answer=reviewed_preview(answer),
+                route=route,
+                timed_out=request is None,
+            )
+            if request is not None:
+                connection.execute(
+                    "INSERT INTO wait_receipts VALUES (?, 'decision', ?, ?, ?, ?)",
+                    (
+                        record.run_id,
+                        request.address,
+                        request.idempotency_key,
+                        request_wire(request),
+                        response.model_dump_json(),
+                    ),
+                )
+            MachinesTable.fact(
+                connection,
+                record.run_id,
+                record.entry,
+                status="decided" if request is not None else "decision_timed_out",
+                event=route,
+                receipt_id=receipt.receipt_id,
+                source="external" if request is not None else "timer",
+                principal=principal,
+                at=now,
+            )
+
+        # The answer is durable before the machine moves or the caller hears of it.
+        self._commit(record, write, RunStatus.WAITING)
+        return response
+
+    def _decide(self, command: Decide) -> WaitControlResponse:
+        request = command.request
+        if not request.reason.strip():
+            raise WaitRefusalError("reason_required", 422)
+        if not request.idempotency_key:
+            raise WaitRefusalError("idempotency_key_required", 422)
+        record = self._load(command.run_id)
+        with self.op._state_store.transaction() as connection:
+            replay = connection.execute(
+                "SELECT request_json, response_json FROM wait_receipts WHERE run_id=? "
+                "AND scope='decision' AND address=? AND idempotency_key=?",
+                (record.run_id, request.address, request.idempotency_key),
+            ).fetchone()
+        if replay is not None:
+            if replay["request_json"] != request_wire(request):
+                raise WaitRefusalError("idempotency_conflict", 409)
+            self._drive(record)
+            return WaitControlResponse.model_validate_json(replay["response_json"])
+        if record.phase in {"final", "closed"}:
+            raise WaitRefusalError("run_closed", 409)
+        spec = self._current_spec(record, required=True)
+        assert spec is not None
+        named = decision_state_address(spec, request.address)
+        if named is None:
+            raise WaitRefusalError("not_a_decision", 422)
+        name, exact = named
+        entry = record.entry if exact is None else exact
+        if record.phase == "waiting":
+            with self.op._state_store.transaction() as connection:
+                due = MachinesTable.decision_due(connection, record.run_id, record.entry)
+            if due is not None and due <= time.time():
+                # The timeout passed before this answer: the system's answer stands.
+                self._drive(record)
+                record = self._load(command.run_id)
+        with self.op._state_store.transaction() as connection:
+            card = MachinesTable.decision_card(connection, record.run_id, entry)
+        if entry != record.entry or record.state != name or card is None:
+            # Not where the machine waits now: an entry it left is closed for good,
+            # and a state it is not in takes no answer yet.
+            raise WaitRefusalError(
+                "not_armed"
+                if exact is None or card is None
+                else "already_resolved_or_withdrawn",
+                409,
+            )
+        if card["state"] != "waiting" or record.phase != "waiting":
+            raise WaitRefusalError("already_resolved_or_withdrawn", 409)
+        descriptor, root = self.op._registry.resolve_source(record.machine)
+        try:
+            # The answer is checked once, here, against the model the state declares.
+            answer = validate_native(descriptor, root, "decision", request.payload, state=name)
+        except (MachineDefinitionUnavailableError, FileNotFoundError) as exc:
+            self._definition_unavailable(record, str(exc))
+            raise WaitRefusalError("definition_unavailable", 409) from exc
+        except (MachineValidationProcessError, TimeoutExpired) as exc:
+            # The validator failed, not the answer: nothing is recorded, ask again.
+            raise WaitRefusalError("coordinator_unavailable", 503) from exc
+        assert isinstance(answer, dict)
+        response = self._answer_decision(
+            record,
+            spec.states[name].decision,
+            answer,
+            principal=self.op._principal_name,
+            reason=request.reason,
+            submitted={"outcome": request.payload, "reason": request.reason},
+            request=request,
+        )
+        self._drive(record)
+        return response
 
     @staticmethod
     def _take_way_out(
@@ -797,6 +1071,7 @@ class MachineHost:
         # The last entry's data is the run's current data, also for a run recorded
         # before entries kept theirs.
         payload = source.payload if chosen.data is None else chosen.data.payload
+        received = source.received if chosen.data is None else chosen.data.received
         run_id = f"run_{uuid4().hex[:8]}"
         descriptor = self.op._registry.resolve(source.machine)
         with self.op._lock:
@@ -817,6 +1092,7 @@ class MachineHost:
             entry=1,
             spec=spec,
             payload=payload,
+            received=received,
             retry_of=RetryLink(run_id=source.run_id, entry=number),
         )
         self._enter(record, request=request, release_key=source.run_id, linked=source)
@@ -827,7 +1103,10 @@ class MachineHost:
         """The outside events a state handles: by a transition or by a reaction."""
         declaration = spec.states[state]
         return handled_events(
-            (edge.event for edge in declaration.transitions), declaration.reactions
+            (edge.event for edge in declaration.transitions),
+            declaration.reactions,
+            # The answers of a decision state are given by deciding, never sent.
+            () if declaration.decision is None else declaration.decision.routes,
         )
 
     def _validate_event(self, record: InstanceRecord, name: str, payload: JsonValue) -> None:
@@ -1129,6 +1408,14 @@ class MachineHost:
             last = MachinesTable.reaction_runs(
                 connection, record.run_id, record.entry, before=None, limit=1
             )
+            decision = spec.states[record.state].decision
+            # One more read of the run's wait cards, only while it waits at a
+            # decision state with no answer yet.
+            decision_due = (
+                MachinesTable.decision_due(connection, record.run_id, record.entry)
+                if decision is not None and record.internal_event is None
+                else None
+            )
         # A reloaded definition may have lost a reaction. Its tick is dropped, and
         # an event its last run returned is not routed.
         reactions = spec.states[record.state].reactions
@@ -1149,9 +1436,25 @@ class MachineHost:
         if manual:
             # Fire whichever is next, a deadline or a tick.
             pending = [timer.due for timer in timers[:1]] + [tick.due for tick in ticks[:1]]
+            if decision_due is not None:
+                pending.append(decision_due)
             if not pending:
                 raise ValueError("No pending machine timer")
             now = max(now, min(pending))
+        if decision is not None and decision_due is not None and decision_due <= now:
+            # The timeout passed with no answer: the system gives the declared one,
+            # routed like any answer.
+            answer = decision_timeout_answer(decision)
+            assert answer is not None
+            self._answer_decision(
+                record,
+                decision,
+                answer,
+                principal="system",
+                reason="decision_timeout",
+                submitted=answer,
+            )
+        answered = decision is not None and record.internal_event is not None
         reduction = reduce_machine(
             spec,
             MachineRecord(record.state, record.payload, record.internal_consumed),
@@ -1164,11 +1467,14 @@ class MachineHost:
                 for row in inbox
             ],
             [(timer.due, timer.target) for timer in timers],
-            event(record.internal_event, record.outcome)
+            # A decision state returns its answer, which the shared rules route.
+            record.outcome
+            if decision is not None
+            else event(record.internal_event, record.outcome)
             if record.internal_event
             else record.outcome,
             now,
-            work_done=True,
+            work_done=answered or decision is None,
             ticks=[MachineTick(tick.reaction, tick.due, tick.skipped) for tick in ticks],
             busy_since=last[0].started_at if last else entry.entered_at,
             reaction=last[0].reaction if last else None,
@@ -1227,6 +1533,10 @@ class MachineHost:
                     receipt_id,
                 )
                 return
+            # The answer that leaves a decision state goes on to the next entry.
+            record.received = (
+                record.outcome if answered and transition.source == "internal" else None
+            )
             record.state = reduction.record.state
             record.payload = reduction.record.payload
             record.entry += 1
@@ -1269,13 +1579,7 @@ class MachineHost:
             # including its per-run revision. Rebuild only the timer heap.
             with self.op._lock:
                 run = self.op._runs[record.run_id]
-                expected_waits = (
-                    0,
-                    0,
-                    1,
-                    0,
-                    int(bool(record.spec.states[record.state].timers)),
-                )
+                expected_waits = _open_waits(record.spec.states[record.state])
                 changed = (
                     not restoring
                     or previous_spec != record.spec
@@ -1479,6 +1783,7 @@ class MachineHost:
         record.leaving = None
         record.state = move.target
         record.payload = move.payload
+        record.received = None
         record.entry += 1
         self._enter(
             record,
@@ -1568,9 +1873,18 @@ class MachineHost:
             records = MachinesTable.all(connection)
 
         def next_due(record: InstanceRecord) -> float:
+            state = record.spec.states.get(record.state)
             with self.op._state_store.transaction() as connection:
                 timers = MachinesTable.timers(connection, record.run_id, record.entry)
-            return timers[0].due if timers else float("inf")
+                decision_due = (
+                    MachinesTable.decision_due(connection, record.run_id, record.entry)
+                    if state is not None and state.decision is not None
+                    else None
+                )
+            dues = [timer.due for timer in timers[:1]]
+            if decision_due is not None:
+                dues.append(decision_due)
+            return min(dues, default=float("inf"))
 
         for record in sorted(records, key=next_due):
             if record.leaving is not None and record.phase == "active":
@@ -1598,6 +1912,14 @@ class MachineHost:
                 self._drive(record, catchup=True)
                 continue
             if parked:
+                continue
+            state = record.spec.states.get(record.state)
+            if record.phase == "active" and state is not None and state.decision is not None:
+                # Stopped between entering a decision state and waiting at it:
+                # nothing ran, so it waits now, its card already stored.
+                self._finished(
+                    StateEntryFinished(record.run_id, record.entry, "success", None, None)
+                )
                 continue
             if record.phase == "active":
                 with self.op._state_store.transaction() as connection:
@@ -1860,14 +2182,18 @@ class MachineHost:
                     except Exception as exc:
                         self.op._record_fatal_error(exc)
                 continue
-            self._immediate_reload = isinstance(command, (Send, Retry, Restart, MachineStep))
-            if isinstance(command, (Send, Retry, Restart, MachineStep)):
+            self._immediate_reload = isinstance(
+                command, (Send, Decide, Retry, Restart, MachineStep)
+            )
+            if isinstance(command, (Send, Decide, Retry, Restart, MachineStep)):
                 self._command_queued_at = command.queued_at
             try:
                 match command:
                     case Stop(reply=reply):
                         for _, deferred in self._deferred:
-                            if isinstance(deferred, (Send, Retry, Restart, MachineStep)):
+                            if isinstance(
+                                deferred, (Send, Decide, Retry, Restart, MachineStep)
+                            ):
                                 deferred.reply.set_exception(
                                     RuntimeError("Machine host stopped")
                                 )
@@ -1880,6 +2206,8 @@ class MachineHost:
                         command.reply.set_result(self._retry_from(command))
                     case Send():
                         command.reply.set_result(self._send(command))
+                    case Decide():
+                        command.reply.set_result(self._decide(command))
                     case MachineStep(request=request, reply=reply):
                         if isinstance(request.spec, WaitSpec):
                             self._arm_run_wait(request, reply)
@@ -1942,6 +2270,7 @@ class MachineHost:
 
                             def cancel(connection: sqlite3.Connection) -> None:
                                 MachinesTable.cancel_timers(connection, run_id)
+                                MachinesTable.close_decisions(connection, run_id)
                                 self._stop_ticks(connection, record)
 
                             self._commit(record, cancel, RunStatus.CANCELLED)

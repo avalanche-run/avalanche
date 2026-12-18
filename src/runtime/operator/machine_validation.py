@@ -31,7 +31,7 @@ from .source import resolve_live_source
 
 class ValidationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    op: Literal["key", "input", "event"]
+    op: Literal["key", "input", "event", "decision"]
     root: str
     relative_file: str
     builder: str
@@ -60,7 +60,7 @@ class ValidationResponse(BaseModel):
 def validate_native(
     descriptor: WorkflowDescriptor,
     configured_root: ConfiguredRoot,
-    op: Literal["key", "input", "event"],
+    op: Literal["key", "input", "event", "decision"],
     value: JsonValue,
     *,
     state: str = "",
@@ -145,6 +145,17 @@ def main() -> None:
                     value = build_run_input(workflow.input_type, request.value).model_dump(
                         mode="json"
                     )
+            elif request.op == "decision":
+                # The answer of a decision state, against the model it declares.
+                if not isinstance(builder, Machine):
+                    raise ValueError("Target is not a machine")
+                if request.state not in builder.decisions:
+                    raise ValueError("not_a_decision")
+                value = (
+                    builder.decisions[request.state]
+                    .model_validate_json(wire, strict=True)
+                    .model_dump(mode="json")
+                )
             else:
                 if not isinstance(builder, Machine):
                     raise ValueError("Target is not a machine")
@@ -174,7 +185,8 @@ def main() -> None:
         response = ValidationResponse(error=str(exc), input_invalid=True)
     except ValidationError as exc:
         response = ValidationResponse(
-            error="Invalid event data: " + describe_validation_errors(exc)
+            error=("Invalid answer: " if request.op == "decision" else "Invalid event data: ")
+            + describe_validation_errors(exc)
         )
     except (ValueError, KeyError) as exc:
         response = ValidationResponse(error=str(exc))

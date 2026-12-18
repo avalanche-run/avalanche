@@ -53,6 +53,9 @@ class EntryData(JournalModel):
     """
 
     payload: JsonValue = None
+    # The answer of the decision state the entry was entered from: the entry hook's
+    # first steps receive it after the state's data. Left out when unset.
+    received: JsonValue = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class RetryLink(JournalModel):
@@ -78,6 +81,9 @@ class InstanceRecord(JournalModel):
     internal_event: str | None = None
     internal_consumed: bool = False
     reason: str | None = None
+    # The answer of the decision state this entry was entered from, handed to the
+    # entry hook after the state's data. Left out when unset.
+    received: JsonValue = Field(default=None, exclude_if=lambda value: value is None)
     # Set while the exit hook runs: the move applied when it ends. Left out of the
     # stored record when unset, so records without an exit hook keep their bytes.
     leaving: ChosenMove | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -132,6 +138,25 @@ class TimerRecord(JournalModel):
     target: str
     fired_at: float | None = None
     reason: Literal["due", "catchup", "manual", "cancelled"] | None = None
+
+
+class DecisionRecord(JournalModel):
+    """One entry of a decision state: what its card adds to an ordinary decision card.
+
+    The card is stored with the run's other wait cards as ``e{entry}.{state}``, so
+    it waits across a restart with no coordinator.
+    """
+
+    run_id: str
+    entry: int = Field(ge=1)
+    state: str
+    # When the timeout answers; None waits until answered.
+    due: float | None = None
+    # Once answered: the answer, the route value it left by, and whether the
+    # timeout gave it.
+    answer: JsonValue = None
+    route: str | None = None
+    timed_out: bool = False
 
 
 class TickRecord(JournalModel):
@@ -194,6 +219,8 @@ class FactRecord(JournalModel):
     receipt_id: str | None = None
     source: Literal["external", "internal", "timer"] = "external"
     reason: str | None = None
+    # Who answered a decision state. Left out of every other fact.
+    principal: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 _SNAPSHOT = TypeAdapter(RunSnapshot)
@@ -387,6 +414,94 @@ class MachinesTable:
                 )
 
     @staticmethod
+    def open_decision(
+        connection: sqlite3.Connection,
+        record: DecisionRecord,
+        *,
+        schema: dict[str, JsonValue],
+        prompt: str | None,
+        show: JsonValue,
+    ) -> None:
+        """Store the waiting card of a decision state's entry."""
+        position = connection.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM wait_decisions WHERE run_id=?",
+            (record.run_id,),
+        ).fetchone()[0]
+        card = {
+            "node_id": f"e{record.entry}.{record.state}",
+            "kind": "decision",
+            "state": "waiting",
+            "schema": schema,
+            "audit": None,
+            "prompt": prompt,
+            "show": show,
+            "key": None,
+            "until": record.due,
+            "remaining_seconds": None,
+            "machine_decision": record.model_dump(mode="json"),
+        }
+        connection.execute(
+            "INSERT INTO wait_decisions VALUES (?, ?, ?)",
+            (record.run_id, position, journal_json(card)),
+        )
+
+    @staticmethod
+    def decision_card(
+        connection: sqlite3.Connection, run_id: str, entry: int
+    ) -> dict[str, JsonValue] | None:
+        """The card of the decision state entered as ``entry``; None when it has none."""
+        row = connection.execute(
+            "SELECT card_json FROM wait_decisions WHERE run_id=? "
+            "AND json_extract(card_json, '$.machine_decision.entry')=?",
+            (run_id, entry),
+        ).fetchone()
+        return None if row is None else json.loads(row[0])
+
+    @staticmethod
+    def decision_due(connection: sqlite3.Connection, run_id: str, entry: int) -> float | None:
+        """When the waiting decision state entered as ``entry`` times out, if it does."""
+        card = MachinesTable.decision_card(connection, run_id, entry)
+        return None if card is None or card["state"] != "waiting" else card["until"]
+
+    @staticmethod
+    def close_decisions(
+        connection: sqlite3.Connection,
+        run_id: str,
+        entry: int | None = None,
+        *,
+        audit: dict[str, JsonValue] | None = None,
+        answer: JsonValue = None,
+        route: str | None = None,
+        timed_out: bool = False,
+    ) -> None:
+        """Close the waiting decision cards of a run, or of one of its entries.
+
+        With ``route`` the card is resolved by that answer, with its receipt as
+        ``audit``; without, it is withdrawn: the state was left another way, or the
+        run was cancelled. A card already closed keeps its record.
+        """
+        rows = connection.execute(
+            "SELECT position, card_json FROM wait_decisions WHERE run_id=? "
+            "AND json_type(card_json, '$.machine_decision')='object' "
+            "AND json_extract(card_json, '$.state')='waiting'",
+            (run_id,),
+        ).fetchall()
+        for position, card_json in rows:
+            card = json.loads(card_json)
+            record = DecisionRecord.model_validate(card["machine_decision"])
+            if entry is not None and record.entry != entry:
+                continue
+            card["state"] = "withdrawn" if route is None else "resolved"
+            card["audit"] = audit
+            card["machine_decision"] = record.model_copy(
+                update={"answer": answer, "route": route, "timed_out": timed_out}
+            ).model_dump(mode="json")
+            connection.execute(
+                "UPDATE wait_decisions SET card_json=? WHERE run_id=? AND position=?",
+                (journal_json(card), run_id, position),
+            )
+
+    @staticmethod
     def ticks(
         connection: sqlite3.Connection, run_id: str, entry: int
     ) -> tuple[TickRecord, ...]:
@@ -517,6 +632,7 @@ class MachinesTable:
         receipt_id: str | None = None,
         source: Literal["external", "internal", "timer"] = "external",
         reason: str | None = None,
+        principal: str | None = None,
         at: float,
     ) -> None:
         sequence = connection.execute(
@@ -530,6 +646,7 @@ class MachinesTable:
             receipt_id=receipt_id,
             source=source,
             reason=reason,
+            principal=principal,
         )
         connection.execute(
             "INSERT INTO machine_facts VALUES (?, ?, ?, ?, ?)",

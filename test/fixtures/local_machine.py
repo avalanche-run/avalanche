@@ -1,14 +1,17 @@
 """Real local machine fixture: external event, mapped state entry work and UTC timer."""
 
+import json
 import logging
 import time
 from datetime import timedelta
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, JsonValue
 
 import avalanche as ava
+from avalanche.machine import _decision_state
 
 
 class Ticket(ava.BaseInput):
@@ -95,6 +98,48 @@ def note_machine():
     publishing = ava.state(apply_note, final=True)
     intake.on("submit", payload=Note) >> drafting
     drafting.on("publish", payload=Note) >> publishing
+
+
+class Order(BaseModel):
+    round: int
+
+
+class PlanReview(ava.Event):
+    verdict: Literal["approve", "request changes"]
+    feedback: str = ""
+
+
+@ava.step(emits=("planned",))
+def plan_order(
+    ticket: Ticket, previous: Order | None = None, review: PlanReview | None = None
+) -> ava.Event[Order]:
+    with Path(ticket.journal).open("a") as output:
+        received = [value and value.model_dump(mode="json") for value in (previous, review)]
+        output.write(json.dumps(received) + "\n")
+    return ava.event("planned", Order(round=previous.round + 1 if previous else 1))
+
+
+@ava.step
+def build_order(order: Order, review: PlanReview, ticket: Ticket) -> str:
+    return f"{order.round}:{review.verdict}:{review.feedback}"
+
+
+@ava.machine(input=Ticket, key=("ticket",))
+def order_approval():
+    """A decision state between planning and building: no work, one answer, a timeout."""
+    plan = ava.state(plan_order, initial=True)
+    approve_plan = _decision_state(
+        PlanReview,
+        prompt="Approve this plan?",
+        timeout=timedelta(days=3),
+        on_timeout=PlanReview(verdict="request changes", feedback="No answer in 3 days."),
+    )
+    build = ava.state(build_order, final=True)
+    dropped = ava.state(final=True)
+    plan.on("planned") >> approve_plan
+    approve_plan.on("approve") >> build
+    approve_plan.on("request changes") >> plan
+    approve_plan.on("withdrawn") >> dropped
 
 
 class ArtifactDelivery(BaseModel):
