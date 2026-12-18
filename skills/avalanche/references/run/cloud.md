@@ -51,8 +51,8 @@ The flow slug is the workflow function name, lowercased, with every run of chara
 outside `a-z0-9` replaced by `-`: `price_orders` becomes `price-orders`. Two workflows that
 map to the same slug fail the deploy with `Flow slug collision`.
 
-`delta.toml`, written at the project root by the first successful `delta deploy` or by
-`delta init`. Commit it.
+`delta.toml`, written at the project root by `delta init` (or by the first `delta deploy`
+after a person confirms creation at a terminal). Commit it.
 
 ```toml
 org = "org_..."
@@ -195,8 +195,9 @@ A project that already runs under `ava dev`, deployed and run once:
 ```bash
 uv run delta login                       # done by a person, once
 uv lock && uv sync
+uv run delta init                        # creates the project and delta.toml; commit it
 printf '%s' "$OPENAI_API_KEY" | uv run delta env set OPENAI_API_KEY --secret
-uv run delta deploy                      # first time: creates delta.toml; commit it
+uv run delta deploy
 uv run delta flows list
 RUN=$(uv run delta runs start price-orders --input '{"order_id": "A1", "quantity": 4}')
 uv run delta runs get "$RUN" --json

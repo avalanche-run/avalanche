@@ -9,7 +9,7 @@ Related: [Avalanche Cloud](../run/cloud.md), [templates and sharing](../run/temp
 ## Conventions
 
 - **Sign-in.** `delta login` opens the browser and stores credentials. For scripts, pass a token with `--token` or `DELTA_TOKEN` instead. A token is never read from a config file.
-- **Project binding.** `delta init` (or the first `delta deploy`) writes `delta.toml` at the project root. Commands run inside that folder use its organization and project.
+- **Project binding.** `delta init` (or the first `delta deploy`, after a person confirms creation at a terminal) writes `delta.toml` at the project root. Commands run inside that folder use its organization and project.
 - **Where a setting comes from**, first match wins: the flag, the environment variable, `delta.toml`, the user config file `~/.config/trampoline-ai/delta/config.toml`, the default.
 
 | Setting | Flag | Environment | `delta.toml` key | Default |

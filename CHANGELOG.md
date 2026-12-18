@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the Avalanche Cloud guide in the skill creates the project with
+  `delta init` before storing secrets and deploying.
 - Renamed: the file snapshot a run takes as input or returns, `ava.Workspace`,
   is now `ava.Directory` (`Workspace.from_directory` is `Directory.bind`), and
   `ava run --workspace FIELD=DIR` is `ava run --dir FIELD=DIR`. Named
