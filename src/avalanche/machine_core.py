@@ -15,7 +15,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 
-from .machine_spec import MachineReactionSpec, MachineSpec
+from .machine_host import JsonObject
+from .machine_spec import (
+    MachineDecisionSpec,
+    MachineReactionSpec,
+    MachineSpec,
+    route_event_name,
+)
 from .policies import Event, NonRetryableError
 
 MachineValue = BaseModel | JsonValue
@@ -114,16 +120,49 @@ def consumable_index(inbox: Sequence[BufferedEvent], accepts: Collection[str]) -
 
 
 def handled_events(
-    transitions: Iterable[str], reactions: Iterable[MachineReactionSpec]
+    transitions: Iterable[str],
+    reactions: Iterable[MachineReactionSpec],
+    routes: Collection[str] = (),
 ) -> tuple[str, ...]:
     """The outside events a state handles: those with a transition or with a reaction.
 
     Both kinds are kept in the inbox on entry and taken from it in arrival order.
+    ``routes`` are the route values of a decision state: their transitions are
+    taken only by deciding, so an outside event of such a name is not handled.
     """
     return (
-        *transitions,
+        *(event for event in transitions if event not in routes),
         *(reaction.event for reaction in reactions if reaction.event is not None),
     )
+
+
+def decision_event(decision: MachineDecisionSpec, answer: JsonObject) -> str:
+    """The event an answer leaves a decision state by: the value of its route field.
+
+    Every host routes every answer through this rule, a person's or the timeout's.
+    An answer whose value has no route is refused.
+    """
+    if decision.route not in answer:
+        raise NonRetryableError(f"decision answer has no {decision.route!r} field")
+    value = answer[decision.route]
+    try:
+        name = route_event_name(value)
+    except ValueError as error:
+        raise NonRetryableError(
+            f"decision answer {decision.route}={value!r} has no route"
+        ) from error
+    if name not in decision.routes:
+        raise NonRetryableError(f"decision answer {decision.route}={value!r} has no route")
+    return name
+
+
+def decision_timeout_answer(decision: MachineDecisionSpec) -> JsonObject | None:
+    """The answer a decision state is given, as the system, when its timeout passes.
+
+    The host routes it with ``decision_event`` like a person's answer. None means
+    no timeout answer was declared: the host fails the run with ``decision_timeout``.
+    """
+    return decision.wait.on_timeout
 
 
 def _cron_after(expression: str, time: float) -> float:
@@ -234,8 +273,36 @@ def reduce_machine(
 
     ``reaction`` is the position of the reaction that returned ``outcome``; None
     when the entry hook did. A state with no entry hook has finished its work on entry.
+
+    A decision state runs no work, so it is free from its entry: ``work_done`` says
+    whether it is answered, and ``outcome`` is then the answer as a JSON object, a
+    person's or the timeout's. The answer is the event the state returns
+    (``decision_event``); the move it takes carries no data, so the next state is
+    handed the data the decision state carried. The host hands the answer itself to
+    the next entry. Until it is answered, only an outside event can move the state,
+    and never one named like a route value: those ways out are taken only by deciding.
     """
     declaration = spec.states[record.state]
+    if declaration.decision is not None:
+        answered = None
+        if work_done:
+            if not isinstance(outcome, dict):
+                raise TypeError("the outcome of a decision state is its answer, a JSON object")
+            answered = Event(name=decision_event(declaration.decision, outcome))
+            # The answer has not been considered yet, whatever was asked before it came.
+            record = MachineRecord(record.state, record.payload)
+        return reduce_state(
+            record,
+            inbox,
+            timers,
+            answered,
+            now,
+            final=False,
+            transitions={edge.event: edge.target for edge in declaration.transitions},
+            emits=declaration.decision.routes,
+            work_done=True,
+            routes=declaration.decision.routes,
+        )
     work = declaration.work if reaction is None else declaration.reactions[reaction].work
     return reduce_state(
         record,
@@ -269,6 +336,7 @@ def reduce_state(
     exit_work: str | None = None,
     ticks: Sequence[MachineTick] = (),
     busy_since: float | None = None,
+    routes: Collection[str] = (),
 ) -> MachineReduction:
     """Select the next move of a state that is free, in this order.
 
@@ -285,6 +353,10 @@ def reduce_state(
     transitions as event to target, its reactions, its exit work, and the events
     that the work that just finished (the entry hook or a reaction) may return.
     A host that stores the spec in another form calls this directly.
+
+    For a decision state, ``routes`` are its route values and also its ``emits``:
+    the answer is the event it returns. A route value's transition is taken only
+    that way; an outside event of such a name is not handled (``handled_events``).
 
     Nothing interrupts running work: ``work_done`` is false while the entry hook
     runs, and the host does not ask while a reaction or the exit hook runs. A
@@ -340,7 +412,7 @@ def reduce_state(
                 skipped_ticks=tick.skipped,
             )
         if transition is None and run is None:
-            index = consumable_index(inbox, handled_events(transitions, reactions))
+            index = consumable_index(inbox, handled_events(transitions, reactions, routes))
             if index is not None:
                 event = inbox[index]
                 if event.name in transitions:

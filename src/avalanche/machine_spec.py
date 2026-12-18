@@ -77,10 +77,38 @@ class MachineReactionSpec(BaseModel):
     )
 
 
+def route_event_name(value: JsonValue) -> str:
+    """The event name of one value of a decision's route field.
+
+    A string is its own name; a boolean is ``"true"`` or ``"false"``.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str) and value:
+        return value
+    raise ValueError("a decision is routed by a nonempty string or a boolean")
+
+
+class MachineDecisionSpec(BaseModel):
+    """What makes a state a decision state: its card and how the answer leaves it.
+
+    A decision state runs no work. It shows ``wait`` (a decision: schema, prompt,
+    what to show, timeout and timeout answer) and waits for a typed answer.
+    ``route`` names one field of the answer; ``routes`` are that field's values
+    as event names, each one a transition of the state.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    wait: WaitSpec
+    route: str = Field(min_length=1)
+    routes: tuple[str, ...] = Field(min_length=1)
+
+
 class MachineStateSpec(BaseModel):
     """One state: its entry work, its ways out, and its exit work and reactions.
 
-    The exit work and the reactions are left out of the exported JSON when unset.
+    The exit work, the reactions and the decision are left out of the exported
+    JSON when unset.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -94,6 +122,66 @@ class MachineStateSpec(BaseModel):
     reactions: tuple[MachineReactionSpec, ...] = Field(
         default=(), exclude_if=lambda value: not value
     )
+    decision: MachineDecisionSpec | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+def _decision_state_error(name: str, state: MachineStateSpec) -> str | None:
+    """Why a decision state cannot be loaded, or None. ``state.decision`` is set."""
+    decision = state.decision
+    assert decision is not None
+    wait = decision.wait
+    if wait.kind != "decision":
+        return f"decision state {name} declares a {wait.kind} wait"
+    if state.initial or state.final:
+        return f"decision state {name} cannot be the initial or a final state"
+    if state.work is not None or state.exit_work is not None or state.reactions:
+        return f"decision state {name} runs no work: it takes no hook and no reaction"
+    if state.timers:
+        return (
+            f"decision state {name} takes no deadline: give the decision a timeout "
+            "and a timeout answer"
+        )
+    if wait.approvers is not None or wait.assignees:
+        return f"decision state {name} takes no approvers or assignees"
+    if (
+        wait.show_node_id is not None
+        or wait.map_items is not None
+        or wait.map_source_node_id is not None
+        or wait.map_max_items is not None
+    ):
+        return f"decision state {name} shows a constant or its own data, and is not mapped"
+    if len(set(decision.routes)) != len(decision.routes):
+        return f"decision state {name} has a duplicate route value"
+    properties = wait.schema_.get("properties")
+    if not isinstance(properties, dict) or decision.route not in properties:
+        return (
+            f"decision state {name} is routed by {decision.route!r}, not a field of its answer"
+        )
+    events = {transition.event for transition in state.transitions}
+    for value in decision.routes:
+        if value not in events:
+            return (
+                f"decision state {name} has no transition for the answer "
+                f"{decision.route}={value!r}"
+            )
+    if wait.timeout_seconds is not None and wait.on_timeout is None:
+        return f"decision state {name} has a timeout and no timeout answer: declare on_timeout"
+    if wait.timeout_seconds == 0:
+        return f"decision state {name} has a zero-second timeout; give it a positive one"
+    if wait.on_timeout is not None:
+        answer = wait.on_timeout.get(decision.route)
+        try:
+            routed = route_event_name(answer)
+        except ValueError:
+            routed = None
+        if routed not in decision.routes:
+            return (
+                f"decision state {name} has a timeout answer "
+                f"{decision.route}={answer!r} that no route takes"
+            )
+    return None
 
 
 class MachineMapSpec(MapSpec):
@@ -192,6 +280,10 @@ class MachineSpec(BaseModel):
         if len(set(self.key_fields)) != len(self.key_fields):
             raise ValueError("duplicate machine key fields")
         for name, state in self.states.items():
+            if state.decision is not None:
+                error = _decision_state_error(name, state)
+                if error is not None:
+                    raise ValueError(error)
             if state.work is not None and state.work not in self.work_graphs:
                 raise ValueError(f"unknown work graph for state {name}")
             if state.final and (state.transitions or state.timers):

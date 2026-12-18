@@ -9,15 +9,17 @@ from collections.abc import Callable, Coroutine, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import timedelta
+from enum import Enum
 from functools import update_wrapper
 from types import FrameType
-from typing import overload
+from typing import Literal, get_args, get_origin, overload
 
 from pydantic import BaseModel, JsonValue
 
 from .dag import MapFuture, Node, NodeFuture, Workflow, WorkflowContext, _workflow_context
 from .machine_host import MachineEventReceipt, MachineHost, MachineKey, MachinePayload
 from .machine_spec import (
+    MachineDecisionSpec,
     MachineMapSpec,
     MachineReactionSpec,
     MachineSpec,
@@ -25,7 +27,9 @@ from .machine_spec import (
     MachineTimerSpec,
     MachineTransitionSpec,
     MachineWorkSpec,
+    route_event_name,
 )
+from .policies import Event, WaitSpec
 from .runtime import BaseInput
 from .webhook import Webhook
 
@@ -86,8 +90,8 @@ class State:
     edges: list[tuple[_Arrow, State]] = field(default_factory=list)
     # Reactions, in the order written: the interval, cron expression or event, and
     # the work it runs.
-    reactions: list[tuple[timedelta | str | _OnEvent, Node | Callable[[], Workflow]]] = (
-        field(default_factory=list)
+    reactions: list[tuple[timedelta | str | _OnEvent, Node | Callable[[], Workflow]]] = field(
+        default_factory=list
     )
     # Events given both run= and >> target, refused when the machine is built.
     targeted_reactions: list[str] = field(default_factory=list)
@@ -134,9 +138,7 @@ class State:
             raise ValueError("timer delay must be nonnegative")
         return _Arrow(self, delay=delay)
 
-    def every(
-        self, interval: timedelta | str, *, run: Node | Callable[[], Workflow]
-    ) -> None:
+    def every(self, interval: timedelta | str, *, run: Node | Callable[[], Workflow]) -> None:
         """Run work on a timer while the machine stays in this state.
 
         ``interval`` is a timedelta of at least 1 minute, first run one interval
@@ -187,6 +189,131 @@ def state(
     del frame
     result = State(
         work if on_entry is None else on_entry, initial, final, tuple(defer), on_exit=on_exit
+    )
+    capture.states.append(result)
+    return result
+
+
+@dataclass(eq=False, kw_only=True)
+class _DecisionState(State):
+    """A state that runs no work: it waits for a typed answer and leaves by its value.
+
+    Each value of the answer's route field is an event of the state, so
+    ``gate.on("approve") >> build`` is the way out taken on that answer. Another
+    event is an outside event, as on any state.
+    """
+
+    wait: WaitSpec
+    route: str
+    routes: tuple[str, ...]
+
+    def on(
+        self,
+        name: str,
+        *,
+        payload: type[BaseModel] | None = None,
+        run: Node | Callable[[], Workflow] | None = None,
+    ) -> _Arrow | _Reaction:
+        if run is not None:
+            raise ValueError("a decision state runs no work, so it takes no reaction (run=)")
+        if payload is not None and name in self.routes:
+            raise ValueError(
+                f"{name!r} is an answer of this decision, not an outside event: "
+                "it takes no payload"
+            )
+        return super().on(name, payload=payload)
+
+    def after(self, delay: timedelta) -> _Arrow:
+        raise ValueError(
+            "a decision state takes no after(): give the decision a timeout and on_timeout"
+        )
+
+    def every(self, interval: timedelta | str, *, run: Node | Callable[[], Workflow]) -> None:
+        raise ValueError("a decision state runs no work, so it takes no every()")
+
+
+def _route_values(annotation: object) -> tuple[JsonValue, ...] | None:
+    """The values of an answer field that can route a decision; None when it cannot."""
+    if get_origin(annotation) is Literal:
+        return get_args(annotation)
+    if annotation is bool:
+        return (True, False)
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        return tuple(member.value for member in annotation)
+    return None
+
+
+def _decision_route(outcome: type[Event], route: str | None) -> tuple[str, tuple[str, ...]]:
+    """The route field of a decision's answer and its values as event names."""
+    if route is None:
+        literals = [
+            name
+            for name, info in outcome.model_fields.items()
+            if get_origin(info.annotation) is Literal
+        ]
+        if len(literals) != 1:
+            raise ValueError(
+                f"{outcome.__name__} has {len(literals)} Literal fields: name the field "
+                "that chooses the way out with route="
+            )
+        route = literals[0]
+    if route not in outcome.model_fields:
+        raise ValueError(f"route {route!r} is not a field of {outcome.__name__}")
+    values = _route_values(outcome.model_fields[route].annotation)
+    if values is None:
+        raise ValueError(
+            f"route {route!r} of {outcome.__name__} must be a Literal, an Enum or a bool"
+        )
+    try:
+        routes = tuple(route_event_name(value) for value in values)
+    except ValueError as error:
+        raise ValueError(
+            f"route {route!r} of {outcome.__name__}: every value must be a nonempty "
+            "string or a boolean"
+        ) from error
+    if len(set(routes)) != len(routes):
+        raise ValueError(f"route {route!r} of {outcome.__name__} has two values of one name")
+    return route, routes
+
+
+def _decision_state(
+    outcome: type[Event],
+    *,
+    prompt: str,
+    timeout: timedelta | float | None,
+    route: str | None = None,
+    show: JsonValue | BaseModel = None,
+    on_timeout: Event | None = None,
+) -> _DecisionState:
+    """Declare a decision state: a state that asks for a typed answer and runs no work.
+
+    Entering it shows the card (``prompt``, and ``show`` or else the data the state
+    carries) and waits. The answer is an ``outcome``; the value of its ``route``
+    field, a Literal, an Enum or a bool, names the way out: ``gate.on(value) >>
+    target``, one for every value. ``route`` may be left out when the answer has
+    exactly one Literal field. The next state is handed the data the decision state
+    carried, and its first steps receive the answer after it.
+
+    ``timeout`` is required; None waits until answered. A decision state with a
+    timeout must declare ``on_timeout``, the answer given then, routed like any other.
+    """
+    from .waits import _decision_node
+
+    capture = _capture.get()
+    if capture is None:
+        raise RuntimeError("a decision state must be declared inside an @ava.machine builder")
+    if isinstance(show, NodeFuture):
+        raise TypeError("a decision state shows a constant, or by default its own data")
+    node, _ = _decision_node(
+        outcome, prompt=prompt, timeout=timeout, show=show, on_timeout=on_timeout
+    )
+    field_name, routes = _decision_route(outcome, route)
+    frame = inspect.currentframe()
+    assert frame is not None
+    capture.frame = frame.f_back
+    del frame
+    result = _DecisionState(
+        None, False, False, (), wait=node.spec, route=field_name, routes=routes
     )
     capture.states.append(result)
     return result
@@ -390,6 +517,11 @@ class Machine:
                 exit_work=None
                 if definition.on_exit is None
                 else capture_work(definition.on_exit),
+                decision=MachineDecisionSpec(
+                    wait=definition.wait, route=definition.route, routes=definition.routes
+                )
+                if isinstance(definition, _DecisionState)
+                else None,
             )
             for trigger, _ in definition.reactions:
                 if isinstance(trigger, _OnEvent):
@@ -403,6 +535,9 @@ class Machine:
             # The events the state's own work may return: its entry hook and reactions.
             hooks = [declaration.work, *(reaction.work for reaction in declaration.reactions)]
             emits = {event for hook in hooks if hook is not None for event in specs[hook].emits}
+            if declaration.decision is not None:
+                # The answers of a decision state are the events it returns.
+                emits.update(declaration.decision.routes)
             for transition in declaration.transitions:
                 if transition.event not in all_emits or transition.event in emits:
                     continue
