@@ -1,3 +1,4 @@
+import type { WorkspaceFileEntry, WorkspaceVersion } from "./WorkspaceBrowser";
 import { GrpcWebFetchTransport } from "@protobuf-ts/grpcweb-transport";
 import { base64decode } from "@protobuf-ts/runtime";
 import { RpcError } from "@protobuf-ts/runtime-rpc";
@@ -255,6 +256,21 @@ function mapRunLinks(value: unknown): RunLinks {
 }
 
 export interface OperatorApi {
+  /** A run's workspace versions, oldest first (one per step snapshot; id = step's binding). */
+  listRunWorkspaceVersions?(runId: string, signal?: AbortSignal): Promise<WorkspaceVersion[]>;
+  /** The files of one run workspace version. */
+  listRunWorkspaceFiles?(
+    runId: string,
+    versionId: string,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceFileEntry[]>;
+  /** One file's verified bytes at one run workspace version. */
+  readRunWorkspaceFile?(
+    runId: string,
+    versionId: string,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<Blob>;
   // Optional capabilities. Run IDs address reads; adapters resolve their host's key/scope.
   getMachineInstance?(runId: string, signal?: AbortSignal): Promise<MachineInstance>;
   getMachineHistory?(

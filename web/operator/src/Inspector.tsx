@@ -60,6 +60,7 @@ import { skipLabel } from "./skipLabel";
 import { WorkflowInputInspector } from "./WorkflowInputInspector";
 import type { InputDraft } from "./useInputDraft";
 import { INPUT_NODE_ID } from "./workflowInput";
+import { RunWorkspaceSection } from "./WorkspaceBrowser";
 import { agentCouldNotFinish, errorCodeLabel } from "./stepFailure";
 
 interface InspectorProps {
@@ -1038,6 +1039,14 @@ function AgentAndStepInspector({
           {headerActions}
         </header>
         <StepIntegrationsSection error={node?.status === "failed" ? node.error : undefined} />
+        {run && runId ? (
+          <RunWorkspaceSection
+            api={api}
+            runId={runId}
+            revision={run.summary?.revision}
+            nodeId={nodeId}
+          />
+        ) : null}
         {isAgentNode ? (
           run ? (
             <>

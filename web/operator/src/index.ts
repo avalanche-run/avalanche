@@ -157,3 +157,7 @@ export {
 export type { PriorityField, PriorityFit, PriorityTextField, TextMeasure } from "./priorityFit";
 export { RunListPanel, fitRunRow, runSecondaryText, shortRunId } from "./RunListPanel";
 export type { MachineGraphView } from "./machineGraph";
+// Workspace version view (version list -> file tree -> preview/download) over any source:
+// a run's workspace or a named workspace.
+export { WorkspaceBrowser, runWorkspaceSource, formatBytes } from "./WorkspaceBrowser";
+export type { WorkspaceFileEntry, WorkspaceSource, WorkspaceVersion } from "./WorkspaceBrowser";
