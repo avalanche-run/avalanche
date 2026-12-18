@@ -1618,6 +1618,10 @@ def test_a_real_run_stored_before_the_rename_is_refused_by_name(tmp_path):
     fixture = Path(__file__).parent / "fixtures" / "pre_rename_run"
     shutil.copytree(fixture / "state", tmp_path / "state")
     shutil.copytree(fixture / "flows", tmp_path / "flows")
+    # Git checks files out with the umask (0755/0644); the operator requires an
+    # owner-only store, as the original one was when it was written.
+    for path in [tmp_path / "state", *(tmp_path / "state").rglob("*")]:
+        path.chmod(0o700 if path.is_dir() else 0o600)
     source = (tmp_path / "flows" / "archived.py").read_text()
     run_id = (fixture / "run_id.txt").read_text().strip()
     op = Operator(
