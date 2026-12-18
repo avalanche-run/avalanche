@@ -159,8 +159,8 @@ class JsonPayload(BaseModel):
     payload: JsonValue
 class FilePayload(BaseModel):
     files: list[ava.File]
-class WorkspacePayload(BaseModel):
-    workspace: ava.Workspace
+class DirectoryPayload(BaseModel):
+    directory: ava.Directory
 @ava.step
 def work():
     return "done"
@@ -170,7 +170,7 @@ def events():
     done = ava.state(work, final=True)
     pending.on("github", payload=JsonPayload) >> done
     pending.on("file", payload=FilePayload) >> done
-    pending.on("workspace", payload=WorkspacePayload) >> done
+    pending.on("directory", payload=DirectoryPayload) >> done
 """)
     op = Operator(
         [str(fixture)],
@@ -186,9 +186,9 @@ def events():
             time.monotonic() < deadline and op.get_run(run_id).status is not RunStatus.WAITING
         ):
             time.sleep(0.03)
-        with pytest.raises(ValueError, match="workspace reference is not bound"):
+        with pytest.raises(ValueError, match="directory reference is not bound"):
             op._machine_host.send(
-                run_id, "workspace", {"workspace": {"reference": "ref"}}, "invalid-ref"
+                run_id, "directory", {"directory": {"reference": "ref"}}, "invalid-ref"
             )
         receipt = op._machine_host.send(
             run_id,

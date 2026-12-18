@@ -245,7 +245,7 @@ def test_a_staged_file_removed_from_disk_is_a_storage_error_that_keeps_no_use(tm
     assert not (tmp_path / staged.object_key).parent.exists()
 
 
-def test_claiming_a_file_again_registers_no_new_workspace(tmp_path):
+def test_claiming_a_file_again_registers_no_new_directory(tmp_path):
     staging = InputFileStaging(tmp_path)
     staged = staging.stage("notes.txt", "", b"x")
     registry = Path(tempfile.gettempdir()) / f"avalanche-local-refs-{os.getuid()}"
@@ -256,7 +256,7 @@ def test_claiming_a_file_again_registers_no_new_workspace(tmp_path):
     ]
 
     assert set(registry.iterdir()) == before
-    assert len({file.ref.workspace for file in files}) == 1
+    assert len({file.ref.directory for file in files}) == 1
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores folder permissions")
@@ -280,14 +280,14 @@ def test_an_expired_file_that_cannot_be_removed_does_not_fail_an_upload(tmp_path
 def test_close_waits_for_an_upload_that_is_still_being_written(tmp_path, monkeypatch):
     staging = InputFileStaging(tmp_path)
     writing, finish = threading.Event(), threading.Event()
-    register = input_files.local_workspace
+    register = input_files.local_directory
 
     def slow_register(path):
         writing.set()
         assert finish.wait(5)
         return register(path)
 
-    monkeypatch.setattr(input_files, "local_workspace", slow_register)
+    monkeypatch.setattr(input_files, "local_directory", slow_register)
     upload = threading.Thread(target=staging.stage, args=("notes.txt", "", b"x"))
     upload.start()
     assert writing.wait(5)
@@ -703,9 +703,9 @@ def test_schedule_files_survive_a_restart_and_a_cleared_reference_registry(tmp_p
         stored_input = _flow(operator).schedule_input
     finally:
         operator.close()
-    # A reboot clears the temporary folder that registers local workspaces.
+    # A reboot clears the temporary folder that registers local directories.
     for item in [stored_input["document"], *stored_input["attachments"]]:
-        token = item["ref"]["workspace"].removeprefix("local-ws:v1:")
+        token = item["ref"]["directory"].removeprefix("local-ws:v1:")
         (Path(tempfile.gettempdir()) / f"avalanche-local-refs-{os.getuid()}" / token).unlink()
 
     operator = _file_operator(flows, state_db)

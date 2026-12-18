@@ -34,7 +34,7 @@ def load_example():
 def test_operator_native_calls(tmp_path):
     import time
 
-    from avalanche.references import local_workspace
+    from avalanche.references import local_directory
     from avalanche.results import decode_workflow_result
     from runtime.operator.models import RunStatus
     from runtime.operator.operator import Operator
@@ -44,9 +44,9 @@ def test_operator_native_calls(tmp_path):
     source = tmp_path / "source"
     source.mkdir()
     (source / "data.txt").write_text("native call")
-    tree = local_workspace(source)
-    file = ava.File.from_path(tree.path / "data.txt", workspace=tree)
-    values = {"id": 10, "document": file.model_dump(), "workspace": tree.model_dump()}
+    tree = local_directory(source)
+    file = ava.File.from_path(tree.path / "data.txt", directory=tree)
+    values = {"id": 10, "document": file.model_dump(), "directory": tree.model_dump()}
     op = Operator(
         [str(fixture)],
         watch=False,
@@ -88,7 +88,7 @@ def test_operator_native_calls(tmp_path):
             result = decode_workflow_result(op._get_run_result_payload(run))
             assert result["id"] == 10
             assert result["document"].ref == file.ref
-            assert result["workspace"].reference == tree.reference
+            assert result["directory"].reference == tree.reference
             links = op.run_links(run)["children"]
             assert len(links) == 1 and links[0].created
             assert op.run_links(links[0].child_run_id)["parents"][0].parent_run_id == run
@@ -961,15 +961,15 @@ async def test_machine_run_control_early_events_payloads_and_defer(tmp_path):
     class Amended(BaseModel):
         sha: str
         file: ava.File | None = None
-        tree: ava.Workspace | None = None
+        tree: ava.Directory | None = None
 
     entered, release = asyncio.Event(), asyncio.Event()
     received: list[str] = []
-    from avalanche.references import local_workspace
+    from avalanche.references import local_directory
 
     (tmp_path / "payload.txt").write_text("retained event bytes")
-    tree = local_workspace(tmp_path)
-    file = ava.File.from_path(tree.path / "payload.txt", workspace=tree)
+    tree = local_directory(tmp_path)
+    file = ava.File.from_path(tree.path / "payload.txt", directory=tree)
 
     effects: set[str] = set()
 
@@ -1079,23 +1079,23 @@ async def test_machine_run_control_early_events_payloads_and_defer(tmp_path):
         ticket=90,
         journal=str(tmp_path / "entries"),
         document=file,
-        workspace=ava.Workspace.from_path(source),
+        directory=ava.Directory.from_path(source),
     )
     instance = await fixture.artifact_approval.test_async(ticket)
     identity = instance.handle.run_id
-    delivery_workspace = local_workspace(source)
+    delivery_directory = local_directory(source)
     await instance.asend(
-        "artifacts", fixture.ArtifactDelivery(document=file, workspace=delivery_workspace)
+        "artifacts", fixture.ArtifactDelivery(document=file, directory=delivery_directory)
     )
-    assert instance.input.workspace.path != source
+    assert instance.input.directory.path != source
     await instance.asend("approved")
     assert instance.handle.run_id == identity and instance.handle.done()
     assert instance.host.flow_runs[0].handle.result().model_dump() == {
         "text": "retained event bytes:capturedxxx",
         "counts": [1, 2, 3],
     }
-    assert (instance.input.workspace.path / "data.txt").read_text() == "capturedxxxx"
-    assert (delivery_workspace.path / "data.txt").read_text() == "captured"
+    assert (instance.input.directory.path / "data.txt").read_text() == "capturedxxxx"
+    assert (delivery_directory.path / "data.txt").read_text() == "captured"
     assert instance.host.flow_runs[0].input.document.ref == file.ref
 
 

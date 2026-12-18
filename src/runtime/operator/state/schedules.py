@@ -217,11 +217,11 @@ class ScheduleState:
         refers to would not outlive its owner, so it is refused with
         :class:`ScheduleInputFileError`.
         """
-        referenced = _file_workspaces(run_input)
+        referenced = _file_directories(run_input)
         with self._store.transaction() as connection:
             previous = SchedulesTable.read(connection, workflow_id)
             previous_files = () if previous is None else previous.input_files
-            owned = {item.workspace_reference for item in (*previous_files, *input_files)}
+            owned = {item.directory_reference for item in (*previous_files, *input_files)}
             foreign = referenced - owned
             if foreign:
                 raise ScheduleInputFileError(
@@ -229,7 +229,7 @@ class ScheduleState:
                     f"{', '.join(sorted(foreign))}. Attach them as input_files instead."
                 )
             kept = tuple(
-                item for item in previous_files if item.workspace_reference in referenced
+                item for item in previous_files if item.directory_reference in referenced
             )
             SchedulesTable.write_input(
                 connection,
@@ -253,8 +253,8 @@ class ScheduleInputFileError(ValueError):
     """Schedule input refers to a file the schedule cannot keep."""
 
 
-def _file_workspaces(value: JsonValue) -> set[str]:
-    """Workspace references of every ``ava.File`` wire value inside schedule input.
+def _file_directories(value: JsonValue) -> set[str]:
+    """Directory references of every ``ava.File`` wire value inside schedule input.
 
     An ``ava.File`` wire value carries ``kind: "file"`` and a ``version``, the same
     tag workflow results use, and must be a valid file reference. Other objects,
@@ -262,14 +262,14 @@ def _file_workspaces(value: JsonValue) -> set[str]:
     input.
     """
     if isinstance(value, list):
-        return {reference for item in value for reference in _file_workspaces(item)}
+        return {reference for item in value for reference in _file_directories(item)}
     if not isinstance(value, dict):
         return set()
     if value.get("kind") == "file" and "version" in value:
         try:
-            return {File.model_validate(value).ref.workspace}
+            return {File.model_validate(value).ref.directory}
         except ValidationError as exc:
             raise ScheduleInputFileError(
                 f"Schedule input holds an invalid ava.File value: {exc}"
             ) from exc
-    return {reference for item in value.values() for reference in _file_workspaces(item)}
+    return {reference for item in value.values() for reference in _file_directories(item)}

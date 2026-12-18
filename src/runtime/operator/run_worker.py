@@ -42,7 +42,7 @@ from avalanche.integrations.providers import CatalogBindings, install_catalog_bi
 from avalanche.machine import Machine
 from avalanche.mapping import NodesExpanded
 from avalanche.policies import Event, failure_code
-from avalanche.references import local_run_workspace
+from avalanche.references import local_run_directory
 from avalanche.reruns import (
     NotReusableStepOutput,
     PlannedRerun,
@@ -517,14 +517,14 @@ def _run_worker(
 
         if planned_rerun is not None:
             assert rerun_provider is not None
-            # Steps edit the run's workspace in place; a rerun starts from the
-            # workspace as its reused steps left it.
-            rerun_provider.seed_run_workspace(
+            # Steps edit the run's directory in place; a rerun starts from the
+            # directory as its reused steps left it.
+            rerun_provider.seed_run_directory(
                 (
                     SavedStepOutput(slug=step.slug, run_id=step.source_run_id)
                     for step in planned_rerun.plan.reused
                 ),
-                local_run_workspace(run_id).path,
+                local_run_directory(run_id).path,
             )
         _put_run_event(event_queue, {"type": "running", "timestamp": time.monotonic()})
         from .machine_steps import MachineStepPending

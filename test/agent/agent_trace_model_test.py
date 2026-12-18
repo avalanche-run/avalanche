@@ -254,14 +254,14 @@ def test_file_evidence_records_the_reference_without_bytes_or_host_paths(tmp_pat
     source = tmp_path / "docs" / "a.txt"
     source.parent.mkdir()
     source.write_bytes(b"hello")
-    workspace = ava.Workspace.from_directory(tmp_path, reference="shared/reports")
-    file = ava.File.from_path(source, content_type="text/plain", workspace=workspace)
+    directory = ava.Directory.bind(tmp_path, reference="shared/reports")
+    file = ava.File.from_path(source, content_type="text/plain", directory=directory)
 
     evidence = file_input_evidence(file)
 
     assert evidence.model_dump() == {
         "kind": "file",
-        "workspace": "shared/reports",
+        "directory": "shared/reports",
         "path": "docs/a.txt",
         "name": "a.txt",
         "content_type": "text/plain",
@@ -279,10 +279,10 @@ def test_file_evidence_of_an_unbound_reference_uses_its_recorded_digest(tmp_path
     assert file_input_evidence(unbound).sha256 == hashlib.sha256(b"hello").hexdigest()
 
 
-def test_reference_workspace_evidence_keeps_the_reference_not_the_path(tmp_path):
-    workspace = ava.Workspace.from_directory(tmp_path, reference="shared/reports")
+def test_reference_directory_evidence_keeps_the_reference_not_the_path(tmp_path):
+    directory = ava.Directory.bind(tmp_path, reference="shared/reports")
 
-    assert file_input_evidence(workspace).model_dump() == {
-        "kind": "workspace_reference",
+    assert file_input_evidence(directory).model_dump() == {
+        "kind": "directory_reference",
         "reference": "shared/reports",
     }

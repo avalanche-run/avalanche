@@ -71,7 +71,7 @@ export interface RunResultTarget {
 /**
  * The display form of a shared run result (`{"version": 1, "value": ...}`, the
  * codec every host uses): scalars, lists and dicts become plain JSON, a tuple a
- * list, and a File, Workspace or data frame its immutable reference object. Never
+ * list, and a File, Directory or data frame its immutable reference object. Never
  * bytes or rows.
  */
 export function decodeRunResultValue(encoded: unknown, path = "result"): JsonValue {
@@ -96,7 +96,7 @@ export function decodeRunResultValue(encoded: unknown, path = "result"): JsonVal
       return result;
     }
     case "file":
-    case "workspace":
+    case "directory":
     case "frame":
       return parseJsonValue(value, path);
     default:

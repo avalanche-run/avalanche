@@ -39,15 +39,15 @@ fields win); a step runtime of another kind replaces the default entirely.
 | Built-in tools | Python sandbox, `predict()` sub-model calls | Claude Code tools you list in `builtin_tools` (none by default) | `"filesystem"`, `"shell"` sandbox tools (none by default) |
 | `ava.File` input | Yes, with a host-mount backend | Yes (path) | Yes (attached; also a path with sandbox tools) |
 | `ava.File` output | Yes, with a host-mount backend | Yes | Yes (text files only without sandbox tools) |
-| `ava.Workspace` | Input, read-only, with a host-mount backend | One input and/or output, edited in place | One input and/or output, needs `builtin_tools` |
-| File field types | `ava.File`/`ava.Workspace` may be nested, e.g. `list[ava.File \| None]` | Exactly `ava.File`, `list[ava.File]`, `ava.Workspace` | Exactly `ava.File`, `list[ava.File]`, `ava.Workspace` |
+| `ava.Directory` | Input, read-only, with a host-mount backend | One input and/or output, edited in place | One input and/or output, needs `builtin_tools` |
+| File field types | `ava.File`/`ava.Directory` may be nested, e.g. `list[ava.File \| None]` | Exactly `ava.File`, `list[ava.File]`, `ava.Directory` | Exactly `ava.File`, `list[ava.File]`, `ava.Directory` |
 | Cost in trace | Yes | Yes | No (tokens only) |
 | Narration (`run_summary`) | — | `narrate=True` | `narrate=True` |
 
 ## How to choose
 
 - Data-heavy work (many records, long documents, tables, computing over inputs): `PredictRLM`. Inputs are variables in a Python sandbox, not prompt text, so size is not limited by the context window.
-- Work in a folder of files (code, reports) with read/edit/shell tools: `ClaudeAgent` with `builtin_tools` and an `ava.Workspace` input, or `OpenAIAgent` with `builtin_tools=["filesystem", "shell"]`.
+- Work in a folder of files (code, reports) with read/edit/shell tools: `ClaudeAgent` with `builtin_tools` and an `ava.Directory` input, or `OpenAIAgent` with `builtin_tools=["filesystem", "shell"]`.
 - Agent Skills (`skills=[...]`): `ClaudeAgent` or `OpenAIAgent`.
 - A plain tool-calling agent with a short prompt: `ClaudeAgent` or `OpenAIAgent`, picked by which provider the user has.
 - A model that is neither Claude nor OpenAI, or two models (strong planner, cheap reader): `PredictRLM` with `lm` and `sub_lm`.
@@ -110,13 +110,13 @@ Types are strict: `max_iterations="3"` is a validation error.
 
 ### Files
 
-`ava.File` and `ava.Workspace` fields need a backend that can mount host folders. The default
+`ava.File` and `ava.Directory` fields need a backend that can mount host folders. The default
 `"jspi"` sandbox cannot: the step fails with `The JSPI backend does not support host directory mounts`.
 Use `interpreter=ava.agent.DirectPythonBackend()` (runs the code as host Python, no isolation) or `sandbox_backend="sbx"`.
 With `DirectPythonBackend`, do not type a signature input field with a Pydantic model: every turn then
 fails inside the agent's code with `NameError: name '<Model>' is not defined`. Type the field `dict`
 (or `list[dict]`) and pass `model.model_dump(mode="json")`. The default sandbox takes model fields.
-Workspace inputs are mounted read-only; file outputs are written to a folder the agent is given.
+Directory inputs are mounted read-only; file outputs are written to a folder the agent is given.
 
 ### PredictRLM's own skills
 
@@ -181,7 +181,7 @@ are combined with what Avalanche sets; any other replaces Avalanche's value.
 - Authentication is the CLI's: a `claude` login, `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), or `ANTHROPIC_API_KEY`.
 - The Claude Code CLI bundled with the SDK package is used; it must be installed wherever the step runs.
 - Step tools are served as an in-process MCP server named `avalanche` (`mcp__avalanche__<tool>`); they are always allowed.
-- Working folder: the step's `ava.Workspace` input, edited in place; otherwise a temporary folder. At most one workspace input.
+- Working folder: the step's `ava.Directory` input, edited in place; otherwise a temporary folder. At most one directory input.
 - File inputs are given as paths and read in place; file outputs are written to a fresh output folder.
 - Building a `ClaudeAgent` needs neither the SDK nor the CLI; a workflow that declares one imports and publishes without the extra.
 
@@ -212,8 +212,8 @@ ava.runtimes.OpenAIAgent(model=None, max_turns=None, builtin_tools=(), system_pr
 ### Specifics
 
 - Reads `OPENAI_API_KEY` (and `OPENAI_BASE_URL`) from the environment of the process that runs the step.
-- With `builtin_tools`, the agent works in a local sandbox rooted at the step's `ava.Workspace` input (edited in place), else a temporary folder. On Linux its commands are not confined.
-- An `ava.Workspace` input or output requires `builtin_tools`: `AgentStepError: OpenAIAgent works in an ava.Workspace only through its sandbox tools; set builtin_tools to ['filesystem'], ['shell'] or both`.
+- With `builtin_tools`, the agent works in a local sandbox rooted at the step's `ava.Directory` input (edited in place), else a temporary folder. On Linux its commands are not confined.
+- An `ava.Directory` input or output requires `builtin_tools`: `AgentStepError: OpenAIAgent works in an ava.Directory only through its sandbox tools; set builtin_tools to ['filesystem'], ['shell'] or both`.
 - File inputs are attached to the message (images as images, others as files). File outputs: with sandbox tools, files the model wrote; without, text files returned as name plus content.
 - Tool parameters and outputs must fit OpenAI strict JSON schemas, else `AgentStepError: OpenAIAgent sends tool arguments and answers as OpenAI strict JSON schemas, which cannot express this step's types`.
 - Reserved tool names: `apply_patch`, `view_image` (filesystem), `exec_command`, `write_stdin` (shell), `load_skill`, `read_skill_file` (when the step has skills).
@@ -281,7 +281,7 @@ def summarize_three_ways():
 - `runtime=` takes an instance, not a name: `TypeError: ava.agent_step runtime must be an agent runtime such as ava.runtimes.PredictRLM(...), not str`.
 - Use only model ids the user gave you or that their provider documents. Model strings differ: PredictRLM takes `"provider/model"`, Claude and OpenAI take the bare id.
 - A misspelt `ClaudeAgent`/`OpenAIAgent` option fails at declaration when the SDK is installed (`ClaudeAgent got unknown options ['effortt']`), and only when the step runs otherwise. A misspelt `PredictRLM` option always fails only at the first run.
-- `ClaudeAgent(system_prompt=...)` is rejected: `ClaudeAgent does not take 'system_prompt': the step's instructions are the system prompt; add to it with system_prompt_append, ...`. Same for `output_format` and `cwd` (use an `ava.Workspace` input).
+- `ClaudeAgent(system_prompt=...)` is rejected: `ClaudeAgent does not take 'system_prompt': the step's instructions are the system prompt; add to it with system_prompt_append, ...`. Same for `output_format` and `cwd` (use an `ava.Directory` input).
 - `ava.agent.Skill` on PredictRLM fails when the step runs: `agent step '...' runs on PredictRLM, which does not support ava.agent.Skill yet`.
 - Missing extra fails when the step runs: `needs the Claude Agent SDK: install avalanche-ai[claude]` / `needs the OpenAI Agents SDK: install avalanche-ai[openai]`.
 - Keys must be in the environment of the process that runs the step (the operator or worker), not only in the shell that submits the run.
@@ -300,6 +300,6 @@ def summarize_three_ways():
 - [agent-steps.md](agent-steps.md): the step, the signature, retries.
 - [tools-and-skills.md](tools-and-skills.md): what each runtime does with tools and skills.
 - [evaluations.md](evaluations.md): traces, tokens and cost.
-- [inputs-and-files.md](inputs-and-files.md): `ava.File`, `ava.Workspace`.
+- [inputs-and-files.md](inputs-and-files.md): `ava.File`, `ava.Directory`.
 - [../run/local.md](../run/local.md): where steps run and which environment they see.
 - [../guides/choose-a-feature.md](../guides/choose-a-feature.md)

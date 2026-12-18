@@ -1,9 +1,10 @@
-"""The local host's named workspaces: a content-addressed store plus a SQLite version log.
+"""The local host's workspaces: a content-addressed store plus a SQLite version log.
 
-Layout, inside the host's workspace store (``<state dir>/workspaces/named/``):
+Layout, inside the host's store (``<state dir>/workspaces/workspaces/``); stores
+written before the rename (``named/``) are not read:
 
 - ``objects/<sha256>``: file contents, shared by every version that has them.
-- ``named.sqlite``: one row per workspace and one per version. A version row
+- ``workspaces.sqlite``: one row per workspace and one per version. A version row
   holds the version's file map. Inserting ``(slug, n+1)`` under the primary
   key is the compare-and-swap that publishes a version.
 - ``mounts/<token>/``: one private copy per step attempt, removed afterwards.
@@ -31,30 +32,30 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from .named_workspaces import (
+from .directory import safe_relative_path
+from .references import local_workspace_root
+from .workspace import (
     MAX_PUBLISH_ATTEMPTS,
     FileState,
     MergeConflict,
-    NamedWorkspace,
-    NamedWorkspaceConflictError,
-    NamedWorkspaceContendedError,
+    Workspace,
+    WorkspaceConflictError,
+    WorkspaceContendedError,
     WorkspaceNotFound,
-    has_named_workspace_host,
+    has_workspace_host,
     merge_path_maps,
-    named_workspace_host,
     validate_slug,
+    workspace_host,
 )
-from .references import local_workspace_root
-from .workspace import safe_relative_path
 
-NAMED_FOLDER = "named"
+WORKSPACES_FOLDER = "workspaces"
 _SCHEMA = """
-CREATE TABLE IF NOT EXISTS named_workspaces (
+CREATE TABLE IF NOT EXISTS workspaces (
     slug TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS named_workspace_versions (
-    slug TEXT NOT NULL REFERENCES named_workspaces(slug),
+CREATE TABLE IF NOT EXISTS workspace_versions (
+    slug TEXT NOT NULL REFERENCES workspaces(slug),
     version INTEGER NOT NULL,
     parent_version INTEGER,
     files TEXT NOT NULL,
@@ -112,11 +113,11 @@ def _clone(source: Path, target: Path) -> None:
     shutil.copyfile(source, target)
 
 
-class LocalNamedWorkspaceStore:
-    """Named workspaces kept by one local host (operator or embedded run)."""
+class LocalWorkspaceStore:
+    """Workspaces kept by one local host (operator or embedded run)."""
 
     def __init__(self, root: Path | None = None):
-        self.root = root if root is not None else local_workspace_root() / NAMED_FOLDER
+        self.root = root if root is not None else local_workspace_root() / WORKSPACES_FOLDER
         self.objects = self.root / "objects"
         self.mounts = self.root / "mounts"
         for folder in (self.root, self.objects, self.mounts):
@@ -128,13 +129,13 @@ class LocalNamedWorkspaceStore:
                 import fcntl
 
                 fcntl.flock(lock, fcntl.LOCK_EX)
-            with closing(sqlite3.connect(self.root / "named.sqlite", timeout=60)) as db:
+            with closing(sqlite3.connect(self.root / "workspaces.sqlite", timeout=60)) as db:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.executescript(_SCHEMA)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self.root / "named.sqlite", timeout=60)) as db:
+        with closing(sqlite3.connect(self.root / "workspaces.sqlite", timeout=60)) as db:
             with db:
                 yield db
 
@@ -143,8 +144,8 @@ class LocalNamedWorkspaceStore:
     def list_workspaces(self) -> list[WorkspaceRecord]:
         with self._connect() as db:
             rows = db.execute(
-                "SELECT w.slug, w.created_at, MAX(v.version) FROM named_workspaces w "
-                "JOIN named_workspace_versions v ON v.slug = w.slug "
+                "SELECT w.slug, w.created_at, MAX(v.version) FROM workspaces w "
+                "JOIN workspace_versions v ON v.slug = w.slug "
                 "GROUP BY w.slug ORDER BY w.slug"
             ).fetchall()
         return [WorkspaceRecord(slug, created, head) for slug, created, head in rows]
@@ -153,12 +154,12 @@ class LocalNamedWorkspaceStore:
         for record in self.list_workspaces():
             if record.slug == validate_slug(slug):
                 return record
-        raise WorkspaceNotFound(f"named_workspace_not_found: {slug!r}")
+        raise WorkspaceNotFound(f"workspace_not_found: {slug!r}")
 
     def head(self, slug: str) -> int | None:
         with self._connect() as db:
             (head,) = db.execute(
-                "SELECT MAX(version) FROM named_workspace_versions WHERE slug = ?", (slug,)
+                "SELECT MAX(version) FROM workspace_versions WHERE slug = ?", (slug,)
             ).fetchone()
         return head
 
@@ -168,7 +169,7 @@ class LocalNamedWorkspaceStore:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT version, parent_version, created_at, created_by, merged, file_count, "
-                "size_bytes FROM named_workspace_versions WHERE slug = ? ORDER BY version DESC",
+                "size_bytes FROM workspace_versions WHERE slug = ? ORDER BY version DESC",
                 (slug,),
             ).fetchall()
         return [
@@ -180,11 +181,11 @@ class LocalNamedWorkspaceStore:
         """The files of ``version``, in UTF-8 path order."""
         with self._connect() as db:
             row = db.execute(
-                "SELECT files FROM named_workspace_versions WHERE slug = ? AND version = ?",
+                "SELECT files FROM workspace_versions WHERE slug = ? AND version = ?",
                 (slug, version),
             ).fetchone()
         if row is None:
-            raise WorkspaceNotFound(f"named_workspace_not_found: {slug!r} version {version}")
+            raise WorkspaceNotFound(f"workspace_not_found: {slug!r} version {version}")
         files = {path: StoredFile(*entry) for path, entry in json.loads(row[0]).items()}
         return dict(sorted(files.items(), key=lambda item: item[0].encode()))
 
@@ -196,7 +197,7 @@ class LocalNamedWorkspaceStore:
     def file_path(self, slug: str, version: int, path: str) -> tuple[StoredFile, Path]:
         entry = self.files(slug, version).get(safe_relative_path(path))
         if entry is None:
-            raise WorkspaceNotFound(f"named_workspace_not_found: {path!r} at version {version}")
+            raise WorkspaceNotFound(f"workspace_not_found: {path!r} at version {version}")
         return entry, self.blob(entry.sha256)
 
     # --- Writes ----------------------------------------------------------------
@@ -206,14 +207,14 @@ class LocalNamedWorkspaceStore:
         validate_slug(slug)
         with self._connect() as db:
             inserted = db.execute(
-                "INSERT OR IGNORE INTO named_workspaces VALUES (?, ?)", (slug, _now())
+                "INSERT OR IGNORE INTO workspaces VALUES (?, ?)", (slug, _now())
             ).rowcount
             if not inserted:
                 if exist_ok:
                     return
-                raise FileExistsError(f"named_workspace_exists: {slug!r}")
+                raise FileExistsError(f"workspace_exists: {slug!r}")
             db.execute(
-                "INSERT INTO named_workspace_versions VALUES (?, 0, NULL, '{}', ?, ?, 0, 0, 0)",
+                "INSERT INTO workspace_versions VALUES (?, 0, NULL, '{}', ?, ?, 0, 0, 0)",
                 (slug, _now(), json.dumps(created_by)),
             )
 
@@ -244,7 +245,7 @@ class LocalNamedWorkspaceStore:
         """Publish ``ours`` (edited from ``base_version``) as the next version.
 
         Merges with concurrent versions using Delta's per-path rules; raises
-        :class:`NamedWorkspaceConflictError` or :class:`NamedWorkspaceContendedError`.
+        :class:`WorkspaceConflictError` or :class:`WorkspaceContendedError`.
         """
         base = self.files(slug, base_version) if base_version >= 0 else {}
         candidate, parent, merged = ours, base_version, False
@@ -252,7 +253,7 @@ class LocalNamedWorkspaceStore:
             try:
                 with self._connect() as db:
                     db.execute(
-                        "INSERT INTO named_workspace_versions "
+                        "INSERT INTO workspace_versions "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             slug,
@@ -279,15 +280,15 @@ class LocalNamedWorkspaceStore:
                 sizes = {f.sha256: f.size_bytes for f in (*theirs.values(), *ours.values())}
                 result = merge_path_maps(_states(base), _states(ours), _states(theirs))
                 if isinstance(result, MergeConflict):
-                    conflict = NamedWorkspaceConflictError(slug, result.path, result.reason)
+                    conflict = WorkspaceConflictError(slug, result.path, result.reason)
                     raise conflict from None
                 candidate = {
                     p: StoredFile(s.sha256, s.executable, sizes[s.sha256])
                     for p, s in result.items()
                 }
                 parent, merged = head, True
-        raise NamedWorkspaceContendedError(
-            f"named_workspace_contended: {slug!r} lost {MAX_PUBLISH_ATTEMPTS} publish attempts"
+        raise WorkspaceContendedError(
+            f"workspace_contended: {slug!r} lost {MAX_PUBLISH_ATTEMPTS} publish attempts"
         )
 
     def materialize(
@@ -318,7 +319,7 @@ def _states(files: dict[str, StoredFile]) -> dict[str, FileState]:
 
 
 def _scan(
-    store: LocalNamedWorkspaceStore,
+    store: LocalWorkspaceStore,
     root: Path,
     loaded: dict[str, tuple[int, int, StoredFile]],
 ) -> dict[str, StoredFile]:
@@ -326,7 +327,7 @@ def _scan(
     for folder, dirnames, filenames in os.walk(root):
         for name in (*dirnames, *filenames):
             if (Path(folder) / name).is_symlink():
-                raise ValueError(f"Named workspaces cannot hold symlinks: {name!r}")
+                raise ValueError(f"Workspaces cannot hold symlinks: {name!r}")
         for name in filenames:
             path = Path(folder) / name
             relative = path.relative_to(root).as_posix()
@@ -348,35 +349,35 @@ def _scan(
 
 @dataclass
 class _Mount:
-    handle: NamedWorkspace
+    handle: Workspace
     folder: Path
     loaded: dict[str, tuple[int, int, StoredFile]]
     create: bool
 
 
 @dataclass
-class LocalNamedWorkspaceAttempt:
-    """The named workspaces one local step attempt loaded."""
+class LocalWorkspaceAttempt:
+    """The workspaces one local step attempt loaded."""
 
     created_by: dict[str, str]
-    store: LocalNamedWorkspaceStore | None = None
+    store: LocalWorkspaceStore | None = None
     mounts: dict[tuple[str, int | None], _Mount] = field(default_factory=dict)
 
-    def load(self, slug: str, version: int | None, *, create: bool) -> NamedWorkspace:
+    def load(self, slug: str, version: int | None, *, create: bool) -> Workspace:
         key = (slug, version)
         if key in self.mounts:
             return self.mounts[key].handle
         if self.store is None:
-            self.store = LocalNamedWorkspaceStore()
+            self.store = LocalWorkspaceStore()
         head = self.store.head(slug)
         if head is None and not create:
             raise WorkspaceNotFound(
-                f"named_workspace_not_found: {slug!r} (create it with `ava workspaces create "
+                f"workspace_not_found: {slug!r} (create it with `ava workspaces create "
                 f"{slug}` or load it with create=True)"
             )
         loaded_version = version if version is not None else (head if head is not None else 0)
         if head is not None and loaded_version > head:
-            raise WorkspaceNotFound(f"named_workspace_not_found: {slug!r} version {version}")
+            raise WorkspaceNotFound(f"workspace_not_found: {slug!r} version {version}")
         read_only = version is not None
         folder = self.store.mounts / uuid4().hex / slug
         folder.mkdir(mode=0o700, parents=True)
@@ -385,7 +386,7 @@ class LocalNamedWorkspaceAttempt:
             if head is not None
             else {}
         )
-        handle = NamedWorkspace.bound(slug, loaded_version, folder, read_only=read_only)
+        handle = Workspace.bound(slug, loaded_version, folder, read_only=read_only)
         self.mounts[key] = _Mount(handle, folder, loaded, create)
         return handle
 
@@ -418,17 +419,17 @@ class LocalNamedWorkspaceAttempt:
 
 
 @contextmanager
-def local_named_workspace_attempt(created_by: dict[str, str]) -> Iterator[None]:
-    """Give one local step attempt named workspaces, unless its host installed its own.
+def local_workspace_attempt(created_by: dict[str, str]) -> Iterator[None]:
+    """Give one local step attempt workspaces, unless its host installed its own.
 
     The body's success publishes; an exception (failure or skip) publishes nothing.
     """
-    if has_named_workspace_host():
+    if has_workspace_host():
         yield
         return
-    attempt = LocalNamedWorkspaceAttempt(created_by=created_by)
+    attempt = LocalWorkspaceAttempt(created_by=created_by)
     try:
-        with named_workspace_host(attempt):
+        with workspace_host(attempt):
             yield
         attempt.commit()
     finally:

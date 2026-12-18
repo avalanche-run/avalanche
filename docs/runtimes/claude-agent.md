@@ -136,7 +136,7 @@ Avalanche fills some options for every call. How yours combine with them:
 | `skills` | A list is added after the step's skills. `"all"` replaces them. |
 | `system_prompt` | Rejected with `ValueError`: the step's instructions are the system prompt. Use `system_prompt_append`, or `system_prompt_preset="claude_code"` to put Claude Code's own system prompt first. |
 | `output_format` | Rejected with `ValueError`: the signature's outputs define Claude's answer. |
-| `cwd` | Rejected with `ValueError`: give the step an `ava.Workspace` input to choose the folder Claude works in. |
+| `cwd` | Rejected with `ValueError`: give the step an `ava.Directory` input to choose the folder Claude works in. |
 | Any other option | Yours replaces Avalanche's value. |
 
 Replacing `setting_sources` or `strict_mcp_config` gives up the isolation
@@ -336,7 +336,7 @@ The session starting, with the tools Claude can use:
 | `signature` outputs | The JSON schema Claude must answer with, plus a required `run_summary` string when `narrate` is on. |
 | `inputs` | The prompt: one instruction line, then the inputs as JSON. |
 | `ava.File` inputs | Read where they are, without copies. The prompt gives each file's path, relative when it is inside the working folder. Folders outside it are added to the folders Claude may access. |
-| `ava.Workspace` input | The working folder. At most one. Without one, Claude works in an empty temporary folder. |
+| `ava.Directory` input | The working folder. At most one. Without one, Claude works in an empty temporary folder. |
 | `tools` | Offered to Claude as `mcp__avalanche__<name>`. |
 | `skills` | Written for this call only into a temporary Claude Code plugin named `avalanche`, removed when the call ends. Claude sees each as `avalanche:<name>` with its description and loads it with the `Skill` tool. When a skill has files and neither `builtin_tools` nor the SDK option `tools` enables `Read`, `Read` is added, and every read outside the plugin folder is denied, in every permission mode. A `Read` you enable yourself keeps its usual scope; listing it only in the SDK option `allowed_tools` does not lift the limit. |
 | `invocation_id`, `step_name` | Not sent. |
@@ -361,7 +361,7 @@ result, and the trace records it in the call's `error`.
 
 | `common.kind` | Claude |
 | --- | --- |
-| `run.started` | Sent before the CLI starts. `model` is the `model` setting, `None` when the CLI chooses; `inputs` are the step's inputs, files and workspaces by reference. |
+| `run.started` | Sent before the CLI starts. `model` is the `model` setting, `None` when the CLI chooses; `inputs` are the step's inputs, files and directories by reference. |
 | `prompt.sent` | Sent after the session ends, read from the Claude CLI's session transcript, where the CLI records each model request it makes. It holds the whole system prompt, Claude Code's own included with `system_prompt_preset="claude_code"`; the first message with the context the CLI adds to it, such as its environment notes and the signed-in account's email; and every tool with its input schema (the step's answer is the `StructuredOutput` tool). The CLI names the transcript to a `UserPromptSubmit` hook. A CLI that records no requests sends no `prompt.sent`; one that records the first request in a form Avalanche does not know fails the step. |
 | `tool.started` | Claude asked for a tool. `turn` is the turn that asked. |
 | `tool.finished` | The tool's result reached Claude. `turn` is the turn that asked; `error` is set when the tool failed. |
@@ -381,7 +381,7 @@ Sent once the session has ended and its outputs, if any, are built.
 
 | Final event | Claude |
 | --- | --- |
-| `trace_finished` | The session returned a result. `outputs` is Claude's JSON answer without `run_summary`, with `ava.File` outputs as file references and `ava.Workspace` outputs by reference (see [file and workspace values](../agent-runtime-contract.md#file-and-workspace-values)). `outputs` is `None` when the header's `status` is `"failed"`, or when turning the answer into outputs failed, for example a file path outside the output folder; the step then raises. |
+| `trace_finished` | The session returned a result. `outputs` is Claude's JSON answer without `run_summary`, with `ava.File` outputs as file references and `ava.Directory` outputs by reference (see [file and directory values](../agent-runtime-contract.md#file-and-directory-values)). `outputs` is `None` when the header's `status` is `"failed"`, or when turning the answer into outputs failed, for example a file path outside the output folder; the step then raises. |
 | `trace_unavailable` | The call was cancelled, no Claude CLI was found, the SDK raised, or the CLI ended without a result. |
 
 The final event of the call above:
@@ -439,8 +439,8 @@ Claude's JSON answer, validated against the signature.
 
 | Output type | Claude |
 | --- | --- |
-| `ava.File`, `list[ava.File]` | Claude writes the files in a fresh folder in the run workspace, `.outputs/<step>/<attempt>/<call>/`, and answers with their paths. Avalanche returns them as `ava.File` references. |
-| `ava.Workspace` | Left out of the schema Claude answers with. Avalanche fills it with the working folder's contents at the end. |
+| `ava.File`, `list[ava.File]` | Claude writes the files in a fresh folder in the run directory, `.outputs/<step>/<attempt>/<call>/`, and answers with their paths. Avalanche returns them as `ava.File` references. |
+| `ava.Directory` | Left out of the schema Claude answers with. Avalanche fills it with the working folder's contents at the end. |
 
 Other output types that hold files, such as a model with an `ava.File` field,
 are rejected.

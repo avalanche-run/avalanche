@@ -780,7 +780,7 @@ class Shout(ava.Signature):
 
 
 @pytest.mark.asyncio
-async def test_file_outputs_are_written_in_the_run_workspace(scripted, tmp_path):
+async def test_file_outputs_are_written_in_the_run_directory(scripted, tmp_path):
     model = scripted(
         _answer(
             shouted={"name": "shout.txt", "content": "QUIET WORDS"},
@@ -788,11 +788,11 @@ async def test_file_outputs_are_written_in_the_run_workspace(scripted, tmp_path)
         )
     )
     (tmp_path / "run").mkdir()
-    workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
+    directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
     observed = []
     with (
         capture_agent_evidence(observed.append, errors="raise"),
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
     ):
         result = await ava.Agent(signature=Shout, step_name="shout", runtime=OpenAIAgent())(
             text="quiet words"
@@ -814,11 +814,11 @@ async def test_file_outputs_are_written_in_the_run_workspace(scripted, tmp_path)
 async def test_a_file_output_must_be_a_plain_file_name(scripted, tmp_path, name):
     scripted(_answer(shouted={"name": name, "content": "x"}, extras=[]))
     (tmp_path / "run").mkdir()
-    workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
+    directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
     observed = []
     with (
         capture_agent_evidence(observed.append, errors="raise"),
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
         pytest.raises(AgentOutputError, match="'shouted' is not a usable file"),
     ):
         await ava.Agent(signature=Shout, step_name="shout", runtime=OpenAIAgent())(text="x")
@@ -831,11 +831,11 @@ async def test_a_file_output_must_be_a_plain_file_name(scripted, tmp_path, name)
 async def test_an_answer_without_a_file_output_fails_after_the_final_event(scripted, tmp_path):
     scripted(_answer(extras=[]))
     (tmp_path / "run").mkdir()
-    workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
+    directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
     observed = []
     with (
         capture_agent_evidence(observed.append, errors="raise"),
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
         pytest.raises(AgentOutputError, match="'shouted' is not a usable file"),
     ):
         await ava.Agent(signature=Shout, step_name="shout", runtime=OpenAIAgent())(text="x")
@@ -861,25 +861,25 @@ class Attachment(BaseModel):
     file: ava.File
 
 
-class WorkspaceInput(ava.Signature):
-    folder: ava.Workspace = ava.InputField()
+class DirectoryInput(ava.Signature):
+    folder: ava.Directory = ava.InputField()
     answer: str = ava.OutputField()
 
 
-class TwoWorkspaces(ava.Signature):
-    first: ava.Workspace = ava.InputField()
-    second: ava.Workspace = ava.InputField()
+class TwoDirectories(ava.Signature):
+    first: ava.Directory = ava.InputField()
+    second: ava.Directory = ava.InputField()
     answer: str = ava.OutputField()
 
 
-class WorkspaceInModelInput(ava.Signature):
-    folders: list[ava.Workspace] = ava.InputField()
+class DirectoryInModelInput(ava.Signature):
+    folders: list[ava.Directory] = ava.InputField()
     answer: str = ava.OutputField()
 
 
-class WorkspaceOutput(ava.Signature):
+class DirectoryOutput(ava.Signature):
     question: str = ava.InputField()
-    folder: ava.Workspace = ava.OutputField()
+    folder: ava.Directory = ava.OutputField()
 
 
 class FileInModelInput(ava.Signature):
@@ -895,15 +895,15 @@ class OptionalFileOutput(ava.Signature):
 @pytest.mark.parametrize(
     ("signature", "inputs", "builtin_tools", "match"),
     [
-        (WorkspaceInput, {"folder": ava.Workspace()}, (), "sandbox tools"),
-        (WorkspaceOutput, {"question": "q"}, (), "sandbox tools"),
+        (DirectoryInput, {"folder": ava.Directory()}, (), "sandbox tools"),
+        (DirectoryOutput, {"question": "q"}, (), "sandbox tools"),
         (
-            TwoWorkspaces,
-            {"first": ava.Workspace(), "second": ava.Workspace()},
+            TwoDirectories,
+            {"first": ava.Directory(), "second": ava.Directory()},
             ("shell",),
             "at most one",
         ),
-        (WorkspaceInModelInput, {"folders": []}, ("shell",), "typed exactly"),
+        (DirectoryInModelInput, {"folders": []}, ("shell",), "typed exactly"),
         (
             FileInModelInput,
             {"attachment": Attachment(file=ava.File.from_path(Path(__file__)))},
@@ -913,10 +913,10 @@ class OptionalFileOutput(ava.Signature):
         (OptionalFileOutput, {"question": "q"}, (), "typed exactly"),
     ],
     ids=[
-        "workspace-input-without-sandbox",
-        "workspace-output-without-sandbox",
-        "two-workspaces",
-        "workspace-in-model-input",
+        "directory-input-without-sandbox",
+        "directory-output-without-sandbox",
+        "two-directories",
+        "directory-in-model-input",
         "file-in-model-input",
         "optional-file-output",
     ],
@@ -1066,25 +1066,25 @@ def _shell(command: str, *, call_id: str) -> ModelStep:
 
 
 class Edit(ava.Signature):
-    """Write notes.txt into the workspace."""
+    """Write notes.txt into the directory."""
 
-    workspace: ava.Workspace = ava.InputField()
+    directory: ava.Directory = ava.InputField()
     document: ava.File = ava.InputField()
-    edited: ava.Workspace = ava.OutputField()
+    edited: ava.Directory = ava.OutputField()
     note: str = ava.OutputField()
 
 
 @pytest.mark.asyncio
-async def test_the_sandbox_edits_a_workspace_in_place_and_returns_it(
+async def test_the_sandbox_edits_a_directory_in_place_and_returns_it(
     scripted, tmp_path, monkeypatch
 ):
-    # The SDK would keep its own snapshot of the workspace under the state folder.
+    # The SDK would keep its own snapshot of the directory under the state folder.
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     folder = tmp_path / "notes"
     folder.mkdir()
     (folder / "existing.txt").write_text("kept")
     (folder / "draft.txt").write_text("draft")
-    workspace = ava.Workspace.from_directory(folder, reference="notes")
+    directory = ava.Directory.bind(folder, reference="notes")
     patch = "*** Begin Patch\n*** Add File: notes.txt\n+written by the agent\n*** End Patch\n"
     model = scripted(
         _shell("cat existing.txt", call_id="call-1"),
@@ -1097,7 +1097,7 @@ async def test_the_sandbox_edits_a_workspace_in_place_and_returns_it(
             signature=Edit,
             step_name="edit",
             runtime=OpenAIAgent(model=MODEL, builtin_tools=["filesystem", "shell"]),
-        )(workspace=workspace, document=ava.File.from_path(folder / "draft.txt"))
+        )(directory=directory, document=ava.File.from_path(folder / "draft.txt"))
 
     assert (folder / "notes.txt").read_text() == "written by the agent"
     assert sorted(path.name for path in folder.iterdir()) == [
@@ -1117,7 +1117,7 @@ async def test_the_sandbox_edits_a_workspace_in_place_and_returns_it(
     prompt = json.loads(call.input[0]["content"][0]["text"].split("\n\n", 1)[1])
     # A file inside the sandbox is named by its path there, and still attached.
     assert prompt["document"] == "attachment 1: draft.txt, at draft.txt"
-    assert prompt["workspace"].startswith("the sandbox workspace")
+    assert prompt["directory"].startswith("the sandbox directory")
 
     shell, edit = (turn.tool_calls[0] for turn in result.trace.turns[:2])
     assert (shell.name, shell.arguments) == ("exec_command", {"cmd": "cat existing.txt"})
@@ -1138,20 +1138,20 @@ class Report(ava.Signature):
 
 
 @pytest.mark.asyncio
-async def test_a_workspace_output_without_an_input_is_the_run_workspace(scripted, tmp_path):
+async def test_a_directory_output_without_an_input_is_the_run_directory(scripted, tmp_path):
     scripted(_shell("touch a.txt && ln -s a.txt link.txt", call_id="call-1"), _answer())
     (tmp_path / "run").mkdir()
-    workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
-    with ava.file_reference_context(workspace, attempt="attempt-1"):
+    directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
+    with ava.file_reference_context(directory, attempt="attempt-1"):
         result = await ava.Agent(
-            signature=WorkspaceOutput,
+            signature=DirectoryOutput,
             step_name="folder",
             runtime=OpenAIAgent(model=MODEL, builtin_tools=["shell"]),
         )(question="?")
 
-    # The agent worked in the run's workspace and returned it by reference, links included.
+    # The agent worked in the run's directory and returned it by reference, links included.
     returned = next(
-        value for value in vars(result.outputs).values() if isinstance(value, ava.Workspace)
+        value for value in vars(result.outputs).values() if isinstance(value, ava.Directory)
     )
     assert returned.reference == "snapshot:run"
     assert (tmp_path / "run" / "a.txt").is_file()
@@ -1177,8 +1177,8 @@ async def test_sandbox_file_outputs_are_files_the_model_writes(scripted, tmp_pat
 
     model = scripted(ModelStep.respond(write_files), ModelStep.respond(answer))
     (tmp_path / "run").mkdir()
-    workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
-    with ava.file_reference_context(workspace, attempt="attempt-1"):
+    directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
+    with ava.file_reference_context(directory, attempt="attempt-1"):
         result = await ava.Agent(
             signature=Report,
             step_name="report",
@@ -1329,11 +1329,11 @@ async def test_live_openai_reads_a_file_input_and_writes_a_file_output(tmp_path)
 
     (tmp_path / "note.txt").write_text("quiet words")
     (tmp_path / "run").mkdir()
-    workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
+    directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
     agent = ava.Agent(
         signature=Upper, step_name="upper", runtime=OpenAIAgent(model=LIVE_MODEL, max_turns=4)
     )
-    with ava.file_reference_context(workspace, attempt="attempt-1"):
+    with ava.file_reference_context(directory, attempt="attempt-1"):
         result = await agent(document=ava.File.from_path(tmp_path / "note.txt"))
 
     assert result.outputs.shouted.read_bytes().decode().strip() == "QUIET WORDS"
@@ -1356,12 +1356,12 @@ async def test_live_openai_uses_a_step_skill_and_reads_its_file(tmp_path):
 
 @_LIVE
 @pytest.mark.asyncio
-async def test_live_openai_edits_a_workspace_in_its_sandbox(tmp_path):
+async def test_live_openai_edits_a_directory_in_its_sandbox(tmp_path):
     class Tidy(ava.Signature):
-        """In the workspace, rename todo.txt to done.txt and add the line "checked" at its
+        """In the directory, rename todo.txt to done.txt and add the line "checked" at its
         end. Answer with the number of lines done.txt has."""
 
-        workspace: ava.Workspace = ava.InputField()
+        directory: ava.Directory = ava.InputField()
         lines: int = ava.OutputField()
 
     (tmp_path / "todo.txt").write_text("write tests\nship\n")
@@ -1371,7 +1371,7 @@ async def test_live_openai_edits_a_workspace_in_its_sandbox(tmp_path):
         runtime=OpenAIAgent(
             model=LIVE_MODEL, max_turns=8, builtin_tools=["filesystem", "shell"]
         ),
-    )(workspace=ava.Workspace.from_directory(tmp_path, reference="todo"))
+    )(directory=ava.Directory.bind(tmp_path, reference="todo"))
 
     assert not (tmp_path / "todo.txt").exists()
     # The model may leave a blank line before the one it adds.

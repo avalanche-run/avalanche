@@ -16,12 +16,12 @@ iff the major matches and the worker's minor is not older
 
 The worker-side surface Delta uses, private names included: the `avalanche.dag`
 binding hooks called by Delta's flow executor, `resolve_step_signature`,
-`BaseContext`/`BaseInput`, reference rebinding, `File`/`Workspace` JSON shapes,
+`BaseContext`/`BaseInput`, reference rebinding, `File`/`Directory` JSON shapes,
 agent steps and evidence, operator discovery and its cache, `LocalExecutor`, and
 the operator proto.
 
 PredictRLM has no separate number. Delta reaches it only through Avalanche
-(`avalanche.agent.DirectPythonBackend`, agent evidence, `Workspace`/`File`), and
+(`avalanche.agent.DirectPythonBackend`, agent evidence, `Directory`/`File`), and
 Avalanche keeps its `predict-rlm` range to one minor. A PredictRLM change Delta
 would notice needs an Avalanche protocol bump.
 
@@ -59,7 +59,7 @@ A deployment built on 3.1 runs unchanged on a 3.2 worker. A deployment built on
 3.2 needs a 3.2 worker: an older worker's Avalanche fails `ava.skip` as an
 ordinary error. On Delta, a skipped step's report carries `skip_reason`, the
 scheduler records the step as skipped (never retried, never a run failure, its
-workspace writes kept as for a success), and a step reading its output binds it
+directory writes kept as for a success), and a step reading its output binds it
 with the same rule as the local operator (`avalanche.skips.bind_skipped_inputs`).
 
 ## Protocol 3.3: state hooks and reactions in the machine spec

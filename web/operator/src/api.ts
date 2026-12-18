@@ -256,16 +256,16 @@ function mapRunLinks(value: unknown): RunLinks {
 }
 
 export interface OperatorApi {
-  /** A run's workspace versions, oldest first (one per step snapshot; id = step's binding). */
-  listRunWorkspaceVersions?(runId: string, signal?: AbortSignal): Promise<WorkspaceVersion[]>;
-  /** The files of one run workspace version. */
-  listRunWorkspaceFiles?(
+  /** A run's directory versions, oldest first (one per step snapshot; id = step's binding). */
+  listRunDirectoryVersions?(runId: string, signal?: AbortSignal): Promise<WorkspaceVersion[]>;
+  /** The files of one run directory version. */
+  listRunDirectoryFiles?(
     runId: string,
     versionId: string,
     signal?: AbortSignal,
   ): Promise<WorkspaceFileEntry[]>;
-  /** One file's verified bytes at one run workspace version. */
-  readRunWorkspaceFile?(
+  /** One file's verified bytes at one run directory version. */
+  readRunDirectoryFile?(
     runId: string,
     versionId: string,
     path: string,
@@ -331,7 +331,7 @@ export interface OperatorApi {
   fireNextMachineTimer?(runId: string): Promise<void>;
   /**
    * The accepted typed result of a run, a machine state entry or one step (of a state entry),
-   * in display form (File/Workspace as their references). Rejects while there is
+   * in display form (File/Directory as their references). Rejects while there is
    * no accepted result yet.
    */
   getRunResult?(

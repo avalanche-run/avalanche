@@ -40,7 +40,7 @@ else only when a row below says so.
 | Log lines per step | `print`, `logging`, or `log=ava.Logger()` | Captured per step on the operator. | [python-steps](../building-blocks/python-steps.md) |
 | Structured data between steps | Pydantic models as outputs | Saved as JSON, reusable by reruns. | [python-steps](../building-blocks/python-steps.md) |
 | A file in or out (PDF, CSV, report) | `ava.File` | Passed by reference; bytes never travel in outputs. | [inputs-and-files](../building-blocks/inputs-and-files.md) |
-| A folder several steps or agents work in | `ava.Workspace` | One folder per run, kept with the run. | [inputs-and-files](../building-blocks/inputs-and-files.md) |
+| A folder several steps or agents work in | `ava.Directory` | One folder per run, kept with the run. | [inputs-and-files](../building-blocks/inputs-and-files.md) |
 | Rows as Arrow or Polars tables | `avalanche.model_frame` (`dataframes` extra) | Converts lists of models; not a step output type. | [inputs-and-files](../building-blocks/inputs-and-files.md) |
 | A typed, validated run result | `@ava.workflow(output=Model)` | Parents calling it get that type; the returned step must never be skipped. | [workflows](../building-blocks/workflows.md) |
 
@@ -137,7 +137,7 @@ else only when a row below says so.
 | `tools=`, `skills=`, `PredictRLM(skills=)` | Tools give the agent something to call (all runtimes). Agent Skills are instructions and files loaded when the task matches (Claude, OpenAI). PredictRLM skills are always-on guidance, sandbox packages and tools (PredictRLM only). | [tools-and-skills](../building-blocks/tools-and-skills.md), [runtimes](../building-blocks/runtimes.md) |
 | `PredictRLM`, `ClaudeAgent`, `OpenAIAgent` | `PredictRLM` for large inputs and computing over data, for a model that is neither Claude nor OpenAI, for a strong model plus a cheap reader, and for a scripted key-free test. `ClaudeAgent` or `OpenAIAgent` for work in a folder with file and shell tools, for Agent Skills, and for a short tool-calling task. | [runtimes](../building-blocks/runtimes.md) |
 | `input=`, `context=`, `ava.RunContext` | `input=` is the caller's business data (forms, triggers, keys). `context=` is the caller's settings around the run. `ava.RunContext` is filled by the host: `run_id`, `node_id`, `step_key`, `rerun`. | [inputs-and-files](../building-blocks/inputs-and-files.md), [python-steps](../building-blocks/python-steps.md) |
-| Model field, `ava.File`, `ava.Workspace` | Model fields for small structured values. `ava.File` for one document, image or export. `ava.Workspace` for many files, or files several steps edit. Never bytes, base64 or long text in an output. | [inputs-and-files](../building-blocks/inputs-and-files.md) |
+| Model field, `ava.File`, `ava.Directory` | Model fields for small structured values. `ava.File` for one document, image or export. `ava.Directory` for many files, or files several steps edit. Never bytes, base64 or long text in an output. | [inputs-and-files](../building-blocks/inputs-and-files.md) |
 | `ava dev`, `ava operator`, Avalanche Cloud | `ava dev` to write and check workflows. `ava operator` for a long-lived service you host (no access control; flow runs that are running or waiting do not survive a restart). Cloud for managed, durable runs shared with a team (private preview). | [local](../run/local.md), [self-hosting](../run/self-hosting.md), [cloud](../run/cloud.md) |
 
 ## See also

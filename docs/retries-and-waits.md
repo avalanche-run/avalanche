@@ -78,7 +78,7 @@ non-key input. A machine call returns only when the instance closes, not when
 one state entry finishes.
 
 Success uses the shared `RunResult` codec and restores the target's declared
-output model. File and Workspace values stay references, not copied bytes.
+output model. File and Directory values stay references, not copied bytes.
 Failure stops dependent steps: `child_run_failed`, `child_run_cancelled`, or
 `child_run_timeout`, each including the child run ID. Timeout leaves the child
 running. Self waits and cycles are refused before parking with

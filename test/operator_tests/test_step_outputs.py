@@ -41,7 +41,7 @@ import polars as pl
 from pydantic import BaseModel, Field
 
 import avalanche as ava
-from avalanche.references import local_workspace
+from avalanche.references import local_directory
 
 
 class Report(BaseModel):
@@ -105,18 +105,18 @@ def a_nested_file() -> list[dict[str, Report]]:
 
 
 @ava.source
-def a_workspace() -> ava.Workspace:
+def a_directory() -> ava.Directory:
     root = Path(tempfile.mkdtemp())
     (root / "inner").mkdir()
     (root / "inner" / "tree.txt").write_text("tree content")
-    return local_workspace(root)
+    return local_directory(root)
 
 
 @ava.source
-def a_captured_workspace() -> ava.Workspace:
+def a_captured_directory() -> ava.Directory:
     root = Path(tempfile.mkdtemp())
     (root / "captured.txt").write_text("captured content")
-    return ava.Workspace.from_path(root)
+    return ava.Directory.from_path(root)
 
 
 @ava.source(num_returns=2)
@@ -128,8 +128,8 @@ def two_values() -> tuple[int, str]:
 def with_files():
     a_file()
     a_nested_file()
-    a_workspace()
-    a_captured_workspace()
+    a_directory()
+    a_captured_directory()
     two_values()
 
 
@@ -155,7 +155,7 @@ def sometimes_linked(item: int):
     root = Path(tempfile.mkdtemp())
     (root / "target.txt").write_text("target")
     (root / "link").symlink_to(root / "target.txt")
-    return local_workspace(root)
+    return local_directory(root)
 
 
 @ava.workflow
@@ -313,7 +313,7 @@ def test_a_value_json_cannot_hold_fails_its_run_as_on_delta(flows, state_db):
         operator.close()
 
 
-def test_files_and_workspaces_are_copied_and_verified_on_load(flows, state_db):
+def test_files_and_directories_are_copied_and_verified_on_load(flows, state_db):
     operator = _operator(flows, state_db)
     try:
         run = _run(operator, "with_files")
@@ -332,16 +332,16 @@ def test_files_and_workspaces_are_copied_and_verified_on_load(flows, state_db):
         assert nested[0]["report"]["title"] == "h"
         assert attachment["sha256"] == hashlib.sha256(b"nested content").hexdigest()
 
-        workspace = TypeAdapter(ava.Workspace).validate_json(
-            _load_json(provider, run, "a_workspace")
+        directory = TypeAdapter(ava.Directory).validate_json(
+            _load_json(provider, run, "a_directory")
         )
-        copy = bind_references(workspace, provider)
+        copy = bind_references(directory, provider)
         assert (copy.path / "inner" / "tree.txt").read_text() == "tree content"
         assert state_db.parent in copy.path.parents
 
         captured = bind_references(
-            TypeAdapter(ava.Workspace).validate_json(
-                _load_json(provider, run, "a_captured_workspace")
+            TypeAdapter(ava.Directory).validate_json(
+                _load_json(provider, run, "a_captured_directory")
             ),
             provider,
         )

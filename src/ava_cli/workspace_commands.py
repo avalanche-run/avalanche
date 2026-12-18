@@ -1,4 +1,4 @@
-"""``ava workspaces``: the local operator's named workspaces, read from its store.
+"""``ava workspaces``: the local operator's workspaces, read from its store.
 
 Works with or without a running operator: the store lives in ``workspaces/named/``
 beside the state database.
@@ -14,29 +14,29 @@ from pathlib import Path
 from ava_cli.table_commands import TableCommandError, _print_json, _print_rows, _state_database
 from runtime.operator.state.cli import add_state_db_argument
 
-WORKSPACES_HELP = "list, create and download named workspaces"
+WORKSPACES_HELP = "list, create and download workspaces"
 WORKSPACES_DESCRIPTION = (
-    "Named workspaces are versioned folders shared across runs. Step code loads one "
-    "with ava.Workspace.named(slug); a successful step that changed it publishes the "
+    "Workspaces are versioned folders shared across runs. Step code loads one "
+    "with ava.Workspace.load(slug); a successful step that changed it publishes the "
     "next version. These commands read the local operator's store beside its state "
     "database."
 )
 
 
 def _store(args: argparse.Namespace):
-    from avalanche.local_named_workspaces import NAMED_FOLDER, LocalNamedWorkspaceStore
-    from runtime.operator.run_workspaces import WORKSPACE_FOLDER_NAME
+    from avalanche.local_workspaces import WORKSPACES_FOLDER, LocalWorkspaceStore
+    from runtime.operator.run_directories import WORKSPACE_FOLDER_NAME
 
     database = _state_database(args.state_db)
-    return LocalNamedWorkspaceStore(database.parent / WORKSPACE_FOLDER_NAME / NAMED_FOLDER)
+    return LocalWorkspaceStore(database.parent / WORKSPACE_FOLDER_NAME / WORKSPACES_FOLDER)
 
 
 def add_workspace_commands(workspaces: argparse.ArgumentParser) -> None:
     commands = workspaces.add_subparsers(
         dest="workspaces_command", metavar="COMMAND", required=True
     )
-    listing = commands.add_parser("list", help="list named workspaces and their head version")
-    create = commands.add_parser("create", help="create an empty named workspace (version 0)")
+    listing = commands.add_parser("list", help="list workspaces and their head version")
+    create = commands.add_parser("create", help="create an empty workspace (version 0)")
     create.add_argument("slug")
     versions = commands.add_parser("versions", help="list a workspace's versions, newest first")
     versions.add_argument("slug")
@@ -61,7 +61,7 @@ def add_workspace_commands(workspaces: argparse.ArgumentParser) -> None:
 
 
 def _run(handler, args: argparse.Namespace) -> int:
-    from avalanche.named_workspaces import WorkspaceNotFound
+    from avalanche.workspace import WorkspaceNotFound
 
     try:
         return handler(args)

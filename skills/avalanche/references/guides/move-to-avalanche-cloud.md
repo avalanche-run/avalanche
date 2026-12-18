@@ -34,7 +34,7 @@ Each step runs in its own sandbox. Look for, and replace:
 
 | In the code | Replace with |
 | --- | --- |
-| A path on your disk shared by two steps | An `ava.Workspace` passed to both, or an `ava.File` value. See [inputs-and-files.md](../building-blocks/inputs-and-files.md). |
+| A path on your disk shared by two steps | An `ava.Directory` passed to both, or an `ava.File` value. See [inputs-and-files.md](../building-blocks/inputs-and-files.md). |
 | A file outside the project folder | Move it into the project, or pass it as a run input |
 | A command-line login (`gh`, `claude`, a cloud CLI) | An API key in a declared variable |
 | `localhost` services | An address the internet can reach |

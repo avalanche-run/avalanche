@@ -34,7 +34,11 @@ from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.runtime import Rerun
 from runtime.operator.client import GrpcStateProvider, StreamState
 from runtime.operator.models import NodeStatus, RunState, RunStatus
-from runtime.operator.operator import Operator, UnknownRerunSourceError
+from runtime.operator.operator import (
+    Operator,
+    RerunSourceBeforeRenameError,
+    UnknownRerunSourceError,
+)
 from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.proto import operator_pb2_grpc as pb_grpc
 from runtime.operator.server import serve
@@ -103,20 +107,20 @@ _LINKED = (
     + """
 import tempfile
 
-from avalanche.references import local_workspace
+from avalanche.references import local_directory
 
 
 @ava.source
-def linked() -> ava.Workspace:
+def linked() -> ava.Directory:
     ran("linked")
     root = Path(tempfile.mkdtemp())
     (root / "target.txt").write_text("target")
     (root / "link").symlink_to(root / "target.txt")
-    return local_workspace(root)
+    return local_directory(root)
 
 
 @ava.step
-def reads_linked(workspace: ava.Workspace) -> str:
+def reads_linked(directory: ava.Directory) -> str:
     ran("reads_linked")
     return "read"
 
@@ -257,22 +261,22 @@ def with_file():
 
 
 @ava.source
-def draft() -> ava.Workspace:
+def draft() -> ava.Directory:
     ran("draft")
-    (ava.Workspace().path / "notes.txt").write_text("draft")
-    return ava.Workspace()
+    (ava.Directory().path / "notes.txt").write_text("draft")
+    return ava.Directory()
 
 
 @ava.step
-def revise(workspace: ava.Workspace) -> str:
+def revise(directory: ava.Directory) -> str:
     ran("revise")
-    notes = workspace.path / "notes.txt"
+    notes = directory.path / "notes.txt"
     notes.write_text(notes.read_text() + " revised")
     return notes.read_text()
 
 
 @ava.workflow
-def with_run_workspace():
+def with_run_directory():
     return revise(draft())
 
 
@@ -689,7 +693,7 @@ def test_the_rerun_scenario_against_ava_operator(env, capsys):
             assert provider.get_run_result(read_file_id) == "made once"
         assert env.executed() == ["read_file"]
 
-        # A workspace the operator cannot copy does not fail its run, and is refused once
+        # A directory the operator cannot copy does not fail its run, and is refused once
         # it is needed.
         code, linked_id, _ = _ava_run(capsys, operator.address, "with_linked")
         assert code == 0
@@ -1109,7 +1113,7 @@ def test_a_reused_map_group_keeps_its_items_through_a_chain(env, operator):
     assert _reused_from(remapped)["numbers"] == first.run_id
 
 
-def test_saved_files_and_the_run_workspace_come_back_checked(env, operator):
+def test_saved_files_and_the_run_directory_come_back_checked(env, operator):
     first = _run(operator, "with_file")
     assert first.status is RunStatus.SUCCESS
     # The original is gone: the rerun can only read the saved copy.
@@ -1133,28 +1137,28 @@ def test_saved_files_and_the_run_workspace_come_back_checked(env, operator):
         operator.start_run("with_file", rerun=Rerun(run_id=first.run_id, start=("read_file",)))
     assert refused.value.refusal.problems[0].reason is RerunProblemReason.OUTPUT_UNAVAILABLE
 
-    # Steps edit the run's one workspace in place. A rerun starts its own workspace
+    # Steps edit the run's one directory in place. A rerun starts its own directory
     # as the reused step left it, not as the source run ended, and a rerun of the
     # rerun starts from the same copy.
-    source = _run(operator, "with_run_workspace")
+    source = _run(operator, "with_run_directory")
     assert operator.get_run_result(source.run_id) == "draft revised"
     env.forget_executed()
-    rerun = _rerun(operator, "with_run_workspace", source, "revise")
+    rerun = _rerun(operator, "with_run_directory", source, "revise")
     assert env.executed() == ["revise"]
     assert operator.get_run_result(rerun.run_id) == "draft revised"
-    again = _rerun(operator, "with_run_workspace", rerun, "revise")
+    again = _rerun(operator, "with_run_directory", rerun, "revise")
     assert operator.get_run_result(again.run_id) == "draft revised"
 
     # A copy that changed fails the rerun before any step runs.
     saved = next(
         path
         for path in (env.state_db.parent / "step-outputs").rglob("notes.txt")
-        if path.parent.name == "run-workspace"
+        if path.parent.name == "run-directory"
     )
     os.chmod(saved, 0o600)
     saved.write_text("tampered")
     env.forget_executed()
-    broken = _rerun(operator, "with_run_workspace", source, "revise")
+    broken = _rerun(operator, "with_run_directory", source, "revise")
     assert broken.status is RunStatus.FAILED
     assert env.executed() == []
 
@@ -1269,8 +1273,8 @@ def test_source_input_files_are_reused_after_a_restart_and_can_be_replaced(env, 
         stored = RunsTable.read_request(connection, "source").input["document"]
     operator.close()
 
-    # A reboot clears the temporary folder that registers local workspaces.
-    token = stored["ref"]["workspace"].removeprefix("local-ws:v1:")
+    # A reboot clears the temporary folder that registers local directories.
+    token = stored["ref"]["directory"].removeprefix("local-ws:v1:")
     (Path(tempfile.gettempdir()) / f"avalanche-local-refs-{os.getuid()}" / token).unlink()
 
     reopened = _operator(env)
@@ -1322,11 +1326,11 @@ def test_uploads_with_the_same_name_and_content_can_be_rerun(env, operator):
         with state._state_store.transaction() as connection:
             return RunsTable.input_file_keys(connection, run_id)
 
-    def workspaces(state: Operator, run_id: str) -> list[str]:
+    def directories(state: Operator, run_id: str) -> list[str]:
         with state._state_store.transaction() as connection:
             stored = RunsTable.read_request(connection, run_id).input
         return [
-            item["ref"]["workspace"]
+            item["ref"]["directory"]
             for item in [stored["first"], stored["second"], *stored["more"]]
         ]
 
@@ -1366,7 +1370,7 @@ def test_uploads_with_the_same_name_and_content_can_be_rerun(env, operator):
         assert _wait(operator, "replaced").status is RunStatus.SUCCESS
         assert operator.get_run_result("replaced") == ["other", "same", "same", "same"]
         assert stored_keys(operator, "replaced") == (*source_keys[1:], replacement.object_key)
-        references = workspaces(operator, "source")
+        references = directories(operator, "source")
     operator.close()
 
     # A reboot clears the registry, here for all but one of the four references.
@@ -1580,3 +1584,55 @@ def test_a_rerun_parked_on_a_call_keeps_its_reused_steps_across_a_restart(env):
         assert _reused_from(rerun)["before_call"] == first.run_id
     finally:
         reopened.close()
+
+
+def test_a_run_stored_before_the_directory_rename_is_refused_before_planning(env, operator):
+    first = _run(
+        operator, "with_input", input={"first": 10, "second": 20}, context={"who": "me"}
+    )
+    old = {"kind": "workspace", "version": 1, "reference": "local-ws:v1:" + "a" * 32}
+    with operator._state_store.transaction() as connection:
+        connection.execute(
+            "UPDATE runs SET request_json = ? WHERE run_id = ?",
+            (
+                json.dumps(
+                    {"input": {"first": 10, "second": 20, "docs": old}, "context": None}
+                ),
+                first.run_id,
+            ),
+        )
+    with pytest.raises(RerunSourceBeforeRenameError) as refused:
+        operator.start_run(
+            "with_input",
+            rerun=Rerun(run_id=first.run_id, start=("read_input",), mode="autorun"),
+        )
+    assert str(refused.value).startswith(
+        "rerun_source_before_rename: The source run was stored"
+    )
+
+
+def test_a_real_run_stored_before_the_rename_is_refused_by_name(tmp_path):
+    """The fixture is a real store written by the pre-rename base (see its README)."""
+    import shutil
+
+    fixture = Path(__file__).parent / "fixtures" / "pre_rename_run"
+    shutil.copytree(fixture / "state", tmp_path / "state")
+    shutil.copytree(fixture / "flows", tmp_path / "flows")
+    source = (tmp_path / "flows" / "archived.py").read_text()
+    run_id = (fixture / "run_id.txt").read_text().strip()
+    op = Operator(
+        [str(tmp_path / "flows")],
+        watch=False,
+        schedule=False,
+        webhook_port=0,
+        state_db=tmp_path / "state" / "state.db",
+        prepare_timeout=120,
+    )
+    try:
+        assert "ava.Workspace" in source
+        with pytest.raises(RerunSourceBeforeRenameError):
+            op.start_run(
+                "archived", rerun=Rerun(run_id=run_id, start=("read",), mode="autorun")
+            )
+    finally:
+        op.close()

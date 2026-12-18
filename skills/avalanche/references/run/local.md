@@ -77,7 +77,7 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 | --- | --- |
 | `ava flow list [--json]` | Discovered flows and machines: `selector`, `name`, `kind`, `definition_file`, `key_fields`. |
 | `ava flow show SELECTOR [--json]` (alias `get`) | One definition; for a machine, its full spec (states, transitions). |
-| `ava run FLOW [--input JSON] [--context JSON] [--file FIELD=PATH] [--workspace FIELD=DIR]` | Starts a run, prints the run ID. |
+| `ava run FLOW [--input JSON] [--context JSON] [--file FIELD=PATH] [--dir FIELD=DIR]` | Starts a run, prints the run ID. |
 | `ava run FLOW --rerun-of RUN_ID --from SLUG [--from SLUG] [--only] [--input JSON]` | Reruns part of a finished run, prints the new run ID. |
 | `ava result RUN_ID --json [--wait] [--timeout S] [--node NODE_ID] [--entry N]` | The run's result, or one step's output, as one JSON line. |
 | `ava result RUN_ID --output-dir PATH [--wait]` | Writes the result and its files into a new directory; prints metadata as JSON. |
@@ -100,7 +100,7 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 
 | Command | What it does |
 | --- | --- |
-| `ava state info` | Database path and size, runs by status, size of stored results, input files, workspaces and step outputs. |
+| `ava state info` | Database path and size, runs by status, size of stored results, input files, directories and step outputs. |
 | `ava state delete RUN_ID ...` | Deletes those runs with their logs, traces, results and files. |
 | `ava state prune --before DATE` or `--keep-last N` | Deletes old finished runs; unfinished runs and schedules are kept. |
 | `ava state clear [--yes] [--include-schedules]` | Deletes every run; asks for confirmation without `--yes`. |
@@ -119,7 +119,7 @@ Everything is under the directory you started the operator from:
 │   ├── step-outputs/     saved step outputs, used by reruns
 │   ├── input-files/      files sent with --file
 │   ├── schedule-inputs/  files of a schedule's input
-│   └── workspaces/       each run's workspace folder
+│   └── directories/       each run's directory folder
 └── cache/operator/       discovery cache
 ```
 
@@ -154,13 +154,13 @@ flow_targets = ["flows"]
 ```bash
 uv run ava run price_orders --input '{"order_id": "A1", "quantity": 4}'
 uv run ava run review_document --input '{"reviewer": "ada"}' --file document=./report.pdf
-uv run ava run index_repository --workspace repo=./checkout
+uv run ava run index_repository --dir repo=./checkout
 ```
 
 - `--file FIELD=PATH` sends a local file as the top-level input field `FIELD`; repeatable.
-- `--workspace FIELD=DIR` sends a local directory; the operator keeps a copy and passes that copy.
+- `--dir FIELD=DIR` sends a local directory; the operator keeps a copy and passes that copy.
 - `--context JSON` sets the run context object.
-- A field may appear once: in `--input`, `--file` or `--workspace`.
+- A field may appear once: in `--input`, `--file` or `--dir`.
 
 ## Read a run from the command line
 

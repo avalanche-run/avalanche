@@ -18,7 +18,7 @@ explicit idempotency key. Retry an uncertain send with the same machine key or
 run ID, event, logical payload and idempotency key; never generate a new identity
 merely because a response was lost. A keyed start returns `RunStart`, including
 `created` and `read_state`; an existing key ignores replacement input/files and
-may resolve to an `expired` run. Native File/Workspace admission and retention
+may resolve to an `expired` run. Native File/Directory admission and retention
 belong to the host, before an accepted event receipt.
 
 These operation retries are separate from state-work step retries. The

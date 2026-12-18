@@ -97,6 +97,6 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Webhook | An HTTP `POST` route that starts a run of a workflow declared with `webhook=`; the JSON body is the run input. | [triggers.md](../connect/triggers.md) |
 | Work | In a state machine, the step or workflow a state runs on entry. | [state-machines.md](../building-blocks/state-machines.md) |
 | Workflow | A graph of steps built by a function decorated with `@ava.workflow`, composed with `>>` (then) and `&` (in parallel). | [workflows.md](../building-blocks/workflows.md) |
-| Workspace | `ava.Workspace`: a reference to a directory the host keeps, passed to a step or an agent to read and write. Not the project folder. | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
+| Directory | `ava.Directory`: a reference to a directory the host keeps, passed to a step or an agent to read and write. Not the project folder. | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
 
 Words that do not exist in this version: belt (not used anywhere in the code); tables, streams, `ava.Stream`, `avalanche.iceberg`, `avalanche.lance` (removed).

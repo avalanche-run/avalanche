@@ -16,8 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from pydantic_core import PydanticSerializationError
 
 from avalanche._frames import FrameRef, frame_fallback, is_frame_value, require_frame_scope
+from avalanche.directory import _DIRECTORY_SERIALIZER_CONTEXT_KEY, Directory, is_inline_tree
 from avalanche.runtime import File
-from avalanche.workspace import _WORKSPACE_SERIALIZER_CONTEXT_KEY, Workspace, is_inline_tree
 
 type ResultJsonValue = (
     None | bool | int | float | str | list[ResultJsonValue] | dict[str, ResultJsonValue]
@@ -197,18 +197,18 @@ def encode_workflow_result(value: Any) -> EncodedWorkflowResult:
     """
     marker_token = uuid4().hex
 
-    def serialize_workspace(workspace: Workspace) -> dict[str, Any]:
+    def serialize_directory(directory: Directory) -> dict[str, Any]:
         return {
-            "__operator_workspace_marker__": marker_token,
-            "manifest": workspace.manifest(),
+            "__operator_directory_marker__": marker_token,
+            "manifest": directory.manifest(),
         }
 
-    if isinstance(value, BaseModel) and not isinstance(value, (File, Workspace, FrameRef)):
+    if isinstance(value, BaseModel) and not isinstance(value, (File, Directory, FrameRef)):
         value = value.model_dump(
             mode="json",
             by_alias=True,
             context={
-                _WORKSPACE_SERIALIZER_CONTEXT_KEY: serialize_workspace,
+                _DIRECTORY_SERIALIZER_CONTEXT_KEY: serialize_directory,
             },
             fallback=frame_fallback,
         )
@@ -315,16 +315,16 @@ def _encode_value(
         return require_frame_scope().store_frame(value).model_dump(mode="json")
     if type(value) is dict and value.get("kind") == "file":
         return File.model_validate(value).model_dump()
-    if type(value) is dict and value.get("kind") == "workspace":
-        return {"kind": "workspace", "manifest": Workspace.from_manifest(value).manifest()}
-    if isinstance(value, Workspace):
-        return {"kind": "workspace", "manifest": value.manifest()}
+    if type(value) is dict and value.get("kind") == "directory":
+        return {"kind": "directory", "manifest": Directory.from_manifest(value).manifest()}
+    if isinstance(value, Directory):
+        return {"kind": "directory", "manifest": value.manifest()}
     if (
         type(value) is dict
-        and value.get("__operator_workspace_marker__") == marker_token
-        and set(value) == {"__operator_workspace_marker__", "manifest"}
+        and value.get("__operator_directory_marker__") == marker_token
+        and set(value) == {"__operator_directory_marker__", "manifest"}
     ):
-        return {"kind": "workspace", "manifest": value["manifest"]}
+        return {"kind": "directory", "manifest": value["manifest"]}
     if value is None or type(value) in {bool, int, str}:
         return {"kind": "scalar", "value": value}
     if type(value) is float:
@@ -336,9 +336,9 @@ def _encode_value(
             mode="json",
             by_alias=True,
             context={
-                _WORKSPACE_SERIALIZER_CONTEXT_KEY: lambda workspace: {
-                    "__operator_workspace_marker__": marker_token,
-                    "manifest": workspace.manifest(),
+                _DIRECTORY_SERIALIZER_CONTEXT_KEY: lambda directory: {
+                    "__operator_directory_marker__": marker_token,
+                    "manifest": directory.manifest(),
                 },
             },
             fallback=frame_fallback,
@@ -357,9 +357,9 @@ def _encode_value(
                 mode="json",
                 by_alias=True,
                 context={
-                    _WORKSPACE_SERIALIZER_CONTEXT_KEY: lambda workspace: {
-                        "__operator_workspace_marker__": marker_token,
-                        "manifest": workspace.manifest(),
+                    _DIRECTORY_SERIALIZER_CONTEXT_KEY: lambda directory: {
+                        "__operator_directory_marker__": marker_token,
+                        "manifest": directory.manifest(),
                     },
                 },
                 fallback=frame_fallback,
@@ -424,7 +424,7 @@ def _encode_value(
         }
     raise TypeError(
         "Operator workflow results support JSON scalar/container values, "
-        "Pydantic models, dataclasses, ava.File values, ava.Workspace values, and "
+        "Pydantic models, dataclasses, ava.File values, ava.Directory values, and "
         "data frames (pl.DataFrame, pa.Table, pa.RecordBatch)"
     )
 
@@ -573,7 +573,7 @@ def _decode_value(
             raise ValueError(f"Malformed frame workflow result: {exc}") from exc
     if kind == "file" and "version" in encoded:
         file = File.model_validate(encoded)
-        if isinstance(attachments, dict) and file.ref.workspace.startswith("local-ws:v1:"):
+        if isinstance(attachments, dict) and file.ref.directory.startswith("local-ws:v1:"):
             from avalanche.references import LocalReferenceBinder
 
             return file.bind(LocalReferenceBinder().bind_file(file))
@@ -598,30 +598,30 @@ def _decode_value(
         if isinstance(attachments, dict):
             return attachments[attachment_id]
         return None
-    if kind == "workspace":
+    if kind == "directory":
         if set(encoded) != {"kind", "manifest"} or type(encoded["manifest"]) is not dict:
-            raise ValueError("Malformed workspace workflow result")
+            raise ValueError("Malformed directory workflow result")
         try:
             manifest = encoded["manifest"]
             if not isinstance(attachments, dict):
                 # Validation only: a tree stored inline by an earlier release is
                 # still a stored result, read when the value is decoded.
                 if not is_inline_tree(manifest):
-                    Workspace.from_manifest(manifest)
+                    Directory.from_manifest(manifest)
                 return None
             from avalanche.references import LocalReferenceBinder, read_stored_trees
 
-            workspace = Workspace.from_manifest(read_stored_trees(manifest))
-            if workspace.reference is not None and workspace.reference.startswith(
+            directory = Directory.from_manifest(read_stored_trees(manifest))
+            if directory.reference is not None and directory.reference.startswith(
                 "local-ws:v1:"
             ):
-                return Workspace.from_directory(
-                    LocalReferenceBinder().bind_workspace(workspace),
-                    reference=workspace.reference,
+                return Directory.bind(
+                    LocalReferenceBinder().bind_directory(directory),
+                    reference=directory.reference,
                 )
-            return workspace
+            return directory
         except (TypeError, ValueError) as exc:
-            raise ValueError(f"Malformed workspace workflow result: {exc}") from exc
+            raise ValueError(f"Malformed directory workflow result: {exc}") from exc
     raise ValueError(f"Unknown workflow result kind {kind!r}")
 
 

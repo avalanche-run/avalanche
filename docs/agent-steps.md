@@ -313,7 +313,7 @@ The CLI signs in with the first of `ANTHROPIC_API_KEY`,
 `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` (a Claude subscription), and an
 existing `claude` login. A workflow default and a step runtime of different kinds do
 not merge: a `ClaudeAgent` step ignores a PredictRLM workflow default. See
-[runtimes](api/agents.md#runtimes) for every setting, for file and workspace
+[runtimes](api/agents.md#runtimes) for every setting, for file and directory
 inputs, and for how Claude runs a step's skills.
 
 ### OpenAI agent steps
@@ -334,9 +334,9 @@ async def summarize(document: str, *, agent: ava.Agent) -> str:
 
 By default the model calls the step's tools and nothing else: `ava.File` inputs
 are attached to its message, `ava.File` outputs are text files it answers with,
-and `ava.Workspace` fields are rejected. With
+and `ava.Directory` fields are rejected. With
 `builtin_tools=["filesystem", "shell"]`, it edits files and runs commands in the
-step's `ava.Workspace` input, in place, through the SDK's local sandbox, which
+step's `ava.Directory` input, in place, through the SDK's local sandbox, which
 does not confine commands on Linux. See [runtimes](api/agents.md#openaiagent) for
 every setting, and the [OpenAIAgent runtime](runtimes/openai-agent.md#sandbox-tools)
 page for the sandbox.

@@ -1,16 +1,16 @@
-"""Measure peak RSS growth of a workflow that passes a workspace between two steps.
+"""Measure peak RSS growth of a workflow that passes a directory between two steps.
 
 Run each mode in a fresh process so resource.getrusage's lifetime high-water mark
 does not carry over between trials::
 
-    uv run python scripts/benchmark_workspace.py            # the run's workspace
-    uv run python scripts/benchmark_workspace.py reference  # a host directory
+    uv run python scripts/benchmark_directory.py            # the run's directory
+    uv run python scripts/benchmark_directory.py reference  # a host directory
 
 Each run writes and hashes a 200 MB file through a two-node local workflow. The
 measurement starts immediately before Workflow.run() and ends after its result.
 Imports, graph construction, and a 1 MiB write buffer precede the baseline. The
 trial fails if peak RSS growth reaches 50 MB. MB means 1,000,000 bytes.
-The script owns and removes its fixture directory, which also holds the run workspace.
+The script owns and removes its fixture directory, which also holds the run directory.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 import avalanche as ava
-import avalanche.workspace as workspace_module
+import avalanche.directory as directory_module
 from avalanche.references import LOCAL_WORKSPACE_ROOT_ENV
 
 
@@ -43,7 +43,7 @@ def main() -> None:
     if args.size_mb <= 0:
         parser.error("--size-mb must be positive")
     size = args.size_mb * 1_000_000
-    chunk = b"workspace-data\x00\xff" * (1024 * 1024 // 16)
+    chunk = b"directory-data\x00\xff" * (1024 * 1024 // 16)
     expected = hashlib.sha256()
     remaining = size
     while remaining:
@@ -51,27 +51,27 @@ def main() -> None:
         expected.update(block)
         remaining -= len(block)
 
-    with tempfile.TemporaryDirectory(prefix="avalanche-workspace-benchmark-") as directory:
+    with tempfile.TemporaryDirectory(prefix="avalanche-directory-benchmark-") as directory:
         root = Path(directory)
         os.environ[LOCAL_WORKSPACE_ROOT_ENV] = str(root)
-        workspace = (
-            ava.Workspace.from_directory(root, reference="host-managed:benchmark")
+        produced = (
+            ava.Directory.bind(root, reference="host-managed:benchmark")
             if args.mode == "reference"
-            else ava.Workspace()
+            else ava.Directory()
         )
 
         @ava.source
-        def write() -> ava.Workspace:
+        def write() -> ava.Directory:
             remaining = size
-            with (workspace.path / "payload.bin").open("wb") as output:
+            with (produced.path / "payload.bin").open("wb") as output:
                 while remaining:
                     block = chunk[: min(remaining, len(chunk))]
                     output.write(block)
                     remaining -= len(block)
-            return workspace
+            return produced
 
         @ava.step
-        def digest(received: ava.Workspace) -> str:
+        def digest(received: ava.Directory) -> str:
             path = received.path / "payload.bin"
             assert path.stat().st_size == size
             checksum = hashlib.sha256()
@@ -91,7 +91,7 @@ def main() -> None:
         after = peak_rss_bytes()
         assert result == expected.hexdigest(), "file digest mismatch"
         host_file_preserved = bool(list(root.rglob("payload.bin")))
-        assert host_file_preserved, "the workspace file must stay where the step wrote it"
+        assert host_file_preserved, "the directory file must stay where the step wrote it"
         growth = after - before
         record = {
             "mode": args.mode,
@@ -107,14 +107,14 @@ def main() -> None:
             "python": platform.python_version(),
             "platform": platform.platform(),
             "avalanche_version": ava.__version__,
-            "workspace_source_sha256": hashlib.sha256(
-                Path(workspace_module.__file__).read_bytes()
+            "directory_source_sha256": hashlib.sha256(
+                Path(directory_module.__file__).read_bytes()
             ).hexdigest(),
         }
     record["fixture_removed"] = not root.exists()
     print(json.dumps(record, sort_keys=True), flush=True)
     if growth >= 50_000_000:
-        raise SystemExit("workspace peak RSS growth must be below 50 MB")
+        raise SystemExit("directory peak RSS growth must be below 50 MB")
 
 
 if __name__ == "__main__":

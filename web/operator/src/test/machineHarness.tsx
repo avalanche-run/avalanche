@@ -41,7 +41,7 @@ const spec: MachineSpec = {
       pr: { type: "integer", minimum: 1 },
       priority: { type: "integer", minimum: 1, maximum: 5 },
       document: { $ref: "#/$defs/File" },
-      workspace: { type: "object", additionalProperties: true },
+      directory: { type: "object", additionalProperties: true },
       reviewer: { anyOf: [{ $ref: "#/$defs/Reviewer" }, { type: "null" }], default: null },
     },
     required: ["repo", "pr", "priority"],
@@ -74,9 +74,9 @@ const spec: MachineSpec = {
               note: { type: "string", minLength: 2 },
               score: { type: "integer", minimum: 0 },
               approved: { type: "boolean" },
-              // R2: payloads carry File/Workspace values like run inputs.
+              // R2: payloads carry File/Directory values like run inputs.
               evidence: { anyOf: [{ $ref: "#/$defs/File" }, { type: "null" }], default: null },
-              workspace: { type: "object", additionalProperties: true },
+              directory: { type: "object", additionalProperties: true },
             },
             required: ["note", "score", "approved"],
             $defs: {

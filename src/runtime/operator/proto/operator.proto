@@ -72,8 +72,8 @@ service OperatorServiceV2 {
   // Copies a directory into the operator's workspace store and returns the
   // reference a run input uses for it. The first message names the target; the
   // rest carry the tree, parents before children.
-  rpc StageInputWorkspace(stream StageInputWorkspaceRequestV2)
-      returns (StagedInputWorkspaceV2);
+  rpc StageInputDirectory(stream StageInputDirectoryRequestV2)
+      returns (StagedInputDirectoryV2);
   rpc ListRunSummaries(ListRunSummariesRequestV2) returns (RunSummaryPageV2);
   rpc GetRunSummary(GetRunSummaryRequestV2) returns (GetRunSummaryResponseV2);
   rpc GetRunSnapshot(GetRunSnapshotRequestV2) returns (RunSnapshotV2);
@@ -448,7 +448,7 @@ message StageInputFileRequestV2 {
   bytes content = 5;
 }
 
-message StageInputWorkspaceRequestV2 {
+message StageInputDirectoryRequestV2 {
   // First message only: the workflow and declared input field the directory is for.
   string workflow_selector = 1;
   string field_name = 2;
@@ -461,8 +461,8 @@ message StageInputWorkspaceRequestV2 {
   bool end_of_file = 6;
 }
 
-message StagedInputWorkspaceV2 {
-  // The workspace reference to put in the run input.
+message StagedInputDirectoryV2 {
+  // The directory reference to put in the run input.
   string reference = 1;
   uint64 files = 2;
   uint64 size_bytes = 3;

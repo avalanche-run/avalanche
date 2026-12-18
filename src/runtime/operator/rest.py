@@ -22,8 +22,8 @@ from starlette.requests import ClientDisconnect
 from starlette.routing import Match
 from starlette.types import Scope
 
-from avalanche.named_workspaces import WorkspaceNotFound
 from avalanche.results import EncodedWorkflowResult, RunResult
+from avalanche.workspace import WorkspaceNotFound
 
 from .models import ScheduleInput
 from .proto import operator_pb2 as pb

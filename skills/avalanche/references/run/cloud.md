@@ -219,7 +219,7 @@ exclude-dependencies = ["litellm"]
 | Topic | Local operator | Avalanche Cloud |
 | --- | --- | --- |
 | Where steps run | Processes on your machine, your files and logins available | Each step in its own sandbox; nothing from your machine |
-| Files between steps | Any local path works | Only an `ava.Workspace` passed to the steps, or `ava.File` values. See [inputs-and-files.md](../building-blocks/inputs-and-files.md). |
+| Files between steps | Any local path works | Only an `ava.Directory` passed to the steps, or `ava.File` values. See [inputs-and-files.md](../building-blocks/inputs-and-files.md). |
 | Environment | The operator's environment | Only names declared in `[tool.delta.env]` and set with `delta env set` |
 | Code in use | Reloaded when a file is saved | Fixed per deployment; `delta deploy` again to change it |
 | Restart | In-flight flow runs fail | Runs are durable |
@@ -255,7 +255,7 @@ exclude-dependencies = ["litellm"]
 - Declare every variable a flow reads in `[tool.delta.env]`. A value that is set but not
   declared never reaches the step.
 - Write nothing next to your code at run time: the deployed package is read-only. Share
-  files between steps through an `ava.Workspace` parameter; use `/tmp` for scratch.
+  files between steps through an `ava.Directory` parameter; use `/tmp` for scratch.
 - Pass values and relative names between steps, never absolute paths.
 - Split work that needs more than an hour into several steps.
 - Do not rely on local logins (`claude`, `gh`, cloud CLIs). Use API keys as declared secrets.

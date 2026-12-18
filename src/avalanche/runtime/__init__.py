@@ -4,7 +4,7 @@ Runtime primitives for Avalanche tasks.
 Provides Logger and run input/context types.
 """
 
-from ..workspace import Workspace
+from ..directory import Directory
 from .context import (
     BaseContext,
     BaseInput,
@@ -20,7 +20,7 @@ __all__ = [
     "BaseContext",
     "BaseInput",
     "File",
-    "Workspace",
+    "Directory",
     "Rerun",
     "RunContext",
     "get_current_run_context",

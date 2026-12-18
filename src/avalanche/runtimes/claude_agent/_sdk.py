@@ -91,9 +91,9 @@ from ...agent.trace import (
     Turn,
     retained_fields,
 )
+from ...directory import Directory
 from ...file import File
-from ...references import AgentOutputFolder, agent_output_workspace
-from ...workspace import Workspace
+from ...references import AgentOutputFolder, agent_output_directory
 from ._prompt import TranscriptFormatError, first_prompt
 from .runtime import unknown_sdk_options
 
@@ -123,20 +123,20 @@ async def run(
 ) -> AgentRunOutcome:
     signature = request.signature
     _check_inputs(request)
-    workspace_inputs = [
+    directory_inputs = [
         name
         for name, info in signature.input_model.model_fields.items()
-        if info.annotation is Workspace
+        if info.annotation is Directory
     ]
-    if len(workspace_inputs) > 1:
+    if len(directory_inputs) > 1:
         raise AgentStepError(
-            f"agent step {request.step_name!r}: ClaudeAgent accepts at most one ava.Workspace "
-            f"input, got {workspace_inputs}"
+            f"agent step {request.step_name!r}: ClaudeAgent accepts at most one ava.Directory "
+            f"input, got {directory_inputs}"
         )
-    workspace_outputs = [
+    directory_outputs = [
         name
         for name, info in signature.output_model.model_fields.items()
-        if info.annotation is Workspace
+        if info.annotation is Directory
     ]
     file_outputs = {
         name: info.annotation is File
@@ -149,13 +149,13 @@ async def run(
         if name not in file_outputs
         and (
             _mentions(info.annotation, File)
-            or (info.annotation is not Workspace and _mentions(info.annotation, Workspace))
+            or (info.annotation is not Directory and _mentions(info.annotation, Directory))
         )
     ]
     if unsupported_outputs:
         raise AgentStepError(
             f"agent step {request.step_name!r}: ClaudeAgent outputs that hold files must be "
-            f"typed exactly ava.File, list[ava.File] or ava.Workspace {unsupported_outputs}"
+            f"typed exactly ava.File, list[ava.File] or ava.Directory {unsupported_outputs}"
         )
     if runtime.narrate and _SUMMARY_FIELD in signature.output_model.model_fields:
         raise AgentStepError(
@@ -163,24 +163,24 @@ async def run(
             f"its own {_SUMMARY_FIELD!r} answer field; rename the signature's output or set "
             "narrate=False"
         )
-    workspace: Workspace | None = None
+    directory: Directory | None = None
     with contextlib.ExitStack() as stack:
-        if workspace_inputs:
-            workspace = getattr(request.inputs, workspace_inputs[0])
-        elif workspace_outputs:
-            # A workspace output with no workspace input is the run's workspace.
-            workspace, _ = agent_output_workspace()
-        if workspace is not None:
+        if directory_inputs:
+            directory = getattr(request.inputs, directory_inputs[0])
+        elif directory_outputs:
+            # A directory output with no directory input is the run's directory.
+            directory, _ = agent_output_directory()
+        if directory is not None:
             # The agent works in place: its writes land in the host's directory.
-            directory = workspace.path
+            work_dir = directory.path
         else:
-            directory = Path(
+            work_dir = Path(
                 stack.enter_context(tempfile.TemporaryDirectory(prefix="avalanche-claude-"))
             )
-        # File outputs go to a fresh folder in the run workspace, as with every runtime.
+        # File outputs go to a fresh folder in the run directory, as with every runtime.
         output_folder = AgentOutputFolder(request.step_name) if file_outputs else None
         # The step's skills go in a plugin folder made for this call, never in the
-        # user's Claude configuration or a workspace the step returns.
+        # user's Claude configuration or a directory the step returns.
         plugin = (
             _write_skill_plugin(
                 Path(
@@ -193,7 +193,7 @@ async def run(
             if request.skills
             else None
         )
-        prompt_inputs = _prompt_inputs(request, directory)
+        prompt_inputs = _prompt_inputs(request, work_dir)
         # Claude reads input files where they are, without copies; folders outside the
         # working directory are added so the CLI may reach them.
         add_dirs = sorted(
@@ -204,7 +204,7 @@ async def run(
                     *((output_folder.path,) if output_folder is not None else ()),
                     *((plugin,) if plugin is not None else ()),
                 )
-                if not path.is_relative_to(directory)
+                if not path.is_relative_to(work_dir)
             }
         )
         builtin_tools = list(runtime.builtin_tools)
@@ -268,12 +268,12 @@ async def run(
                 "type": "json_schema",
                 "schema": _output_schema(
                     signature.output_model,
-                    workspace_outputs,
+                    directory_outputs,
                     file_outputs,
                     summary=runtime.narrate,
                 ),
             },
-            cwd=str(directory),
+            cwd=str(work_dir),
             add_dirs=add_dirs,
             # Each response's final usage and stop reason arrive only as a stream event.
             include_partial_messages=True,
@@ -298,7 +298,7 @@ async def run(
             # raises, so the working folder outlives it.
             async with contextlib.aclosing(
                 _session(
-                    prompt=_prompt(prompt_inputs, output_folder, directory), options=options
+                    prompt=_prompt(prompt_inputs, output_folder, work_dir), options=options
                 )
             ) as messages:
                 async for message in messages:
@@ -391,9 +391,9 @@ async def run(
             outputs = _outputs(
                 request,
                 _answer(request, result.structured_output, summary=runtime.narrate),
-                workspace=workspace,
                 directory=directory,
-                workspace_outputs=workspace_outputs,
+                work_dir=work_dir,
+                directory_outputs=directory_outputs,
                 file_outputs=file_outputs,
                 output_folder=output_folder,
             )
@@ -430,26 +430,26 @@ def _outputs(
     request: AgentRequest,
     structured_output: dict[str, Any],
     *,
-    workspace: Workspace | None,
-    directory: Path,
-    workspace_outputs: list[str],
+    directory: Directory | None,
+    work_dir: Path,
+    directory_outputs: list[str],
     file_outputs: Mapping[str, bool],
     output_folder: AgentOutputFolder | None,
 ) -> AgentOutputs:
-    """Claude's structured output, with the workspaces and files Avalanche returns."""
+    """Claude's structured output, with the directories and files Avalanche returns."""
     signature = request.signature
-    if not workspace_outputs and output_folder is None:
+    if not directory_outputs and output_folder is None:
         return JsonOutputs(text=json.dumps(structured_output))
-    # A workspace is bound to its directory, which a JSON round trip loses, so
-    # Claude's values are validated here and the workspace joins them as an object.
-    snapshot = workspace if workspace_outputs else None
+    # A directory is bound to its directory, which a JSON round trip loses, so
+    # Claude's values are validated here and the directory joins them as an object.
+    snapshot = directory if directory_outputs else None
     outputs: dict[str, object] = dict(structured_output)
     files = (
-        _output_files(request, outputs, file_outputs, output_folder, directory)
+        _output_files(request, outputs, file_outputs, output_folder, work_dir)
         if output_folder is not None
         else {}
     )
-    for name in workspace_outputs:
+    for name in directory_outputs:
         outputs[name] = json.loads(snapshot.model_dump_json())
     for name in file_outputs:
         outputs[name] = json.loads(to_json(files[name]))
@@ -461,7 +461,7 @@ def _outputs(
             f"the signature: {exc}"
         ) from exc
     values = {name: getattr(validated, name) for name in signature.output_model.model_fields}
-    values.update(dict.fromkeys(workspace_outputs, snapshot))
+    values.update(dict.fromkeys(directory_outputs, snapshot))
     values.update(files)
     return PythonOutputs(values=values)
 
@@ -631,31 +631,31 @@ async def _session(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator
                 yield message
 
 
-def _prompt_path(path: Path, directory: Path) -> str:
+def _prompt_path(path: Path, work_dir: Path) -> str:
     """A path relative to the working directory when it is inside it, else absolute."""
     return (
-        path.relative_to(directory).as_posix() if path.is_relative_to(directory) else str(path)
+        path.relative_to(work_dir).as_posix() if path.is_relative_to(work_dir) else str(path)
     )
 
 
-def _prompt_inputs(request: AgentRequest, directory: Path) -> dict[str, JsonValue]:
+def _prompt_inputs(request: AgentRequest, work_dir: Path) -> dict[str, JsonValue]:
     """The inputs as JSON; files are named by their bound host path."""
     values: dict[str, JsonValue] = {}
     for name, info in request.signature.input_model.model_fields.items():
         value = getattr(request.inputs, name)
-        if info.annotation is Workspace:
+        if info.annotation is Directory:
             values[name] = "the current working directory"
         elif info.annotation is File:
-            values[name] = _prompt_path(value.path, directory)
+            values[name] = _prompt_path(value.path, work_dir)
         elif info.annotation == list[File]:
-            values[name] = [_prompt_path(item.path, directory) for item in value]
+            values[name] = [_prompt_path(item.path, work_dir) for item in value]
         else:
             values[name] = to_jsonable_python(value)
     return values
 
 
 def _prompt(
-    inputs: Mapping[str, JsonValue], output_folder: AgentOutputFolder | None, directory: Path
+    inputs: Mapping[str, JsonValue], output_folder: AgentOutputFolder | None, work_dir: Path
 ) -> str:
     prompt = (
         "Complete the task for these inputs. Files are given as paths; relative paths are "
@@ -665,7 +665,7 @@ def _prompt(
     if output_folder is not None:
         prompt += (
             "\n\nWrite every file output inside "
-            f"{_prompt_path(output_folder.path, directory)} and give its path."
+            f"{_prompt_path(output_folder.path, work_dir)} and give its path."
         )
     return prompt
 
@@ -675,17 +675,17 @@ def _output_files(
     outputs: Mapping[str, object],
     file_outputs: Mapping[str, bool],
     output_folder: AgentOutputFolder,
-    directory: Path,
+    work_dir: Path,
 ) -> dict[str, File | list[File]]:
-    """Claude's file output paths as references in the run workspace."""
+    """Claude's file output paths as references in the run directory."""
     files: dict[str, File | list[File]] = {}
     for name, single in file_outputs.items():
         try:
             paths = TypeAdapter(str if single else list[str]).validate_python(outputs.get(name))
             if isinstance(paths, str):
-                files[name] = output_folder.file(directory / paths)
+                files[name] = output_folder.file(work_dir / paths)
             else:
-                files[name] = [output_folder.file(directory / path) for path in paths]
+                files[name] = [output_folder.file(work_dir / path) for path in paths]
         except (OSError, ValueError) as exc:
             # ValidationError is a ValueError: a missing or non-path value.
             raise AgentOutputError(
@@ -783,15 +783,15 @@ def _mentions(annotation: object, target: type, seen: frozenset[type] = frozense
 
 
 def _check_inputs(request: AgentRequest) -> None:
-    """Files and workspaces are supported only as whole input field types."""
+    """Files and directories are supported only as whole input field types."""
     for name, info in request.signature.input_model.model_fields.items():
         annotation = info.annotation
-        if annotation in (File, Workspace, list[File]):
+        if annotation in (File, Directory, list[File]):
             continue
-        if _mentions(annotation, File) or _mentions(annotation, Workspace):
+        if _mentions(annotation, File) or _mentions(annotation, Directory):
             raise AgentStepError(
                 f"agent step {request.step_name!r}: ClaudeAgent input {name!r} must be typed "
-                "exactly ava.File, list[ava.File] or ava.Workspace when it holds files"
+                "exactly ava.File, list[ava.File] or ava.Directory when it holds files"
             )
 
 
@@ -808,12 +808,12 @@ def _result_errors(result: ResultMessage) -> tuple[str, ...]:
 
 def _output_schema(
     model: type[BaseModel],
-    workspace_outputs: list[str],
+    directory_outputs: list[str],
     file_outputs: Mapping[str, bool],
     *,
     summary: bool,
 ) -> dict[str, Any]:
-    """The signature's output schema; Avalanche fills workspaces, files are paths.
+    """The signature's output schema; Avalanche fills directories, files are paths.
 
     With ``summary``, the schema also requires the run summary that becomes the
     answering turn's message; it is removed before the outputs are built.
@@ -828,7 +828,7 @@ def _output_schema(
             ),
         }
         schema["required"] = [*schema.get("required", ()), _SUMMARY_FIELD]
-    for name in workspace_outputs:
+    for name in directory_outputs:
         del schema["properties"][name]
         schema["required"] = [field for field in schema.get("required", ()) if field != name]
     path = {"type": "string", "description": "Path of a file you wrote for this output."}

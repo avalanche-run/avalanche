@@ -43,7 +43,7 @@ _STRICT = ConfigDict(
 class RunStarted(BaseModel):
     """The call as the runtime started it: the step's inputs and the model it asked for.
 
-    Files and workspaces appear by reference. Inputs too large for the event are
+    Files and directories appear by reference. Inputs too large for the event are
     left out and named in ``omitted_inputs``.
     """
 
@@ -268,7 +268,7 @@ class AgentTraceFinished(BaseModel):
     """The end of an invocation: its trace header and the step's outputs.
 
     The turns travelled as live events. ``outputs`` is ``None`` when the run
-    returned none; files and workspaces appear by reference, and fields too large
+    returned none; files and directories appear by reference, and fields too large
     to keep are left out and named in ``omitted_outputs``. ``complete`` says
     whether every live event of the invocation was delivered.
     """

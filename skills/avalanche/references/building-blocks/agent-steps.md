@@ -101,7 +101,7 @@ ava.Signature(
 | `custom_types` | Required for any type that is not a builtin or from `typing`; otherwise `ValueError: Unknown name: Ticket`. |
 | `signature_name` | Class name of a string signature. Default `"StringSignature"`. |
 | `ava.InputField(desc=...)`, `ava.OutputField(desc=...)` | `desc` (or `description`) describes the field to the agent and in the UI. Pydantic constraints such as `ge=0` are kept. |
-| Field types | Anything Pydantic validates: `str`, `int`, `float`, `bool`, `Literal[...]`, `list[...]`, `dict[...]`, Pydantic models, `ava.File`, `ava.Workspace`. |
+| Field types | Anything Pydantic validates: `str`, `int`, `float`, `bool`, `Literal[...]`, `list[...]`, `dict[...]`, Pydantic models, `ava.File`, `ava.Directory`. |
 
 Every field is required: a default on a field is not applied. At least one output field is needed.
 `ava.Signature`, `ava.InputField`, `ava.OutputField`, `ava.Agent` are the same objects as `ava.agent.Signature` and so on.
@@ -112,19 +112,19 @@ Every field is required: a default on a field is not applied. At least one outpu
 - Outputs are validated in strict mode against the declared types. A mismatch raises `AgentOutputError` and the step fails (then retries).
 - Inputs are validated too: a wrong type raises `AgentStepError`.
 
-### Files and workspaces
+### Files and directories
 
-Type a signature field `ava.File`, `list[ava.File]` or `ava.Workspace` and pass the object in the agent call.
+Type a signature field `ava.File`, `list[ava.File]` or `ava.Directory` and pass the object in the agent call.
 
 | | What the agent gets | Result |
 |---|---|---|
 | `ava.File` input | A path it can read (OpenAI without sandbox tools: the file attached to the message). | — |
-| `ava.Workspace` input | A folder to work in. | — |
-| `ava.File` / `list[ava.File]` output | A folder to write into. | `ava.File` references under `.outputs/<step>/<attempt>/<call>/` in the run workspace. |
-| `ava.Workspace` output | (Claude, OpenAI) the workspace it worked in. | The same `ava.Workspace`. |
+| `ava.Directory` input | A folder to work in. | — |
+| `ava.File` / `list[ava.File]` output | A folder to write into. | `ava.File` references under `.outputs/<step>/<attempt>/<call>/` in the run directory. |
+| `ava.Directory` output | (Claude, OpenAI) the directory it worked in. | The same `ava.Directory`. |
 
 Support differs per runtime (PredictRLM needs a non-default sandbox backend, and with `DirectPythonBackend` an input field typed with a Pydantic model fails with `NameError`); see [runtimes.md](runtimes.md#files).
-`ava.File` and `ava.Workspace` themselves are covered in [inputs-and-files.md](inputs-and-files.md).
+`ava.File` and `ava.Directory` themselves are covered in [inputs-and-files.md](inputs-and-files.md).
 
 ### Workflow-wide defaults
 
@@ -394,6 +394,6 @@ This is DSPy's test model, not an Avalanche runtime: it only works with `Predict
 - [tools-and-skills.md](tools-and-skills.md): tools, Agent Skills, integrations.
 - [evaluations.md](evaluations.md): evaluations and traces.
 - [classifier-steps.md](classifier-steps.md): the cheaper alternative for labels and scores.
-- [inputs-and-files.md](inputs-and-files.md): `ava.File`, `ava.Workspace`.
+- [inputs-and-files.md](inputs-and-files.md): `ava.File`, `ava.Directory`.
 - [../orchestration/retries.md](../orchestration/retries.md): retry and uncertainty policy.
 - [../reference/errors.md](../reference/errors.md): all errors.

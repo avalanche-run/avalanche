@@ -137,9 +137,9 @@ class LocalExecutor:
         Returns:
             Result if num_returns=1, tuple of results if num_returns>1
         """
-        from avalanche.workspace import snapshot_workspaces
+        from avalanche.directory import snapshot_directories
 
-        result = snapshot_workspaces(call_sync_or_async(fn, *args, **kwargs))
+        result = snapshot_directories(call_sync_or_async(fn, *args, **kwargs))
         if num_returns > 1:
             # Ensure result is a tuple of expected length
             if isinstance(result, tuple) and len(result) == num_returns:
@@ -186,8 +186,8 @@ class LocalExecutor:
         **kwargs: Any,
     ) -> tuple[Any, Any, Any | None]:
         """Execute a service-managed task synchronously."""
+        from avalanche.directory import snapshot_directories
         from avalanche.execution_services import _run_with_execution_services
-        from avalanche.workspace import snapshot_workspaces
 
         result, receipt = _run_with_execution_services(
             fn,
@@ -201,7 +201,7 @@ class LocalExecutor:
             kwargs,
             num_returns=num_returns,
         )
-        return snapshot_workspaces(result), receipt, None
+        return snapshot_directories(result), receipt, None
 
     def wait(self, futures: list[Any]) -> None:
         """Local values are already computed; just resolve any awaitables."""

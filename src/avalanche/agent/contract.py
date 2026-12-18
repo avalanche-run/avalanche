@@ -213,7 +213,7 @@ class AgentRequest(BaseModel):
     """Everything a runtime needs for one invocation.
 
     ``inputs`` is an instance of the signature's input model. ``ava.File`` and
-    ``ava.Workspace`` values pass through unchanged; each runtime decides how to
+    ``ava.Directory`` values pass through unchanged; each runtime decides how to
     hand them to its agent. ``skills`` are the step's Agent Skills; a runtime
     that cannot offer them to its agent rejects the request.
     """

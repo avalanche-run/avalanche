@@ -681,7 +681,7 @@ class StageInputFileRequestV2(_message.Message):
     content: bytes
     def __init__(self, workflow_selector: _Optional[str] = ..., field_name: _Optional[str] = ..., name: _Optional[str] = ..., media_type: _Optional[str] = ..., content: _Optional[bytes] = ...) -> None: ...
 
-class StageInputWorkspaceRequestV2(_message.Message):
+class StageInputDirectoryRequestV2(_message.Message):
     __slots__ = ("workflow_selector", "field_name", "path", "directory", "content", "end_of_file")
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     FIELD_NAME_FIELD_NUMBER: _ClassVar[int]
@@ -697,7 +697,7 @@ class StageInputWorkspaceRequestV2(_message.Message):
     end_of_file: bool
     def __init__(self, workflow_selector: _Optional[str] = ..., field_name: _Optional[str] = ..., path: _Optional[str] = ..., directory: bool = ..., content: _Optional[bytes] = ..., end_of_file: bool = ...) -> None: ...
 
-class StagedInputWorkspaceV2(_message.Message):
+class StagedInputDirectoryV2(_message.Message):
     __slots__ = ("reference", "files", "size_bytes")
     REFERENCE_FIELD_NUMBER: _ClassVar[int]
     FILES_FIELD_NUMBER: _ClassVar[int]

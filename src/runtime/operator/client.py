@@ -23,10 +23,10 @@ import grpc
 from pydantic import BaseModel, JsonValue
 from ulid import ULID
 
+from avalanche.directory import Directory
 from avalanche.references import reading_workspace_store
 from avalanche.reruns import RerunRefusal, RerunRefusedError
 from avalanche.runtime import File, Rerun
-from avalanche.workspace import Workspace
 
 from ._grpc import _BOUNDED_MESSAGE_OPTIONS
 from .convert_v2 import (
@@ -119,7 +119,7 @@ MAX_TRANSPORT_METADATA_KEY_BYTES = 256
 MAX_TRANSPORT_METADATA_VALUE_BYTES = 8 * 1024
 MAX_TRANSPORT_METADATA_BYTES = 16 * 1024
 _EVENTS_STREAM = "operator-events"
-_WORKSPACE_CHUNK_BYTES = 512 * 1024
+_DIRECTORY_CHUNK_BYTES = 512 * 1024
 
 
 class StreamState(str, Enum):
@@ -2047,12 +2047,12 @@ class GrpcStateProvider:
                 raise
             raise RerunRefusedError(refusal) from error
 
-    def stage_input_workspace(
+    def stage_input_directory(
         self, workflow_selector: str, field_name: str, directory: Path
-    ) -> Workspace:
+    ) -> Directory:
         """Send a directory to the operator, which keeps the copy in its own store.
 
-        The files are streamed, never loaded whole, and the returned workspace is
+        The files are streamed, never loaded whole, and the returned directory is
         the reference to put in the run input. Symbolic links and special files
         are refused.
         """
@@ -2061,10 +2061,10 @@ class GrpcStateProvider:
 
             raise TuiExtensionError("read_only", "Provider is read-only")
         if not directory.is_dir() or directory.is_symlink():
-            raise ValueError("Workspace source must be a directory")
+            raise ValueError("Directory source must be a directory")
 
-        def messages() -> Iterator[pb.StageInputWorkspaceRequestV2]:
-            yield pb.StageInputWorkspaceRequestV2(
+        def messages() -> Iterator[pb.StageInputDirectoryRequestV2]:
+            yield pb.StageInputDirectoryRequestV2(
                 workflow_selector=workflow_selector, field_name=field_name
             )
             for folder, folder_names, file_names in os.walk(directory):
@@ -2074,13 +2074,13 @@ class GrpcStateProvider:
                     relative = entry.relative_to(directory).as_posix()
                     mode = entry.lstat().st_mode
                     if stat.S_ISDIR(mode):
-                        yield pb.StageInputWorkspaceRequestV2(path=relative, directory=True)
+                        yield pb.StageInputDirectoryRequestV2(path=relative, directory=True)
                     elif stat.S_ISREG(mode):
                         with entry.open("rb") as source:
-                            piece = source.read(_WORKSPACE_CHUNK_BYTES)
+                            piece = source.read(_DIRECTORY_CHUNK_BYTES)
                             while True:
-                                following = source.read(_WORKSPACE_CHUNK_BYTES)
-                                yield pb.StageInputWorkspaceRequestV2(
+                                following = source.read(_DIRECTORY_CHUNK_BYTES)
+                                yield pb.StageInputDirectoryRequestV2(
                                     path=relative, content=piece, end_of_file=not following
                                 )
                                 if not following:
@@ -2088,12 +2088,12 @@ class GrpcStateProvider:
                                 piece = following
                     else:
                         raise ValueError(
-                            f"Workspace source rejects symlinks and special files: {relative}"
+                            f"Directory source rejects symlinks and special files: {relative}"
                         )
 
         # A directory takes as long as it is large: no unary deadline applies.
-        response = self._call(self._stub.StageInputWorkspace, messages(), timeout=None)
-        return Workspace(reference=response.reference)
+        response = self._call(self._stub.StageInputDirectory, messages(), timeout=None)
+        return Directory(reference=response.reference)
 
     def set_schedule_enabled(
         self,
@@ -3562,7 +3562,7 @@ def _json_payload(payload: Mapping[str, Any] | BaseModel | None) -> str:
 def _json_payload_default(value: Any) -> Any:
     if isinstance(value, File):
         return value.model_dump()
-    if isinstance(value, Workspace):
+    if isinstance(value, Directory):
         return value.manifest()
     raise TypeError(f"Input JSON does not support {type(value).__name__}")
 

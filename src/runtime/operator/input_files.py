@@ -17,13 +17,13 @@ from uuid import uuid4
 
 from pydantic import JsonValue
 
+from avalanche.directory import Directory
 from avalanche.file import File
 from avalanche.references import (
-    local_workspace,
-    registered_local_workspace,
-    restore_local_workspace,
+    local_directory,
+    registered_local_directory,
+    restore_local_directory,
 )
-from avalanche.workspace import Workspace
 
 MAX_STAGED_INPUT_FILE_BYTES = 32 * 1024 * 1024
 STAGED_INPUT_FILE_TTL_SECONDS = 24 * 60 * 60
@@ -60,8 +60,8 @@ class StagedInputFile:
 class _Entry:
     file: StagedInputFile
     path: Path
-    # One workspace per upload, so claiming the file again registers nothing new.
-    workspace: Workspace
+    # One directory per upload, so claiming the file again registers nothing new.
+    directory: Directory
     staged_at: float
     # Requests that use the file; a used file stays until the operator closes.
     claims: int = 0
@@ -143,7 +143,7 @@ class InputFileStaging:
             try:
                 folder.mkdir(mode=0o700)
                 path.write_bytes(content)
-                workspace = local_workspace(folder)
+                directory = local_directory(folder)
             except OSError as exc:
                 failure = InputFileStorageError(f"Could not store input file {name!r}: {exc}")
                 try:
@@ -162,7 +162,7 @@ class InputFileStaging:
             )
             with self._lock:
                 self._entries[staged.object_key] = _Entry(
-                    file=staged, path=path, workspace=workspace, staged_at=self._clock()
+                    file=staged, path=path, directory=directory, staged_at=self._clock()
                 )
         finally:
             with self._lock:
@@ -205,7 +205,7 @@ class InputFileStaging:
             file = File.from_path(
                 entry.path,
                 content_type=entry.file.media_type or None,
-                workspace=entry.workspace,
+                directory=entry.directory,
             )
         except OSError as exc:
             failure = InputFileStorageError(f"Could not read input file {object_key!r}: {exc}")
@@ -314,8 +314,8 @@ class InputFileStaging:
         """
         files = tuple(files)
         identities = {(file.name, file.sha256) for file in files}
-        workspaces = {
-            reference.ref.workspace: (reference.ref.path, reference.sha256)
+        directories = {
+            reference.ref.directory: (reference.ref.path, reference.sha256)
             for value in values
             for reference in _file_references(value)
             if (reference.ref.path, reference.sha256) in identities
@@ -323,32 +323,32 @@ class InputFileStaging:
         by_folder = {file.object_key.partition("/")[0]: file for file in files}
         claimed: dict[str, StagedInputFile] = {}
         unregistered: list[str] = []
-        for workspace in workspaces:
-            registered = registered_local_workspace(workspace)
+        for directory in directories:
+            registered = registered_local_directory(directory)
             if registered is None:
-                unregistered.append(workspace)
+                unregistered.append(directory)
             # A folder outside this staging root belongs to no stored file.
             elif registered.parent == self._root and registered.name in by_folder:
-                claimed[workspace] = by_folder[registered.name]
-        for workspace in unregistered:
+                claimed[directory] = by_folder[registered.name]
+        for directory in unregistered:
             taken = {file.object_key for file in claimed.values()}
             unclaimed = next(
                 (
                     file
                     for file in files
                     if file.object_key not in taken
-                    and (file.name, file.sha256) == workspaces[workspace]
+                    and (file.name, file.sha256) == directories[directory]
                 ),
                 None,
             )
             # A file that was never staged cannot be restored; reading it reports that.
             if unclaimed is not None:
-                claimed[workspace] = unclaimed
-        for workspace, file in claimed.items():
+                claimed[directory] = unclaimed
+        for directory, file in claimed.items():
             self._validate_key(file.object_key)
             token = file.object_key.partition("/")[0]
             try:
-                restore_local_workspace(workspace, self._root / token)
+                restore_local_directory(directory, self._root / token)
             except OSError as exc:
                 raise InputFileStorageError(
                     f"Input file {file.name!r} is no longer stored: {exc}"

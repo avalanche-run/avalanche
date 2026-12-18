@@ -60,6 +60,12 @@ def resolve_step_signature(
                 )[name]
             except (NameError, TypeError, SyntaxError):
                 annotations[name] = annotation
+    from .workspace import refuse_workspace_annotation
+
+    step = getattr(user_fn, "__qualname__", repr(user_fn))
+    for name, annotation in annotations.items():
+        where = f"step {step!r} return type" if name == "return" else f"step {step!r} {name!r}"
+        refuse_workspace_annotation(annotation, where)
     return signature.replace(
         parameters=[
             parameter.replace(annotation=annotations.get(name, parameter.annotation))

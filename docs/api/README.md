@@ -17,7 +17,8 @@ import avalanche as ava
 | [Runs](runs.md) | `Workflow.run`, `LocalExecutor`, and the returned run handle's result, status, and cancellation methods. |
 | [Reruns](reruns.md) | `ava run --rerun-of`, the web UI and TUI: what is saved, what can be reused, and refusals. |
 | [Inputs and context](inputs-context.md) | `BaseInput`, `BaseContext`, injected `RunContext`, `ava.input`, and `Logger`. |
-| [Files and workspaces](files-workspaces.md) | `File` and `Workspace` construction, fields, reads, and snapshots. |
+| [Files and directories](files-directories.md) | `File` and `Directory` construction, fields, reads, and snapshots. |
+| [Workspaces](workspaces.md) | `Workspace.load`, versions, publishing, conflicts, and why a workspace is not an input or output. |
 | [Data frames](frames.md) | Steps returning polars, pyarrow and dataframely frames; `Chunks`, lazy scans, storage. |
 | [Named tables](tables.md) | `Table`, `append`, `writer(commit_every=)`, reads at the version a run holds, storage. |
 | [Data flows](dataflows.md) | `@dataflow`, `@table`, refreshes, schedule and on_commit triggers, `ava dataflow`. |

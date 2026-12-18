@@ -107,7 +107,7 @@ On the operator every step output is saved, so it must be one of:
 | `dict` with `str` keys | |
 | Pydantic model | Stored with `model_dump(mode="json", by_alias=True)`; `datetime`, `Enum`, `UUID` fields are fine. |
 | dataclass | Stored through Pydantic's JSON dump of its fields. |
-| `ava.File`, `ava.Workspace` | Stored by reference. See [inputs-and-files.md](inputs-and-files.md). |
+| `ava.File`, `ava.Directory` | Stored by reference. See [inputs-and-files.md](inputs-and-files.md). |
 
 Limits per value: 8 MiB of encoded JSON, 100 levels of nesting, 100,000 encoded items.
 
@@ -180,7 +180,7 @@ Result: `ticket_id` `T-1`, `queue` `urgent`, `step_key` `<run id>:file_ticket_1`
 - Type every parameter and the return value. Types drive validation, injection and what the UI shows.
 - Return a Pydantic model for structured data. A raw `datetime`, `bytes`, a custom class or a dict with
   non-string keys fails the step on the operator: `TypeError: Operator workflow results support JSON
-  scalar/container values, Pydantic models, dataclasses, ava.File values, and ava.Workspace values`.
+  scalar/container values, Pydantic models, dataclasses, ava.File values, and ava.Directory values`.
   `Workflow.run()` in a plain Python process does not check this, so test on the operator.
 - A float must be finite: `ValueError: Workflow result floats must be finite`.
 - The return annotation is not enforced when the step returns (only `ava.Event[...]` payloads are). Make
@@ -201,7 +201,7 @@ Result: `ticket_id` `T-1`, `queue` `urgent`, `step_key` `<run id>:file_ticket_1`
   missing 1 required positional argument` (on the operator: `TypeError: missing a required argument:
   '<name>'`). The same error appears when a parameter is only named like an input field.
 - Do not keep state in module globals between steps. Pass values through outputs, or files through
-  `ava.Workspace()`.
+  `ava.Directory()`.
 - Read secrets from the environment inside the step, never from parameters or return values: inputs and
   outputs are stored and shown.
 
@@ -225,7 +225,7 @@ Result: `ticket_id` `T-1`, `queue` `urgent`, `step_key` `<run id>:file_ticket_1`
 ## See also
 
 - [workflows.md](workflows.md): composing steps with `>>` and `&`.
-- [inputs-and-files.md](inputs-and-files.md): run input, `ava.File`, `ava.Workspace`.
+- [inputs-and-files.md](inputs-and-files.md): run input, `ava.File`, `ava.Directory`.
 - [agent-steps.md](agent-steps.md), [classifier-steps.md](classifier-steps.md): model-backed steps.
 - [../orchestration/retries.md](../orchestration/retries.md): `retries`, `on_uncertain`, error types.
 - [../orchestration/control-flow.md](../orchestration/control-flow.md): `.map`, `ava.skip`, child runs.

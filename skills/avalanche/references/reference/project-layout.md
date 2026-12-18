@@ -75,7 +75,7 @@ exclude-dependencies = ["litellm"]
 | `.avalanche/operator/step-outputs/` | saved step outputs, reused by reruns |
 | `.avalanche/operator/input-files/` | files attached to runs |
 | `.avalanche/operator/schedule-inputs/` | files attached to schedule inputs |
-| `.avalanche/operator/workspaces/` | workspaces the operator owns |
+| `.avalanche/operator/directories/` | directories the operator owns |
 
 Add `.avalanche/` to `.gitignore`; `ava init` does not. One operator may use a database at a time; a second one stops with `StateStoreLockedError`. Runs that were unfinished when an operator stopped are marked failed at the next start and are not resumed. `--state-db :memory:` keeps nothing. Inspect and clear with `ava state` ([ava-cli.md](ava-cli.md#stored-state)).
 
@@ -133,7 +133,7 @@ paths = ["src"]
 | `GEMINI_API_KEY` | classifier steps and evaluations with `ava.classifiers.GeminiDecision()` | provider key |
 | `PYTHON_DOTENV_DISABLED` | evaluations | `1`, `true`, `t`, `yes` or `y` stops the `.env` lookup for a missing classifier key |
 | `AVALANCHE_INTEGRATION_PROVIDER` | built-in integrations (`ava.catalog.*`) | name of the integration provider to use when several are installed |
-| `AVALANCHE_LOCAL_WORKSPACE_ROOT` | `ava.Workspace`, `ava.File` | folder where the host keeps workspaces. The operator sets it to `.avalanche/operator/workspaces`; without it, workspaces live in the system temporary folder |
+| `AVALANCHE_LOCAL_WORKSPACE_ROOT` | `ava.Directory`, `ava.File` | folder where the host keeps directories. The operator sets it to `.avalanche/operator/directories`; without it, directories live in the system temporary folder |
 | `AVALANCHE_TUI_GRPC_TOKEN` | `ava tui` | bearer token for the operator, same as `--token` |
 | `AVALANCHE_TUI_GRPC_TLS` | `ava tui` | `1`, `true` or `yes` turns TLS on, same as `--tls` |
 | `AVALANCHE_TUI_GRPC_TLS_CA_CERT` | `ava tui` | CA certificate file, same as `--tls-ca-cert` |

@@ -1,7 +1,7 @@
 """Validate native machine input/event types in an isolated latest-source process.
 
 The operator retains descriptors, never live tenant classes. JSON Schema cannot
-validate runtime File/Workspace wire values, so reuse the machine's Pydantic types
+validate runtime File/Directory wire values, so reuse the machine's Pydantic types
 at this import boundary instead of reverse-compiling schemas or forking validators.
 """
 

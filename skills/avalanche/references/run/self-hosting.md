@@ -44,7 +44,7 @@ API as a separate process, for an operator started with `--no-web` or on another
 ## What persists across a restart
 
 State is the SQLite file and the folders next to it (`results/`, `step-outputs/`,
-`input-files/`, `schedule-inputs/`, `workspaces/`). See the tree in [local.md](local.md).
+`input-files/`, `schedule-inputs/`, `directories/`). See the tree in [local.md](local.md).
 
 | Kept | Not kept |
 | --- | --- |
@@ -111,7 +111,7 @@ Defaults in the operator code; none has a CLI flag.
 | One agent trace | 32 MiB |
 | One agent event | 8 MiB |
 | Details per step / per run (logs, events, traces) | 64 MiB / 128 MiB |
-| Result written by `ava result --output-dir` | 2,048 files and workspaces |
+| Result written by `ava result --output-dir` | 2,048 files and directories |
 | Run ID | 256 bytes |
 
 All steps of all runs execute on the operator's machine, in processes it starts. There is

@@ -157,23 +157,23 @@ class TokenUsage:
     cost_usd: NonNegativeFloat | None = None
 ```
 
-### File and workspace values
+### File and directory values
 
-How an `ava.File` or `ava.Workspace` appears in a trace or live event's JSON.
+How an `ava.File` or `ava.Directory` appears in a trace or live event's JSON.
 `evidence_value` and `retained_fields` in `avalanche.agent.trace` turn the inputs
 of `run.started` and the outputs of the final event into this form; together the
 kept fields stay within `RETAINED_VALUES_LIMIT_BYTES`, 4 MiB.
 
 ```python
 FileInputEvidenceValue = Annotated[
-    FileInputEvidence | WorkspaceInputEvidence | WorkspaceReferenceInputEvidence,
+    FileInputEvidence | DirectoryInputEvidence | DirectoryReferenceInputEvidence,
     Field(discriminator="kind"),
 ]
 
 
 class FileInputEvidence:
     kind: Literal["file"] = "file"
-    workspace: str
+    directory: str
     path: str
     name: str | None
     content_type: str | None
@@ -181,14 +181,14 @@ class FileInputEvidence:
     sha256: str
 
 
-class WorkspaceInputEvidence:
-    kind: Literal["workspace"] = "workspace"
+class DirectoryInputEvidence:
+    kind: Literal["directory"] = "directory"
     entry_count: NonNegativeInt
     total_size_bytes: NonNegativeInt
 
 
-class WorkspaceReferenceInputEvidence:
-    kind: Literal["workspace_reference"] = "workspace_reference"
+class DirectoryReferenceInputEvidence:
+    kind: Literal["directory_reference"] = "directory_reference"
     reference: str
 ```
 

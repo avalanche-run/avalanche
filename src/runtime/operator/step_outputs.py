@@ -8,16 +8,16 @@ next to the state database holds one folder per run, and one per saved output::
         manifest.json        digests of everything below
         value.json           the return value
         files/<sha256>       read-only copy of each ava.File's content
-        workspaces/<token>/  read-only copy of each other workspace the value names
-        run-workspace/       read-only copy of the run's workspace, if the value names it
+        directories/<token>/  read-only copy of each other directory the value names
+        run-directory/       read-only copy of the run's directory, if the value names it
 
 The operator indexes a folder only after the worker finished writing it, by the
 digest of its manifest, so a folder without an index row is a leftover.
 
-Steps edit the run's one workspace in place, so a value naming it is saved as the
-``Workspace()`` placeholder plus a copy of the folder as the step left it. A rerun
-starts its own workspace from the copy of the last reused step that saved one, and
-the placeholder then names that workspace.
+Steps edit the run's one directory in place, so a value naming it is saved as the
+``Directory()`` placeholder plus a copy of the folder as the step left it. A rerun
+starts its own directory from the copy of the last reused step that saved one, and
+the placeholder then names that directory.
 
 Saving never fails a run: anything that goes wrong marks the step not reusable,
 with the reason. Loading checks every digest and refuses what no longer matches.
@@ -53,11 +53,17 @@ from pydantic import (
 )
 
 from avalanche._frames import FrameRef, frame_fallback
+from avalanche.directory import (
+    _DIRECTORY_SERIALIZER_CONTEXT_KEY,
+    Directory,
+    safe_relative_path,
+    snapshot_directories,
+)
 from avalanche.file import _FILE_SERIALIZER_CONTEXT_KEY, File
 from avalanche.references import (
     LocalReferenceBinder,
-    current_run_workspace,
-    run_workspace_reference,
+    current_run_directory,
+    run_directory_reference,
 )
 from avalanche.reruns import (
     FrameMissingError,
@@ -67,12 +73,6 @@ from avalanche.reruns import (
     SavedStepOutput,
 )
 from avalanche.runtime import Rerun
-from avalanche.workspace import (
-    _WORKSPACE_SERIALIZER_CONTEXT_KEY,
-    Workspace,
-    safe_relative_path,
-    snapshot_workspaces,
-)
 
 from .state.step_outputs import (
     MAX_REASON_LENGTH,
@@ -89,18 +89,18 @@ from .state.store import OperatorStateStore
 STEP_OUTPUT_FOLDER_NAME = "step-outputs"
 MAX_SAVED_JSON_BYTES = 64 * 1024 * 1024
 MAX_SAVED_CONTENT_BYTES = 2 * 1024 * 1024 * 1024
-MAX_SAVED_WORKSPACE_ENTRIES = 100_000
+MAX_SAVED_DIRECTORY_ENTRIES = 100_000
 
 _MANIFEST_FILE = "manifest.json"
 _VALUE_FILE = "value.json"
 _FILES_FOLDER = "files"
-_WORKSPACES_FOLDER = "workspaces"
-_RUN_WORKSPACE_FOLDER = "run-workspace"
+_DIRECTORIES_FOLDER = "directories"
+_RUN_DIRECTORY_FOLDER = "run-directory"
 _READ_CHUNK_SIZE = 1024 * 1024
 _FILE_WIRE_KEYS = frozenset(
     {"kind", "version", "ref", "sha256", "size", "name", "content_type"}
 )
-_WORKSPACE_REFERENCE_KEYS = frozenset({"kind", "version", "reference"})
+_DIRECTORY_REFERENCE_KEYS = frozenset({"kind", "version", "reference"})
 _MAP_ITEM = re.compile(r"(?P<group>.+)\[(?P<index>0|[1-9][0-9]*)\]")
 _VALUE_ADAPTER = TypeAdapter(object)
 _JSON_ADAPTER: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
@@ -118,7 +118,7 @@ class _FileCopy(BaseModel):
     size: NonNegativeInt
 
 
-class _WorkspaceEntryCopy(BaseModel):
+class _DirectoryEntryCopy(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     path: str
@@ -130,7 +130,7 @@ class _WorkspaceEntryCopy(BaseModel):
     @classmethod
     def _stays_inside_its_copy(cls, value: str) -> str:
         if value == ".":
-            raise ValueError("Workspace entry path cannot be the root pseudo-path '.'")
+            raise ValueError("Directory entry path cannot be the root pseudo-path '.'")
         return safe_relative_path(value)
 
     @model_validator(mode="after")
@@ -144,10 +144,10 @@ class _WorkspaceEntryCopy(BaseModel):
 class _TreeCopy(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
-    entries: tuple[_WorkspaceEntryCopy, ...]
+    entries: tuple[_DirectoryEntryCopy, ...]
 
 
-class _WorkspaceCopy(_TreeCopy):
+class _DirectoryCopy(_TreeCopy):
     reference: str = Field(min_length=1)
     folder: str = Field(pattern=r"^[0-9a-f]{32}$")
 
@@ -159,8 +159,8 @@ class _Manifest(BaseModel):
     value_sha256: str = Field(pattern=SHA256_PATTERN)
     value_size: NonNegativeInt
     files: tuple[_FileCopy, ...]
-    workspaces: tuple[_WorkspaceCopy, ...]
-    run_workspace: _TreeCopy | None = None
+    directories: tuple[_DirectoryCopy, ...]
+    run_directory: _TreeCopy | None = None
 
 
 @dataclass(frozen=True)
@@ -192,24 +192,24 @@ def _save_value(run_folder: Path, value: object) -> _SavedValue:
     token = uuid4().hex
     folder = run_folder / token
     try:
-        value_json, files, workspaces, names_run_workspace = _encode(value)
+        value_json, files, directories, names_run_directory = _encode(value)
         run_folder.mkdir(mode=0o700, exist_ok=True)
         folder.mkdir(mode=0o700)
         budget = _ContentBudget()
         file_copies = tuple(
             _copy_file(file, folder / _FILES_FOLDER, budget) for file in files.values()
         )
-        workspace_copies = tuple(
-            _copy_workspace(workspace, folder / _WORKSPACES_FOLDER, budget)
-            for workspace in workspaces.values()
+        directory_copies = tuple(
+            _copy_directory(directory, folder / _DIRECTORIES_FOLDER, budget)
+            for directory in directories.values()
         )
-        run_workspace = (
+        run_directory = (
             _TreeCopy(
                 entries=_copy_tree(
-                    current_run_workspace().path, folder / _RUN_WORKSPACE_FOLDER, budget
+                    current_run_directory().path, folder / _RUN_DIRECTORY_FOLDER, budget
                 )
             )
-            if names_run_workspace
+            if names_run_directory
             else None
         )
         value_sha256 = _write_read_only(folder / _VALUE_FILE, value_json)
@@ -217,8 +217,8 @@ def _save_value(run_folder: Path, value: object) -> _SavedValue:
             value_sha256=value_sha256,
             value_size=len(value_json),
             files=file_copies,
-            workspaces=workspace_copies,
-            run_workspace=run_workspace,
+            directories=directory_copies,
+            run_directory=run_directory,
         ).model_dump_json()
         manifest_bytes = manifest.encode("utf-8")
         manifest_sha256 = _write_read_only(folder / _MANIFEST_FILE, manifest_bytes)
@@ -238,8 +238,8 @@ def _save_value(run_folder: Path, value: object) -> _SavedValue:
         + sum(
             entry.size or 0
             for copy in (
-                *workspace_copies,
-                *(() if run_workspace is None else (run_workspace,)),
+                *directory_copies,
+                *(() if run_directory is None else (run_directory,)),
             )
             for entry in copy.entries
         ),
@@ -249,50 +249,50 @@ def _save_value(run_folder: Path, value: object) -> _SavedValue:
 
 def _encode(
     value: object,
-) -> tuple[bytes, dict[str, File], dict[str, Workspace], bool]:
+) -> tuple[bytes, dict[str, File], dict[str, Directory], bool]:
     """The value's JSON, in Delta's step result shape, and the references it holds.
 
-    The last item says whether the value names the run's workspace, which the JSON
-    holds as the ``Workspace()`` placeholder.
+    The last item says whether the value names the run's directory, which the JSON
+    holds as the ``Directory()`` placeholder.
     """
     files: dict[str, File] = {}
-    workspaces: dict[str, Workspace] = {}
-    names_run_workspace = False
+    directories: dict[str, Directory] = {}
+    names_run_directory = False
 
     def observe_file(file: File) -> None:
         files[file.sha256] = file
 
-    def serialize_workspace(workspace: Workspace) -> dict[str, object]:
-        nonlocal names_run_workspace
-        if workspace.reference is None or workspace.reference == run_workspace_reference():
-            names_run_workspace = True
-            return Workspace().manifest()
-        workspaces[workspace.reference] = workspace
-        return workspace.manifest()
+    def serialize_directory(directory: Directory) -> dict[str, object]:
+        nonlocal names_run_directory
+        if directory.reference is None or directory.reference == run_directory_reference():
+            names_run_directory = True
+            return Directory().manifest()
+        directories[directory.reference] = directory
+        return directory.manifest()
 
-    # Serialize a snapshot: serializing a workspace still being captured releases it,
+    # Serialize a snapshot: serializing a directory still being captured releases it,
     # and the capture the executor makes next must still see its files.
     document = _VALUE_ADAPTER.dump_python(
-        snapshot_workspaces(value),
+        snapshot_directories(value),
         mode="json",
         context={
             _FILE_SERIALIZER_CONTEXT_KEY: observe_file,
-            _WORKSPACE_SERIALIZER_CONTEXT_KEY: serialize_workspace,
+            _DIRECTORY_SERIALIZER_CONTEXT_KEY: serialize_directory,
         },
         # A frame is stored in the run's frame store and saved as its reference.
         fallback=frame_fallback,
     )
-    _require_captured_references(document, files, workspaces)
+    _require_captured_references(document, files, directories)
     encoded = json.dumps(document, allow_nan=False, separators=(",", ":")).encode("utf-8")
     if len(encoded) > MAX_SAVED_JSON_BYTES:
         raise ValueError(f"The output's JSON exceeds {MAX_SAVED_JSON_BYTES} bytes")
-    return encoded, files, workspaces, names_run_workspace
+    return encoded, files, directories, names_run_directory
 
 
 def _require_captured_references(
     document: object,
     files: Mapping[str, File],
-    workspaces: Mapping[str, Workspace],
+    directories: Mapping[str, Directory],
 ) -> None:
     """Refuse a reference whose content was not found, so a later load cannot miss it."""
     pending = [document]
@@ -303,9 +303,9 @@ def _require_captured_references(
         elif type(item) is dict:
             if _is_file_reference(item) and item["sha256"] not in files:
                 raise ValueError("The output holds a file reference with no content to copy")
-            if _is_workspace_reference(item) and item["reference"] not in workspaces:
+            if _is_directory_reference(item) and item["reference"] not in directories:
                 raise ValueError(
-                    "The output holds a workspace reference with no content to copy"
+                    "The output holds a directory reference with no content to copy"
                 )
             pending.extend(item.values())
 
@@ -314,8 +314,8 @@ def _is_file_reference(item: dict[str, object]) -> bool:
     return item.get("kind") == "file" and set(item) == _FILE_WIRE_KEYS
 
 
-def _is_workspace_reference(item: dict[str, object]) -> bool:
-    return item.get("kind") == "workspace" and set(item) == _WORKSPACE_REFERENCE_KEYS
+def _is_directory_reference(item: dict[str, object]) -> bool:
+    return item.get("kind") == "directory" and set(item) == _DIRECTORY_REFERENCE_KEYS
 
 
 def _copy_file(file: File, folder: Path, budget: _ContentBudget) -> _FileCopy:
@@ -329,44 +329,44 @@ def _copy_file(file: File, folder: Path, budget: _ContentBudget) -> _FileCopy:
     return _FileCopy(sha256=digest, size=size)
 
 
-def _copy_workspace(
-    workspace: Workspace, folder: Path, budget: _ContentBudget
-) -> _WorkspaceCopy:
-    source = workspace._directory_path
+def _copy_directory(
+    directory: Directory, folder: Path, budget: _ContentBudget
+) -> _DirectoryCopy:
+    source = directory._directory_path
     if source is None:
-        source = LocalReferenceBinder().bind_workspace(workspace)
+        source = LocalReferenceBinder().bind_directory(directory)
     token = uuid4().hex
     entries = _copy_tree(source, folder / token, budget)
-    assert workspace.reference is not None
-    return _WorkspaceCopy(reference=workspace.reference, folder=token, entries=entries)
+    assert directory.reference is not None
+    return _DirectoryCopy(reference=directory.reference, folder=token, entries=entries)
 
 
 def _copy_tree(
     source: Path, root: Path, budget: _ContentBudget
-) -> tuple[_WorkspaceEntryCopy, ...]:
+) -> tuple[_DirectoryEntryCopy, ...]:
     """Copy a directory's files and folders to ``root``, refusing anything else."""
     root.mkdir(mode=0o700, parents=True)
-    entries: list[_WorkspaceEntryCopy] = []
+    entries: list[_DirectoryEntryCopy] = []
     for current, directories, names in os.walk(source, followlinks=False):
         target = root / os.path.relpath(current, source)
         for name in (*directories, *names):
             path = Path(current) / name
             relative = path.relative_to(source).as_posix()
-            if len(entries) >= MAX_SAVED_WORKSPACE_ENTRIES:
+            if len(entries) >= MAX_SAVED_DIRECTORY_ENTRIES:
                 raise ValueError(
-                    f"The workspace has more than {MAX_SAVED_WORKSPACE_ENTRIES} entries"
+                    f"The directory has more than {MAX_SAVED_DIRECTORY_ENTRIES} entries"
                 )
             mode = path.lstat().st_mode
             if stat.S_ISDIR(mode):
                 (target / name).mkdir(mode=0o700)
-                entries.append(_WorkspaceEntryCopy(path=relative, kind="directory"))
+                entries.append(_DirectoryEntryCopy(path=relative, kind="directory"))
             elif stat.S_ISREG(mode):
                 digest, size = _copy_content(path, target / name, budget)
                 entries.append(
-                    _WorkspaceEntryCopy(path=relative, kind="file", sha256=digest, size=size)
+                    _DirectoryEntryCopy(path=relative, kind="file", sha256=digest, size=size)
                 )
             else:
-                raise ValueError(f"The workspace holds an unsupported entry {relative!r}")
+                raise ValueError(f"The directory holds an unsupported entry {relative!r}")
     return tuple(entries)
 
 
@@ -675,7 +675,7 @@ class LocalSavedOutputProvider:
         self._lake = lake
         self._reused_frames = reused_frames
         self._files: dict[str, Path] = {}
-        self._workspaces: dict[str, Path] = {}
+        self._directories: dict[str, Path] = {}
 
     def load_output_json(self, output: SavedStepOutput) -> str:
         """The output's JSON text, or :class:`SavedOutputUnavailableError` with the reason.
@@ -702,6 +702,28 @@ class LocalSavedOutputProvider:
         self._require_frames(frame_keys(_JSON_ADAPTER.validate_json(text)))
         return text
 
+    def raw_saved_values(self, output: SavedStepOutput) -> list[object]:
+        """The output's stored manifests and values as plain JSON, unvalidated.
+
+        Lets a rerun spot labels from before the Directory rename (an old manifest
+        has ``workspaces``/``run_workspace``) before the strict reads reject them.
+        Unreadable parts are skipped: the strict load reports them as before.
+        """
+        step = self._step_rows(output.run_id, output.slug)
+        if step is None or step.row.status is not SavedOutputStatus.SAVED:
+            return []
+        rows = [step.row] if step.row.item_count is None else list(step.items)
+        found: list[object] = []
+        for row in rows:
+            if row.folder is None:
+                continue
+            for name in (_MANIFEST_FILE, _VALUE_FILE):
+                try:
+                    found.append(json.loads((self._row_folder(row) / name).read_bytes()))
+                except (OSError, ValueError):
+                    continue
+        return found
+
     def _require_frames(self, keys: Iterable[str]) -> None:
         missing = tuple(key for key in keys if not (self._lake / key).is_file())
         if missing:
@@ -720,20 +742,20 @@ class LocalSavedOutputProvider:
             )
         return path
 
-    def bind_workspace(self, reference: Workspace) -> Path:
+    def bind_directory(self, reference: Directory) -> Path:
         path = (
-            None if reference.reference is None else self._workspaces.get(reference.reference)
+            None if reference.reference is None else self._directories.get(reference.reference)
         )
         if path is None:
             raise SavedOutputUnavailableError(
-                "No loaded saved output holds a copy of the workspace"
+                "No loaded saved output holds a copy of the directory"
             )
         return path
 
-    def seed_run_workspace(self, outputs: Iterable[SavedStepOutput], target: Path) -> None:
-        """Fill the empty ``target`` from the run workspace the latest of ``outputs`` saved.
+    def seed_run_directory(self, outputs: Iterable[SavedStepOutput], target: Path) -> None:
+        """Fill the empty ``target`` from the run directory the latest of ``outputs`` saved.
 
-        Each copy holds the workspace as its step left it, so the latest one holds
+        Each copy holds the directory as its step left it, so the latest one holds
         the edits of every step that finished before it. Files are checked against
         their digests as they are copied; the new files are the rerun's to edit.
         """
@@ -743,13 +765,13 @@ class LocalSavedOutputProvider:
             if step is None or step.row.status is not SavedOutputStatus.SAVED:
                 continue
             for row in (step.row,) if step.row.item_count is None else step.items:
-                copy = self._read_manifest(row).run_workspace
+                copy = self._read_manifest(row).run_directory
                 if copy is not None and (latest is None or row.saved_at > latest[0]):
                     latest = (row.saved_at, row, copy)
         if latest is None:
             return
         _, row, copy = latest
-        source = self._row_folder(row) / _RUN_WORKSPACE_FOLDER
+        source = self._row_folder(row) / _RUN_DIRECTORY_FOLDER
         try:
             for entry in copy.entries:
                 if entry.kind == "directory":
@@ -796,9 +818,9 @@ class LocalSavedOutputProvider:
                 )
                 for copy in manifest.files
             }
-            workspaces = {
-                copy.reference: _verify_workspace_copy(folder / _WORKSPACES_FOLDER, copy)
-                for copy in manifest.workspaces
+            directories = {
+                copy.reference: _verify_directory_copy(folder / _DIRECTORIES_FOLDER, copy)
+                for copy in manifest.directories
             }
             text = value.decode("utf-8")
         except (OSError, ValueError) as exc:
@@ -806,7 +828,7 @@ class LocalSavedOutputProvider:
                 f"{_row_label(row)} cannot be used: {exc}"
             ) from exc
         self._files.update(files)
-        self._workspaces.update(workspaces)
+        self._directories.update(directories)
         return text
 
 
@@ -814,11 +836,11 @@ def _row_label(row: SavedOutputRow) -> str:
     return f"Saved output of step {row.step_slug} in run {row.run_id}"
 
 
-def _verify_workspace_copy(folder: Path, copy: _WorkspaceCopy) -> Path:
+def _verify_directory_copy(folder: Path, copy: _DirectoryCopy) -> Path:
     return _verify_tree(folder / copy.folder, copy.entries)
 
 
-def _verify_tree(root: Path, entries: tuple[_WorkspaceEntryCopy, ...]) -> Path:
+def _verify_tree(root: Path, entries: tuple[_DirectoryEntryCopy, ...]) -> Path:
     if not stat.S_ISDIR(root.lstat().st_mode):
         raise ValueError(f"{root.name!r} is not a directory")
     for entry in entries:

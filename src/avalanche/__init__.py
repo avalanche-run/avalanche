@@ -57,14 +57,6 @@ from .machine import Machine, machine, state
 from .machine_host import MachineEventReceipt, MachineHost, MachineInstance
 from .mapping import DEFAULT_MAX_ITEMS, HARD_CAP, MapItemFailure, MapItemsFailed
 from .model_frame import Json
-from .named_workspaces import (
-    NamedWorkspace,
-    NamedWorkspaceConflictError,
-    NamedWorkspaceContendedError,
-    NamedWorkspaceHost,
-    WorkspaceNotFound,
-    named_workspace_host,
-)
 from .policies import Event, NonRetryableError, OutcomeUnknownError, event
 from .protocol import PROTOCOL_VERSION, ProtocolVersion
 from .run_handle import RunHandle
@@ -74,15 +66,23 @@ from .run_steps import RunStart, call, start_run
 from .runtime import (  # noqa: F401
     BaseContext,
     BaseInput,
+    Directory,
     File,
     Logger,
     Rerun,
     RunContext,
-    Workspace,
 )
 from .skips import StepSkipped, skip
 from .waits import decision, sleep, wait_for_event
 from .webhook import Webhook
+from .workspace import (
+    Workspace,
+    WorkspaceConflictError,
+    WorkspaceContendedError,
+    WorkspaceHost,
+    WorkspaceNotFound,
+    workspace_host,
+)
 
 __version__ = "0.0.0.dev0"
 
@@ -212,13 +212,13 @@ __all__ = [
     "BaseInput",
     "BaseModel",
     "File",
+    "Directory",
     "Workspace",
-    "NamedWorkspace",
-    "NamedWorkspaceConflictError",
-    "NamedWorkspaceContendedError",
-    "NamedWorkspaceHost",
+    "WorkspaceConflictError",
+    "WorkspaceContendedError",
+    "WorkspaceHost",
     "WorkspaceNotFound",
-    "named_workspace_host",
+    "workspace_host",
     "Rerun",
     "RunContext",
     "RunHandle",

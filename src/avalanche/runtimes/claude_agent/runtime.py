@@ -29,7 +29,7 @@ _REPLACED_OPTIONS: Mapping[str, str] = MappingProxyType(
         "system_prompt_append, or put it after Claude Code's own with "
         "system_prompt_preset='claude_code'",
         "output_format": "the step signature's outputs define the answer",
-        "cwd": "give the step an ava.Workspace input to choose the folder Claude works in",
+        "cwd": "give the step an ava.Directory input to choose the folder Claude works in",
     }
 )
 

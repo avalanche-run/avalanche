@@ -39,14 +39,14 @@ from ..frame_lake import FrameIndex
 from ..input_files import INPUT_FILE_FOLDER_NAME
 from ..models import RunStatus
 from ..result_store import ResultIndexReport, ResultStore
-from ..run_processes import DEFAULT_CANCEL_GRACE_SECONDS, stop_run_process
-from ..run_workspaces import (
+from ..run_directories import (
     captured_folders,
-    remove_run_workspace,
-    remove_workspace_folder,
-    run_workspace_folders,
+    remove_directory_folder,
+    remove_run_directory,
+    run_directory_folders,
     stored_tree_folders,
 )
+from ..run_processes import DEFAULT_CANCEL_GRACE_SECONDS, stop_run_process
 from ..step_outputs import STEP_OUTPUT_FOLDER_NAME, step_output_run_folder_name
 from .errors import StateRowError, StateStoreError
 from .results import RunResultRow, RunResultTable
@@ -96,8 +96,8 @@ class StateInfo:
     """``entries`` counts staged input-file folders."""
     schedule_inputs: FolderUsage
     """``entries`` counts schedule input-file folders."""
-    workspaces: FolderUsage
-    """``entries`` counts run workspace folders."""
+    directories: FolderUsage
+    """``entries`` counts run directory folders."""
     step_outputs: FolderUsage
     """``entries`` counts saved outputs (index rows), including map items."""
     result_index: ResultIndexReport
@@ -134,8 +134,8 @@ class DeletedRun:
     """Staged input-file folders it used that no remaining run uses."""
     step_outputs: int
     """Saved step outputs removed with it, including map items."""
-    workspace_removed: bool = False
-    """Whether the run had a workspace folder, removed with it."""
+    directory_removed: bool = False
+    """Whether the run had a directory folder, removed with it."""
 
 
 @dataclass(frozen=True)
@@ -268,7 +268,7 @@ class StateMaintenance:
         used_schedule_folders = {
             input_file.folder for schedule in schedules for input_file in schedule.input_files
         }
-        run_workspaces = run_workspace_folders(self._database)
+        run_directories = run_directory_folders(self._database)
         return StateInfo(
             database=self._database,
             database_bytes=self._bytes_at_open,
@@ -283,10 +283,10 @@ class StateMaintenance:
             schedule_inputs=FolderUsage(
                 self._schedule_root, len(schedule_folders), _tree_bytes(self._schedule_root)
             ),
-            workspaces=FolderUsage(
-                run_workspaces,
-                len(_token_folders(run_workspaces)[0]),
-                _tree_bytes(run_workspaces),
+            directories=FolderUsage(
+                run_directories,
+                len(_token_folders(run_directories)[0]),
+                _tree_bytes(run_directories),
             ),
             step_outputs=FolderUsage(
                 self._step_output_root, saved_outputs, _tree_bytes(self._step_output_root)
@@ -423,14 +423,14 @@ class StateMaintenance:
             ]
             for name in unused_schedule_folders:
                 _remove_folder(self._schedule_root / name)
-            # Run workspaces, captured directories, and trees read from older results.
+            # Run directories, captured directories, and trees read from older results.
             for root in (
-                run_workspace_folders(self._database),
+                run_directory_folders(self._database),
                 stored_tree_folders(self._database),
                 captured_folders(self._database),
             ):
                 for name in _token_folders(root)[0]:
-                    remove_workspace_folder(root / name)
+                    remove_directory_folder(root / name)
         except (OSError, ValueError) as exc:
             raise StateMaintenanceError(
                 f"Every run is already deleted from {self._database}, but removing their "
@@ -507,13 +507,13 @@ class StateMaintenance:
             step_outputs = StepOutputsTable.count(connection, run_id)
             details = delete_run_details(connection, run_id)
             keys = RunsTable.input_file_keys(connection, run_id)
-            tokens = RunsTable.workspace_tokens(connection, run_id)
+            tokens = RunsTable.directory_tokens(connection, run_id)
             RunsTable.delete(connection, run_id)
             # Directories staged as this run's input, unless another run uses them.
             captures = tuple(
                 token
                 for token in tokens
-                if not RunsTable.workspace_token_in_use(connection, token)
+                if not RunsTable.directory_token_in_use(connection, token)
             )
             folders = tuple(
                 sorted(
@@ -529,9 +529,9 @@ class StateMaintenance:
                 self._remove_bundle(result)
             for name in folders:
                 _remove_folder(self._input_root / name)
-            workspace_removed = remove_run_workspace(self._database, run_id)
+            directory_removed = remove_run_directory(self._database, run_id)
             for token in captures:
-                remove_workspace_folder(captured_folders(self._database) / token)
+                remove_directory_folder(captured_folders(self._database) / token)
             _remove_folder(self._step_output_root / step_output_run_folder_name(run_id))
             lake_folder = _lake_run_folder(self._lake_root, run_id)
             if lake_folder is not None:
@@ -554,7 +554,7 @@ class StateMaintenance:
             details=details,
             result_bundle=None if result is None else result.bundle_name,
             input_file_folders=folders,
-            workspace_removed=workspace_removed,
+            directory_removed=directory_removed,
             step_outputs=step_outputs,
         )
 

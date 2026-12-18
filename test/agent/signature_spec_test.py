@@ -34,7 +34,7 @@ class Triage(ava.Signature):
     """Triage the supplied document."""
 
     document: ava.File = ava.InputField(desc="the document to triage")
-    workspace: ava.Workspace = ava.InputField()
+    directory: ava.Directory = ava.InputField()
     ticket: Ticket = ava.OutputField(desc="the ticket to file")
     estimate_hours: int = ava.OutputField(ge=0)
 
@@ -45,7 +45,7 @@ def test_from_dspy_keeps_name_instructions_and_field_contracts():
     assert (spec.name, spec.instructions) == ("Triage", "Triage the supplied document.")
     assert [(field.name, field.description) for field in spec.inputs] == [
         ("document", "the document to triage"),
-        ("workspace", None),
+        ("directory", None),
     ]
     assert [(field.name, field.description) for field in spec.outputs] == [
         ("ticket", "the ticket to file"),
@@ -135,12 +135,12 @@ def test_json_outputs_reject_contract_violations(text):
         SignatureSpec.from_dspy(Triage).validate_outputs(JsonOutputs(text=text))
 
 
-def test_request_passes_file_and_workspace_inputs_unchanged(tmp_path):
+def test_request_passes_file_and_directory_inputs_unchanged(tmp_path):
     spec = SignatureSpec.from_dspy(Triage)
     source = tmp_path / "a.txt"
     source.write_bytes(b"hello")
     document = ava.File.from_path(source)
-    workspace = ava.Workspace()
+    directory = ava.Directory()
 
     def lookup(term: str) -> str:
         """Look a term up."""
@@ -150,13 +150,13 @@ def test_request_passes_file_and_workspace_inputs_unchanged(tmp_path):
         invocation_id="i-1",
         step_name="triage",
         signature=spec,
-        inputs=spec.input_model(document=document, workspace=workspace),
+        inputs=spec.input_model(document=document, directory=directory),
         tools=(ToolSpec(name="lookup", description="Look a term up.", function=lookup),),
         skills=(),
     )
 
     assert request.inputs.document is document
-    assert request.inputs.workspace is workspace
+    assert request.inputs.directory is directory
     assert (request.tools[0].name, request.tools[0].description) == (
         "lookup",
         "Look a term up.",

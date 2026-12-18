@@ -673,7 +673,7 @@ def test_keyed_flow_start_restart_and_expired_history(tmp_path):
                 stop(process)
 
 
-def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_path):
+def test_machine_file_and_directory_inputs_belong_to_the_run_after_restart(tmp_path):
     source = Path(__file__).parents[1] / "fixtures" / "local_machine.py"
     fixture = tmp_path / "local_machine.py"
     fixture.write_text(source.read_text())
@@ -681,10 +681,10 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
     journal = tmp_path / "artifacts.txt"
     document = tmp_path / "document.txt"
     document.write_text("document")
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (workspace / "data.txt").write_text("captured")
-    (workspace / "identity.txt").write_text(str(tmp_path))
+    directory = tmp_path / "directory"
+    directory.mkdir()
+    (directory / "data.txt").write_text("captured")
+    (directory / "identity.txt").write_text(str(tmp_path))
     op = Operator(
         [str(fixture)], watch=False, schedule=False, webhook_port=0, state_db=state_db
     )
@@ -703,8 +703,8 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
                 json.dumps({"ticket": 11, "journal": str(journal)}),
                 "--file",
                 f"document={document}",
-                "--workspace",
-                f"workspace={workspace}",
+                "--dir",
+                f"directory={directory}",
             ],
             capture_output=True,
             text=True,
@@ -720,15 +720,15 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
 
         with op._state_store.transaction() as connection:
             captured = RunsTable.read_request(connection, run_id).input
-        delivery = {name: captured[name] for name in ("document", "workspace")}
-        file_ref = delivery["document"]["ref"]["workspace"]
-        tree_ref = delivery["workspace"]["reference"]
+        delivery = {name: captured[name] for name in ("document", "directory")}
+        file_ref = delivery["document"]["ref"]["directory"]
+        tree_ref = delivery["directory"]["reference"]
         assert file_ref.startswith("local-ws:v1:") and tree_ref.startswith("local-ws:v1:")
         from avalanche.references import LocalReferenceBinder
 
         binder = LocalReferenceBinder()
         original_object = binder.bind_file(ava.File.model_validate(delivery["document"]))
-        tree_path = binder.bind_workspace(ava.Workspace.model_validate(delivery["workspace"]))
+        tree_path = binder.bind_directory(ava.Directory.model_validate(delivery["directory"]))
         object_identity = original_object.stat().st_ino
         tree_identity = tree_path.stat().st_ino
         # Deferred events validate their declared model and references, just as
@@ -832,8 +832,8 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
                 json.dumps({"ticket": 12, "journal": str(tmp_path / "flow.txt")}),
                 "--file",
                 f"document={document}",
-                "--workspace",
-                f"workspace={workspace}",
+                "--dir",
+                f"directory={directory}",
             ],
             capture_output=True,
             text=True,
@@ -847,11 +847,11 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
         assert op.get_run_result(flow_id) == state_entry_value
         assert op.get_run_result(flow_id, node_id="inspect_artifacts_1") == step_value
         # A local File is a reference to its existing host path, as in flows.
-        # Only the portable workspace ingress has been materialized once.
+        # Only the portable directory ingress has been materialized once.
         assert original_object == document.resolve()
-        (workspace / "data.txt").unlink()
-        (workspace / "identity.txt").unlink()
-        workspace.rmdir()
+        (directory / "data.txt").unlink()
+        (directory / "identity.txt").unlink()
+        directory.rmdir()
         server.stop(grace=0).wait()
         op.close()
         op = Operator(
@@ -922,7 +922,7 @@ def test_machine_file_and_workspace_inputs_belong_to_the_run_after_restart(tmp_p
         with op._state_store.transaction() as connection:
             child_input = RunsTable.read_request(connection, child_id).input
             assert child_input["document"] == captured["document"]
-            assert child_input["workspace"] == captured["workspace"]
+            assert child_input["directory"] == captured["directory"]
         assert original_object.stat().st_ino == object_identity
         assert (
             binder.bind_file(ava.File.model_validate(child_input["document"]))
@@ -1014,7 +1014,7 @@ def test_declared_artifact_start_and_send_keep_the_producers_local_references(tm
     source = Path(__file__).parents[1] / "fixtures" / "local_machine.py"
     fixture = tmp_path / "local_machine.py"
     fixture.write_text(source.read_text())
-    from avalanche.references import LocalReferenceBinder, local_workspace
+    from avalanche.references import LocalReferenceBinder, local_directory
 
     content = tmp_path / "document.txt"
     content.write_text("declared document")
@@ -1026,7 +1026,7 @@ def test_declared_artifact_start_and_send_keep_the_producers_local_references(tm
     tree = tmp_path / "tree"
     tree.mkdir()
     (tree / "data.txt").write_text("captured")
-    workspace_wire = local_workspace(tree).manifest()
+    directory_wire = local_directory(tree).manifest()
     op = Operator(
         [str(fixture)],
         watch=False,
@@ -1041,7 +1041,7 @@ def test_declared_artifact_start_and_send_keep_the_producers_local_references(tm
                 "ticket": 72,
                 "journal": str(tmp_path / "journal"),
                 "document": document_wire,
-                "workspace": workspace_wire,
+                "directory": directory_wire,
             },
         )
         deadline = time.monotonic() + 30
@@ -1075,10 +1075,10 @@ def test_declared_artifact_start_and_send_keep_the_producers_local_references(tm
                     RunsTable.read_request(connection, row["run_id"]).input["document"]
                     == document_wire
                 )
-                assert RunsTable.read_request(connection, row["run_id"]).input["workspace"] == (
-                    workspace_wire
+                assert RunsTable.read_request(connection, row["run_id"]).input["directory"] == (
+                    directory_wire
                 )
-            assert payload["workspace"] == workspace_wire
+            assert payload["directory"] == directory_wire
             assert (
                 connection.execute(
                     "SELECT COUNT(*) FROM wait_receipts WHERE run_id=? AND address='artifacts'",
@@ -2226,7 +2226,7 @@ def test_files_a_run_used_stay_next_to_the_database_and_unused_ones_go(flows, tm
         operator.close()
 
 
-_WORKSPACE_FLOW = """
+_DIRECTORY_FLOW = """
 import os
 
 import avalanche as ava
@@ -2235,11 +2235,11 @@ from pydantic import BaseModel
 
 class Snapshot(BaseModel, frozen=True):
     files: int
-    checkout: ava.Workspace
+    checkout: ava.Directory
 
 
 @ava.source
-def fill(checkout: ava.Workspace) -> Snapshot:
+def fill(checkout: ava.Directory) -> Snapshot:
     for index in range(6):
         (checkout.path / f"part-{index}.bin").write_bytes(os.urandom(1024 * 1024))
     return Snapshot(files=6, checkout=checkout)
@@ -2253,17 +2253,17 @@ def measure(snapshot: Snapshot) -> Snapshot:
 
 @ava.workflow
 def checkout_flow():
-    return (snapshot := fill(checkout=ava.Workspace())) >> measure(snapshot)
+    return (snapshot := fill(checkout=ava.Directory())) >> measure(snapshot)
 """
 
 
-def test_a_run_workspace_is_a_reference_kept_moved_and_removed_with_its_run(tmp_path):
+def test_a_run_directory_is_a_reference_kept_moved_and_removed_with_its_run(tmp_path):
     from runtime.operator.state.maintenance import StateMaintenance
 
     project = tmp_path / "project"
     project.mkdir()
     flow = project / "checkout_flow.py"
-    flow.write_text(_WORKSPACE_FLOW)
+    flow.write_text(_DIRECTORY_FLOW)
     state_db = project / "state" / "state.db"
     operator = _operator(flow, state_db)
     try:
@@ -2308,23 +2308,23 @@ def test_a_run_workspace_is_a_reference_kept_moved_and_removed_with_its_run(tmp_
         operator.close()
 
     with StateMaintenance.open(state_db) as maintenance:
-        assert maintenance.info().workspaces.entries == 2
+        assert maintenance.info().directories.entries == 2
         (deleted,) = maintenance.delete([run_id], on_deleted=lambda run: None)
-        assert deleted.workspace_removed
-        assert maintenance.info().workspaces.entries == 1
+        assert deleted.directory_removed
+        assert maintenance.info().directories.entries == 1
     assert not restored.path.exists()
 
 
-_WORKSPACE_INPUT_FLOW = """
+_DIRECTORY_INPUT_FLOW = """
 import avalanche as ava
 
 
 class Request(ava.BaseInput):
-    tree: ava.Workspace
+    tree: ava.Directory
 
 
 @ava.source
-def edit(request: Request) -> ava.Workspace:
+def edit(request: Request) -> ava.Directory:
     text = (request.tree.path / "nested" / "data.txt").read_text()
     (request.tree.path / "seen.txt").write_text(text)
     return request.tree
@@ -2336,7 +2336,7 @@ def tree_flow():
 """
 
 
-def test_ava_run_workspace_is_copied_into_the_operators_store(tmp_path):
+def test_ava_run_directory_is_copied_into_the_operators_store(tmp_path):
     from runtime.operator.state.maintenance import StateMaintenance
 
     # The operator's project, its state and the client's directory are three
@@ -2344,7 +2344,7 @@ def test_ava_run_workspace_is_copied_into_the_operators_store(tmp_path):
     project = tmp_path / "operator-project"
     project.mkdir()
     flow = project / "tree_flow.py"
-    flow.write_text(_WORKSPACE_INPUT_FLOW)
+    flow.write_text(_DIRECTORY_INPUT_FLOW)
     state_db = project / "state" / "state.db"
     source = tmp_path / "client" / "tree"
     (source / "nested").mkdir(parents=True)
@@ -2366,7 +2366,7 @@ def test_ava_run_workspace_is_copied_into_the_operators_store(tmp_path):
                 "tree_flow",
                 "--connect",
                 f"127.0.0.1:{port}",
-                "--workspace",
+                "--dir",
                 f"tree={source}",
             ],
             capture_output=True,

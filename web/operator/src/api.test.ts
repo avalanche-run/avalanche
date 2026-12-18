@@ -1429,7 +1429,7 @@ describe("operator transport boundary", () => {
           ],
           [
             "document",
-            { kind: "file", version: 1, ref: { workspace: "local-ws:v1:x", path: "doc.txt" } },
+            { kind: "file", version: 1, ref: { directory: "local-ws:v1:x", path: "doc.txt" } },
           ],
         ],
       },
@@ -1448,7 +1448,7 @@ describe("operator transport boundary", () => {
       document: {
         kind: "file",
         version: 1,
-        ref: { workspace: "local-ws:v1:x", path: "doc.txt" },
+        ref: { directory: "local-ws:v1:x", path: "doc.txt" },
       },
     });
     await api.getRunResult("run-1");

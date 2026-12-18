@@ -52,7 +52,7 @@ class PredictRLM:
     sbx_pool: SbxPool | None = None
     interpreter: CodeInterpreter | SupervisorClient | None = None  # e.g. DirectPythonBackend
     execution: ExecutionBackend | None = None
-    output_dir: str | Path | None = None        # not allowed on steps with ava.File or ava.Workspace fields
+    output_dir: str | Path | None = None        # not allowed on steps with ava.File or ava.Directory fields
     debug: bool = False
     model_execution_timeout: bool = False       # let the model time-limit its own code
     submit_confirmation: Callable[[SubmitConfirmationContext], str | None] | None = None
@@ -362,7 +362,7 @@ The code's output:
 | `signature` | The step's signature, as is. |
 | `inputs` | Keyword arguments of the run. |
 | `ava.File` inputs | Mounted in the sandbox from where they are, without copies. |
-| `ava.Workspace` inputs | Mounted in the sandbox, read-only (only advisory with `DirectPythonBackend`). |
+| `ava.Directory` inputs | Mounted in the sandbox, read-only (only advisory with `DirectPythonBackend`). |
 | `tools` | Functions the agent's code can call by name. |
 | `skills` | Not supported yet. A step with skills fails with `AgentStepError` before the agent starts. |
 | `invocation_id`, `step_name` | Not sent. |
@@ -371,7 +371,7 @@ The code's output:
 
 | `common.kind` | PredictRLM event |
 | --- | --- |
-| `run.started` | `run.started`. `model` is the `lm` setting by name, `None` when the run uses DSPy's current model; `inputs` are the step's inputs, files and workspaces by reference, not the paths mounted in the sandbox. |
+| `run.started` | `run.started`. `model` is the `lm` setting by name, `None` when the run uses DSPy's current model; `inputs` are the step's inputs, files and directories by reference, not the paths mounted in the sandbox. |
 | `turn.finished` | `iteration.recorded` |
 | `tool.started`, `tool.finished` | `tool.started`, `tool.finished`. `turn` is `None`: PredictRLM does not say which iteration's code called the tool. |
 | `None` | `predict.started`, `predict.finished`, `code.generated`, `code.executed`, `run.failed`, `run.cancelled` and the sandbox events |
@@ -400,7 +400,7 @@ The final event for a step with a `report: ava.File` output:
   "outputs": {
     "report": {
       "kind": "file",
-      "workspace": "delta-ws:v1:snapshot-id",
+      "directory": "delta-ws:v1:snapshot-id",
       "path": ".outputs/summarize/1/5e0c2a9b7d4f4c1e8a63f0b2d91c7a48/report.md",
       "name": "report.md",
       "content_type": "text/markdown",
@@ -455,5 +455,5 @@ are the call's inputs and outputs.
 
 Python values from `SUBMIT(...)`.
 
-`ava.File` outputs are written to a fresh folder in the run workspace,
+`ava.File` outputs are written to a fresh folder in the run directory,
 `.outputs/<step>/<attempt>/<call>/`, and returned as `ava.File` references.

@@ -1,8 +1,8 @@
 """Read routes for workspace files kept by this operator's workspace store.
 
-Named workspaces: list workspaces, versions, files at a version, and one file's
-bytes. Run workspaces: the files of a run's workspace folder and one file's
-bytes. Field names follow the hosted named-workspace contract; a local operator
+Workspaces: list workspaces, versions, files at a version, and one file's
+bytes. Run directories: the files of a run's directory folder and one file's
+bytes. Field names follow the hosted workspace contract; a local operator
 serves bytes directly instead of a signed link.
 """
 
@@ -19,10 +19,10 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from avalanche.local_named_workspaces import LocalNamedWorkspaceStore
-from avalanche.named_workspaces import WorkspaceNotFound, validate_slug
-from avalanche.references import RUN_WORKSPACE_FOLDER, local_workspace_root, store_token
-from avalanche.workspace import safe_relative_path
+from avalanche.directory import safe_relative_path
+from avalanche.local_workspaces import LocalWorkspaceStore
+from avalanche.references import RUN_DIRECTORY_FOLDER, local_workspace_root, store_token
+from avalanche.workspace import WorkspaceNotFound, validate_slug
 
 
 class WorkspaceFile(BaseModel):
@@ -32,15 +32,15 @@ class WorkspaceFile(BaseModel):
     executable: bool
 
 
-class NamedWorkspaceItem(BaseModel):
-    object: str = "named_workspace"
+class WorkspaceItem(BaseModel):
+    object: str = "workspace"
     slug: str
     head_version: int
     created_at: str
 
 
-class NamedWorkspaceVersionItem(BaseModel):
-    object: str = "named_workspace_version"
+class WorkspaceVersionItem(BaseModel):
+    object: str = "workspace_version"
     slug: str
     version: int
     parent_version: int | None
@@ -51,35 +51,35 @@ class NamedWorkspaceVersionItem(BaseModel):
     created_by: dict[str, str]
 
 
-class NamedWorkspaceList(BaseModel):
-    object: str = "named_workspace_list"
-    workspaces: list[NamedWorkspaceItem]
+class WorkspaceList(BaseModel):
+    object: str = "workspace_list"
+    workspaces: list[WorkspaceItem]
     next_cursor: str | None = None
 
 
-class NamedWorkspaceVersionList(BaseModel):
-    object: str = "named_workspace_version_list"
+class WorkspaceVersionList(BaseModel):
+    object: str = "workspace_version_list"
     slug: str
-    versions: list[NamedWorkspaceVersionItem]
+    versions: list[WorkspaceVersionItem]
     next_cursor: str | None = None
 
 
-class NamedWorkspaceFileList(BaseModel):
-    object: str = "named_workspace_file_list"
+class WorkspaceFileList(BaseModel):
+    object: str = "workspace_file_list"
     slug: str
     version: int
     files: list[WorkspaceFile]
     next_cursor: str | None = None
 
 
-class RunWorkspaceFileList(BaseModel):
-    object: str = "run_workspace_file_list"
+class RunDirectoryFileList(BaseModel):
+    object: str = "run_directory_file_list"
     run_id: str
     files: list[WorkspaceFile]
 
 
-def _store() -> LocalNamedWorkspaceStore:
-    return LocalNamedWorkspaceStore()
+def _store() -> LocalWorkspaceStore:
+    return LocalWorkspaceStore()
 
 
 def _sha256(path: Path) -> str:
@@ -91,37 +91,37 @@ def _sha256(path: Path) -> str:
 
 
 def _run_folder(run_id: str) -> Path:
-    return local_workspace_root() / RUN_WORKSPACE_FOLDER / store_token(run_id)
+    return local_workspace_root() / RUN_DIRECTORY_FOLDER / store_token(run_id)
 
 
 def create_workspace_router() -> APIRouter:
     router = APIRouter()
 
-    @router.get("/v1/workspaces", summary="List named workspaces")
-    def list_workspaces() -> NamedWorkspaceList:
-        return NamedWorkspaceList(
+    @router.get("/v1/workspaces", summary="List workspaces")
+    def list_workspaces() -> WorkspaceList:
+        return WorkspaceList(
             workspaces=[
-                NamedWorkspaceItem(
+                WorkspaceItem(
                     slug=w.slug, head_version=w.head_version, created_at=w.created_at
                 )
                 for w in _store().list_workspaces()
             ]
         )
 
-    @router.get("/v1/workspaces/{slug}", summary="Get a named workspace")
-    def get_workspace(slug: str) -> NamedWorkspaceItem:
+    @router.get("/v1/workspaces/{slug}", summary="Get a workspace")
+    def get_workspace(slug: str) -> WorkspaceItem:
         w = _store().get(validate_slug(slug))
-        return NamedWorkspaceItem(
+        return WorkspaceItem(
             slug=w.slug, head_version=w.head_version, created_at=w.created_at
         )
 
-    @router.get("/v1/workspaces/{slug}/versions", summary="List a named workspace's versions")
-    def list_versions(slug: str) -> NamedWorkspaceVersionList:
+    @router.get("/v1/workspaces/{slug}/versions", summary="List a workspace's versions")
+    def list_versions(slug: str) -> WorkspaceVersionList:
         versions = _store().versions(validate_slug(slug))
-        return NamedWorkspaceVersionList(
+        return WorkspaceVersionList(
             slug=slug,
             versions=[
-                NamedWorkspaceVersionItem(
+                WorkspaceVersionItem(
                     slug=v.slug,
                     version=v.version,
                     parent_version=v.parent_version,
@@ -137,15 +137,15 @@ def create_workspace_router() -> APIRouter:
 
     @router.get(
         "/v1/workspaces/{slug}/versions/{version}/files",
-        summary="List the files of a named workspace version",
+        summary="List the files of a workspace version",
     )
     def list_files(
         slug: str,
         version: Annotated[int, PathParam(ge=0)],
         prefix: Annotated[str, Query()] = "",
-    ) -> NamedWorkspaceFileList:
+    ) -> WorkspaceFileList:
         files = _store().files(validate_slug(slug), version)
-        return NamedWorkspaceFileList(
+        return WorkspaceFileList(
             slug=slug,
             version=version,
             files=[
@@ -159,7 +159,7 @@ def create_workspace_router() -> APIRouter:
 
     @router.get(
         "/v1/workspaces/{slug}/versions/{version}/files/{path:path}",
-        summary="Download a file of a named workspace version",
+        summary="Download a file of a workspace version",
     )
     def download_file(
         slug: str, version: Annotated[int, PathParam(ge=0)], path: str
@@ -172,8 +172,8 @@ def create_workspace_router() -> APIRouter:
             headers={"X-Content-SHA256": entry.sha256},
         )
 
-    @router.get("/v1/runs/{run_id}/workspace/files", summary="List a run workspace's files")
-    def list_run_files(run_id: str) -> RunWorkspaceFileList:
+    @router.get("/v1/runs/{run_id}/directory/files", summary="List a run directory's files")
+    def list_run_files(run_id: str) -> RunDirectoryFileList:
         root = _run_folder(run_id)
         files: list[WorkspaceFile] = []
         if root.is_dir():
@@ -192,17 +192,17 @@ def create_workspace_router() -> APIRouter:
                         )
                     )
         files.sort(key=lambda f: f.path.encode())
-        return RunWorkspaceFileList(run_id=run_id, files=files)
+        return RunDirectoryFileList(run_id=run_id, files=files)
 
     @router.get(
-        "/v1/runs/{run_id}/workspace/files/{path:path}",
-        summary="Download a file of a run workspace",
+        "/v1/runs/{run_id}/directory/files/{path:path}",
+        summary="Download a file of a run directory",
     )
     def download_run_file(run_id: str, path: str) -> FileResponse:
         root = _run_folder(run_id).resolve()
         target = (root / safe_relative_path(path)).resolve()
         if not target.is_relative_to(root) or not target.is_file():
-            raise WorkspaceNotFound(f"run workspace file not found: {path!r}")
+            raise WorkspaceNotFound(f"run directory file not found: {path!r}")
         return FileResponse(target, media_type="application/octet-stream", filename=target.name)
 
     return router

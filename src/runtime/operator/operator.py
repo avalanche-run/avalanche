@@ -80,7 +80,7 @@ from avalanche.local_waits import WaitRefusalError
 from avalanche.mapping import MapSpec, NodesExpanded
 from avalanche.policies import MAX_GENERATION, NonRetryableError, is_failure_code
 from avalanche.references import read_stored_trees
-from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex
+from avalanche.reruns import RerunRefusal, RerunRefusedError, SavedOutputIndex, SavedStepOutput
 from avalanche.run_input import INPUT_INVALID, check_run_input
 from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.run_names import MAX_RUN_NAME_LENGTH
@@ -218,6 +218,14 @@ from .results import (
     decode_workflow_result,
     validate_workflow_result_document,
 )
+from .run_directories import (
+    WORKSPACE_FOLDER_NAME,
+    DirectoryChunk,
+    StagedDirectory,
+    StagedDirectoryError,
+    open_workspace_root,
+    stage_input_directory,
+)
 from .run_processes import (
     DEFAULT_CANCEL_GRACE_SECONDS,
     RunProcess,
@@ -228,14 +236,6 @@ from .run_processes import (
 )
 from .run_topology import expand_run
 from .run_worker import run_worker
-from .run_workspaces import (
-    WORKSPACE_FOLDER_NAME,
-    StagedWorkspace,
-    StagedWorkspaceError,
-    WorkspaceChunk,
-    open_workspace_root,
-    stage_input_workspace,
-)
 from .source import is_watch_path_included, resolve_live_source, resolve_watch_roots
 from .state import OperatorStateStore, StateDbPath, StateStoreError
 from .state.agent_events import RunAgentEventsTable
@@ -362,6 +362,47 @@ class UnknownRerunSourceError(LookupError):
 
 class RerunStartError(RuntimeError):
     """A rerun's code or input could not be prepared, so no run was recorded."""
+
+
+RERUN_SOURCE_BEFORE_RENAME = "rerun_source_before_rename"
+RERUN_SOURCE_BEFORE_RENAME_MESSAGE = (
+    "The source run was stored before Workspace was renamed Directory, so it cannot be "
+    "rerun. Start a new run."
+)
+
+
+class RerunSourceBeforeRenameError(ValueError):
+    """The source run stored a value with a label from before the Directory rename.
+
+    Same code and message as Delta's 409 ``rerun_source_before_rename``; old
+    labels are never translated (ruling i1218-bbf460).
+    """
+
+    code = RERUN_SOURCE_BEFORE_RENAME
+
+    def __init__(self) -> None:
+        super().__init__(f"{RERUN_SOURCE_BEFORE_RENAME}: {RERUN_SOURCE_BEFORE_RENAME_MESSAGE}")
+
+
+def stored_before_rename(value: object) -> bool:
+    """Whether a stored value carries a pre-rename label: a directory written as kind
+    ``workspace`` with a ``local-ws``/``delta-ws`` reference or an upload, or a file
+    whose ``ref`` names its directory as ``workspace``. Mirrors Delta's ``ds.rerun``."""
+    if isinstance(value, dict):
+        if "run_workspace" in value or (
+            "workspaces" in value and "value_sha256" in value
+        ):  # A saved-output manifest written before the rename.
+            return True
+        if value.get("kind") == "workspace" and (
+            str(value.get("reference", "")).startswith(("delta-ws:", "local-ws:"))
+            or "upload" in value
+        ):
+            return True
+        ref = value.get("ref")
+        if value.get("kind") == "file" and isinstance(ref, dict) and "workspace" in ref:
+            return True
+        return any(stored_before_rename(child) for child in value.values())
+    return isinstance(value, list) and any(stored_before_rename(child) for child in value)
 
 
 class _PreparationFailedError(RuntimeError):
@@ -2207,16 +2248,16 @@ class Operator:
         """The store folder that keeps this operator's workspaces."""
         return self._workspace_root
 
-    def stage_input_workspace(
-        self, selector: str, field_name: str, chunks: Iterable[WorkspaceChunk]
-    ) -> StagedWorkspace:
+    def stage_input_directory(
+        self, selector: str, field_name: str, chunks: Iterable[DirectoryChunk]
+    ) -> StagedDirectory:
         """Copy a directory a client streams into the store, for a declared input field."""
         descriptor = self._registry.resolve(selector)
         if field_name not in input_file_fields(descriptor.input_schema_json).declared:
-            raise StagedWorkspaceError(
+            raise StagedDirectoryError(
                 f"Workflow {descriptor.workflow_id} declares no input field {field_name!r}"
             )
-        return stage_input_workspace(self._workspace_root, chunks)
+        return stage_input_directory(self._workspace_root, chunks)
 
     def input_file_fields(self, selector: str) -> InputFileFields:
         """The input fields a workflow declares, and which of them hold a list."""
@@ -2340,7 +2381,7 @@ class Operator:
         try:
             request = RunRequest(
                 # A file tree an earlier release stored inline becomes this run's own
-                # folder: steps edit a workspace in place, so runs never share one.
+                # folder: steps edit a directory in place, so runs never share one.
                 input=(
                     None
                     if input is None
@@ -2898,6 +2939,7 @@ class Operator:
             index = self.saved_output_index(rerun.run_id)
             with self._state_store.transaction() as connection:
                 request = RunsTable.read_request(connection, rerun.run_id)
+        self._refuse_pre_rename_source(request.input, index)
         given_input = input or {}
         kept_input = {
             field_name: value
@@ -2914,6 +2956,21 @@ class Operator:
             ),
             assignment=self._step_outputs.rerun_assignment(rerun, index, self._frame_lake.root),
         )
+
+    def _refuse_pre_rename_source(
+        self, run_input: object, index: SavedOutputIndex | None
+    ) -> None:
+        """Refuse before planning when the source input or a saved output has an old label."""
+        if stored_before_rename(run_input):
+            raise RerunSourceBeforeRenameError
+        provider = self.saved_output_provider()
+        for entry in index.outputs.values() if index else ():
+            if not isinstance(entry, SavedStepOutput):
+                continue
+            # Raw stored JSON, read before any strict validation: an old manifest
+            # would otherwise fail as a generic _Manifest error.
+            if any(stored_before_rename(raw) for raw in provider.raw_saved_values(entry)):
+                raise RerunSourceBeforeRenameError
 
     def _await_rerun_check(self, handle: _RunHandle) -> None:
         """Wait for the coordinator's rerun checks; raise unless the rerun may start."""

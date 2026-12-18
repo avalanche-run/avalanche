@@ -784,7 +784,7 @@ def _event_step(fn: F, emits: tuple[str, ...]) -> F:
                 raise NonRetryableError(f"undeclared event {value.name!r}; declares {emits!r}")
             if adapter is not None:
                 # Validate the data as it is, not a dump of it: a dump would rebuild
-                # each File or Workspace without the host binding it came with.
+                # each File or Directory without the host binding it came with.
                 validated = adapter.validate_python(
                     {"name": value.name, "output": value.output}, from_attributes=True
                 )
@@ -1076,8 +1076,6 @@ def _runtime_param_names_from_signature(fn: Callable) -> set[str]:
     return names
 
 
-
-
 @dataclass(frozen=True)
 class _PositionalCallAdapter:
     fixed_arg_names: tuple[str, ...]
@@ -1098,7 +1096,6 @@ class _NodeBindingPlan:
     implicit_slot_kinds: tuple[str, ...]
     implicit_parent_bindings: tuple[_ImplicitParentBinding, ...]
     positional_call_adapter: _PositionalCallAdapter | None = None
-
 
 
 def _matching_provider(value: Any, providers: list) -> Any | None:
@@ -1698,8 +1695,8 @@ def _with_current_run_context(
     """
     from runtime._async import resolve_awaitable
 
-    from .local_named_workspaces import local_named_workspace_attempt
-    from .references import LocalReferenceBinder, bind_run_workspaces, rebind_arguments
+    from .local_workspaces import local_workspace_attempt
+    from .references import LocalReferenceBinder, bind_run_directories, rebind_arguments
     from .runtime import RunContext
     from .runtime.context import _run_with_context
 
@@ -1758,7 +1755,7 @@ def _with_current_run_context(
         unwrapped_kwargs = _unwrap_lineaged_tree(kwargs)
 
         def invoke(*args: Any, **kwargs: Any) -> Any:
-            # Bind inside the run context: Workspace() names this run's workspace,
+            # Bind inside the run context: Directory() names this run's directory,
             # in the step's arguments and in what it returns.
             args, kwargs = rebuild(args, kwargs)
             created_by = {
@@ -1766,9 +1763,14 @@ def _with_current_run_context(
                 "run_id": context.run_id,
                 "step": context.node_slug or "",
             }
-            with local_named_workspace_attempt(created_by):
+            from avalanche.workspace import refuse_workspace_value
+
+            refuse_workspace_value((args, kwargs), f"step {context.node_slug!r} argument")
+            with local_workspace_attempt(created_by):
                 result = resolve_awaitable(fn(*args, **kwargs))
-            return bind_run_workspaces(result, LocalReferenceBinder())
+                # Inside the attempt: a refused result fails it, so nothing is published.
+                refuse_workspace_value(result, f"step {context.node_slug!r} result")
+            return bind_run_directories(result, LocalReferenceBinder())
 
         result = _run_with_context(context, invoke, *unwrapped_args, **unwrapped_kwargs)
         return _wrap_lineaged_result(result, context, num_returns=num_returns)
@@ -1957,8 +1959,6 @@ def _fetch_node_result(
         # Single return node: ref is a single ref
         value = executor.get([ref])[0]
         return _unwrap_lineaged_tree(value)
-
-
 
 
 def _implicit_items_from_parent_result(presult: Any) -> list[Any]:
@@ -2183,9 +2183,7 @@ def _bind_implicit_parent_results(
             continue
 
         if param.kind == inspect.Parameter.VAR_POSITIONAL:
-            resolved_args.extend(
-                item for item in upstream_values[upstream_index:]
-            )
+            resolved_args.extend(item for item in upstream_values[upstream_index:])
             upstream_index = len(upstream_values)
             continue
 
@@ -2670,6 +2668,7 @@ class Workflow:
                     receipt_frontiers[node_id] = parent_receipt_frontier(node_id)
             if hooks and hooks.on_node_skipped:
                 hooks.on_node_skipped(node_id, reason)
+
         # Service receipts are a separate control channel. They are never
         # stored in result_refs or exposed to workflow arguments/context.
         receipt_refs: dict[str, Any] = {}

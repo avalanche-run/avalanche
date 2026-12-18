@@ -339,7 +339,7 @@ an uncertain external effect.
 
 ## Artifact payloads, replay and retention
 
-Event payload models may declare `File`, `Workspace`, lists or nested models,
+Event payload models may declare `File`, `Directory`, lists or nested models,
 just like run inputs. Send preserves native models until host admission; dumping
 JSON references alone does not upload, authorize, copy or retain their contents.
 The host must use the normal upload/reference path and bind accepted payloads
@@ -348,7 +348,7 @@ that has not implemented uploads must explicitly refuse them, never accept an
 unusable reference. The in-memory test host can bind locally registered references;
 it is not durable artifact storage.
 
-The local operator passes File and Workspace values to another run, as child
+The local operator passes File and Directory values to another run, as child
 input or in an event, by reference: the recipient binds the same file or folder,
 and nothing is restaged, exported or copied. Local references are not snapshots;
 the file or folder must stay on disk, as for flows. A replayed start or send
@@ -457,7 +457,7 @@ only queues the event; it never re-enters the driver.
 ## Declared machine operations
 
 An instance is a run: starting it belongs to the normal run-start path,
-`ava run <machine> --input ...`, with the same file/workspace inputs as flows.
+`ava run <machine> --input ...`, with the same file/directory inputs as flows.
 The host derives the key from the input and returns the existing run for an
 existing key. The local operator executes machines through this same run path;
 see [Run locally](#run-locally).
@@ -612,7 +612,7 @@ run with its record and steps, and the entry's own document names it under
 current state's next tick, next to `due`.
 The document has `run_id`, nullable `entry` and `node_id`, `version: 1`, and
 `value` in the shared result codec. Models use JSON aliases; tuples have a tuple
-kind; sets are canonical ordered lists. File and Workspace values carry references,
+kind; sets are canonical ordered lists. File and Directory values carry references,
 not inline bytes. A successful null return is a scalar null value; a missing,
 unfinished or failed result is an error, never a fabricated null.
 
@@ -632,10 +632,10 @@ this form omits the machine name because the run already identifies it.
 JSON field grammar: numbers stay numbers, booleans stay booleans, and strings
 must be JSON quoted (for example `--key 'repo="acme/api"'`). `--data @event.json`
 reads a JSON payload from a file. It does not upload an artifact; a declared
-File or Workspace field takes an existing reference, such as one returned by
+File or Directory field takes an existing reference, such as one returned by
 another run. `ava run` retains the ordinary `--file FIELD=PATH` and
-`--workspace FIELD=DIR` input facilities. Captured input belongs to the original
-run. All state entries of an instance share one workspace folder, kept across operator
+`--dir FIELD=DIR` input facilities. Captured input belongs to the original
+run. All state entries of an instance share one directory folder, kept across operator
 restarts, so a later state entry sees earlier edits, as flow steps do. Repeating an
 existing key validates the key first, then returns the existing run without
 replacing its input or claiming new files.

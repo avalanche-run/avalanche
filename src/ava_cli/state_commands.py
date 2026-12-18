@@ -198,9 +198,9 @@ def _print_info(state: StateMaintenance) -> int:
             f"{_size(info.schedule_inputs.size_bytes)} in {info.schedule_inputs.path}",
         ),
         (
-            "Workspaces",
-            f"{_plural(info.workspaces.entries, 'folder')}, "
-            f"{_size(info.workspaces.size_bytes)} in {info.workspaces.path}",
+            "Directories",
+            f"{_plural(info.directories.entries, 'folder')}, "
+            f"{_size(info.directories.size_bytes)} in {info.directories.path}",
         ),
         (
             "Step outputs",
@@ -258,7 +258,7 @@ def _print_deleted(run: DeletedRun) -> None:
         _plural(details.evaluations, "evaluation"),
         "its result bundle" if run.result_bundle is not None else "no result bundle",
         _plural(len(run.input_file_folders), "input-file folder"),
-        *(("its workspace",) if run.workspace_removed else ()),
+        *(("its directory",) if run.directory_removed else ()),
         _plural(run.step_outputs, "saved step output"),
     ]
     print(f"Deleted run {run.run_id} ({run.status.value}): {', '.join(removed)}.")

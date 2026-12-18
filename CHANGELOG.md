@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Renamed: the file snapshot a run takes as input or returns, `ava.Workspace`,
+  is now `ava.Directory` (`Workspace.from_directory` is `Directory.bind`), and
+  `ava run --workspace FIELD=DIR` is `ava run --dir FIELD=DIR`. Named
+  workspaces are now workspaces: `ava.Workspace.named(slug)` is
+  `ava.Workspace.load(slug)` and `NamedWorkspace*` names drop `Named`. Declaring
+  `ava.Workspace` as a step input or output, or calling `ava.Workspace()`,
+  fails at once. Results stored before the rename keep their old labels and
+  are not translated: rerunning a run stored before the rename is refused with
+  `rerun_source_before_rename`. Workspaces created locally before the rename
+  are not kept.
+
 ## 0.20.87
 
 Releases 0.20.72 to 0.20.87 shipped from this section.

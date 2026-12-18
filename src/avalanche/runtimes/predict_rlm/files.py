@@ -9,15 +9,15 @@ import dspy
 from predict_rlm import File as PredictFile
 from predict_rlm import Workspace as PredictWorkspace
 
+from avalanche.directory import Directory
 from avalanche.file import File
 from avalanche.references import AgentOutputFolder
-from avalanche.workspace import Workspace
 
 
 def _annotation(annotation):
     if annotation is File:
         return PredictFile
-    if annotation is Workspace:
+    if annotation is Directory:
         return PredictWorkspace
     origin = get_origin(annotation)
     arguments = get_args(annotation)
@@ -43,7 +43,7 @@ def predict_signature(signature: type[dspy.Signature]) -> type[dspy.Signature]:
 def mount_inputs(value):
     if isinstance(value, File):
         return PredictFile(path=str(value.path))
-    if isinstance(value, Workspace):
+    if isinstance(value, Directory):
         return PredictWorkspace(path=str(value.path), mode="direct", read_only=True)
     if isinstance(value, list):
         return [mount_inputs(item) for item in value]
@@ -57,7 +57,7 @@ def mount_inputs(value):
 class AgentFileBridge:
     def __init__(self, step_name: str):
         self._folder = AgentOutputFolder(step_name)
-        self.workspace = self._folder.workspace
+        self.directory = self._folder.directory
         self.output_dir = self._folder.path
 
     def outputs(self, value):

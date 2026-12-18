@@ -53,7 +53,7 @@ class OpenAIAgent(BaseModel):
     always available. ``builtin_tools`` turns on the SDK's sandbox tools:
     ``"filesystem"`` edits files with ``apply_patch`` and views images, ``"shell"``
     runs commands. None are enabled by default. With either, the agent works in a
-    local sandbox rooted at the step's ``ava.Workspace`` input, edited in place, or
+    local sandbox rooted at the step's ``ava.Directory`` input, edited in place, or
     else at a temporary folder; on Linux its commands are not confined. With
     ``narrate`` on, the instructions ask the model to note what it is about to do
     before each tool call, and its answer must carry a ``run_summary`` that the

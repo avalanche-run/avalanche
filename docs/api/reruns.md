@@ -92,15 +92,15 @@ saved outputs with their runs.
   plain class, a live object) fails, as on Delta. There is no pickle.
 - **A step whose files cannot be copied still succeeds.** It is marked not reusable, with the
   reason. A rerun that needs it is refused as `not_reusable`; rerun from that step or earlier.
-- **Limits.** A step with more than 2 GiB of file content, or a workspace holding a link or
+- **Limits.** A step with more than 2 GiB of file content, or a directory holding a link or
   more than 100,000 entries, is marked not reusable.
-- **Files and workspaces.** The content of a returned `ava.File` or `ava.Workspace` is
+- **Files and directories.** The content of a returned `ava.File` or `ava.Directory` is
   copied beside the JSON and checked by SHA-256 on reuse. Later steps get read-only copies,
   so a rerun still works after the original is gone. A missing or changed copy refuses the
   rerun as `output_unavailable`.
-- **The run's workspace.** Steps edit the run's one workspace in place. When a step returns
-  `ava.Workspace()`, its saved output keeps a copy of that workspace as the step left it, and
-  a rerun starts its own workspace from the copy of the last reused step that saved one.
+- **The run's directory.** Steps edit the run's one directory in place. When a step returns
+  `ava.Directory()`, its saved output keeps a copy of that directory as the step left it, and
+  a rerun starts its own directory from the copy of the last reused step that saved one.
   A changed copy fails the rerun before any step runs.
 - **A step with no return annotation** is rebuilt as plain JSON, so a `File` or model it
   returned reaches later steps as a dictionary. Annotate the return type of a step you

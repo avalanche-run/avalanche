@@ -154,13 +154,13 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | `ValueError: Node '<step>' references ava.input.x ..., but no run input is available` | `ava.input` in a workflow without `input=`. | Add `input=Model`. |
 | `RuntimeError: file reference is not bound to a host path` | A file reached a parameter that is not annotated `ava.File` (or a model with a file field). | Annotate the parameter. |
 | `File sha256 or size does not match bound content` | A file was changed after the step that returned it. | Write a new file instead of editing one already returned. |
-| `RuntimeError: Workspace.path is available only during Avalanche node execution` | `.path` used at module level or in the workflow function. | Use it inside a step. |
+| `RuntimeError: Directory.path is available only during Avalanche node execution` | `.path` used at module level or in the workflow function. | Use it inside a step. |
 
 ## Step outputs and run results
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `TypeError: Operator workflow results support JSON scalar/container values, Pydantic models, dataclasses, ava.File values, and ava.Workspace values` on a step (fails once, not retried) | The step returned a raw `datetime`, `bytes`, a custom class, a dataframe, or a dict with non-string keys. | Return a Pydantic model (its `datetime`, `Enum`, `UUID` fields are fine) or an `ava.File`. |
+| `TypeError: Operator workflow results support JSON scalar/container values, Pydantic models, dataclasses, ava.File values, and ava.Directory values` on a step (fails once, not retried) | The step returned a raw `datetime`, `bytes`, a custom class, a dataframe, or a dict with non-string keys. | Return a Pydantic model (its `datetime`, `Enum`, `UUID` fields are fine) or an `ava.File`. |
 | Run `failed`, every step `success`, `error_code: coordinator_failed`, `Run coordinator failed; see run activity`; the log has the same `Operator workflow results support ...` text | The workflow function returned something that is not a result. | Return a future, a `>>` chain, or a tuple of futures: `return a(), b()`. |
 | Works with `workflow().run()`, fails on the operator | The in-process run does not save outputs, so it does not check them. | Test on the operator before calling it done. |
 | `ValueError: Workflow result floats must be finite` | `nan` or `inf` in an output. | Replace with `None` or a number. |
@@ -250,7 +250,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | Run `failed` at once, `error_code: input_invalid`, `error_message: The run's input is invalid; see run activity`, no steps | A model validator refused the input, or a cron run's stored input no longer fits the model. | The reason is in the run log (procedure, step 5): `The run's input is invalid: <field>: <message> (<Model>)`. Enable the schedule again with valid input. |
 | Run `failed` before any step, `error_code: unknown`, `error_message: Run failed`, no steps; the log says `Workflow preparation failed: Workflow preparation exceeded 15.0s` | Each run starts in a new process that imports the flow file and builds the graph, and has 15 seconds to do it. Slow imports or work at module level, or a machine busy with many runs. The limit has no flag or setting. | Keep the flow file fast to import: import heavy libraries inside the steps that use them, do nothing at module level. Then start the run again. |
 | Same, with `Workflow preparation failed: <ErrorType>: ...` and a traceback in the log | The flow file raised when the run's process imported it or built the graph (after it was discovered without error). | Fix the error the traceback names. |
-| `--input must be a JSON object` / `Duplicate input field '<name>'` | Bad `--input`, or a field given twice across `--input`, `--file`, `--workspace`. | One JSON object; each field once. |
+| `--input must be a JSON object` / `Duplicate input field '<name>'` | Bad `--input`, or a field given twice across `--input`, `--file`, `--dir`. | One JSON object; each field once. |
 | Webhook answers `400 {"error": "The run's input is invalid: ..."}` | The body does not fit the input model. No run exists. | Fix the body or model the sender's real payload. |
 | Webhook answers `409 {"error": "workflow could not be started"}` | The run could not be started for another reason. | Start the same body with `ava run FLOW --input` to read the reason. |
 | Webhook `404 unknown webhook route` / `415` / `405` | Wrong path; content type is not `application/json`; not a `POST`. | `ava webhooks list` shows the URL. |
@@ -274,7 +274,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | `AgentStepError: ... missing input fields ['x']; unexpected input fields ['y']` | The agent call's keywords do not match the signature's input fields. | Pass every input field by its exact name. |
 | `AgentCouldNotFinishError: ... the agent couldn't finish: <reason>` (no retry) | The agent called `fail_step`: it judged the task impossible with these inputs. | Read the reason; fix the input, or catch the error for a fallback. |
 | `AgentOutputError` (then retries) | The model's outputs do not match the signature types (strict). | Simplify the output types, describe fields with `desc`, check the trace. |
-| `The JSPI backend does not support host directory mounts` | A PredictRLM step with `ava.File`/`ava.Workspace` fields on the default sandbox. | `interpreter=ava.agent.DirectPythonBackend()` or `sandbox_backend="sbx"`. |
+| `The JSPI backend does not support host directory mounts` | A PredictRLM step with `ava.File`/`ava.Directory` fields on the default sandbox. | `interpreter=ava.agent.DirectPythonBackend()` or `sandbox_backend="sbx"`. |
 | `runs on PredictRLM, which does not support ava.agent.Skill yet` (when the step runs) | `skills=[ava.agent.Skill]` on PredictRLM. | Use Claude or OpenAI, or `PredictRLM(skills=[...])`. |
 | A misspelt `PredictRLM` option fails only at the first run | Unknown keywords are passed through. | Check option names in [../building-blocks/runtimes.md](../building-blocks/runtimes.md). |
 | `AgentStepError: ... rename the signature's output or set narrate=False` | An output named `run_summary` on Claude/OpenAI. | Rename it. |
@@ -319,7 +319,7 @@ the web UI's Trace tab and in `provider.hydrate_trace(run_id, node_id)` (procedu
 | `ava run FLOW` returned at once | It prints the run id when the run is accepted, not when it ends. | `ava result RUN_ID --wait --json` (default `--timeout` 300 s). |
 | Statuses differ between tools | The CLI and REST say `succeeded`; the Python client's enum says `success`. Step statuses use `success`. | Compare accordingly. |
 | `DEBUG` log lines are missing | Only `INFO` and above are captured. | Log at `INFO`. |
-| `[activity truncated: worker log budget exhausted]` | The run passed 10,000 log lines or 4 MiB. | Log less; write details to a file in the workspace. |
+| `[activity truncated: worker log budget exhausted]` | The run passed 10,000 log lines or 4 MiB. | Log less; write details to a file in the directory. |
 
 Node id and slug are different names for different commands:
 
@@ -356,8 +356,8 @@ Node id and slug are different names for different commands:
 | `Flow slug collision` | Two workflow names give the same slug. | Rename one. |
 | `dependency_sdist_only:<name>` / `dependency_platform_unsupported:<name>` | A dependency without a locked binary wheel for the runtime. | Replace or pin it. |
 | A step cannot read a variable, or fails with `env_unavailable` | The name is not declared in `[tool.delta.env]`, or declared but no value is set. | Declare it and `delta env set NAME --secret`. |
-| A step fails writing next to its code | The deployed package is read-only. | Write in an `ava.Workspace`, or `/tmp` for scratch. |
-| A step that worked locally cannot find a file from an earlier step | Each step runs in its own sandbox. | Pass an `ava.File` or `ava.Workspace`, never a path. |
+| A step fails writing next to its code | The deployed package is read-only. | Write in an `ava.Directory`, or `/tmp` for scratch. |
+| A step that worked locally cannot find a file from an earlier step | Each step runs in its own sandbox. | Pass an `ava.File` or `ava.Directory`, never a path. |
 | `step_timeout_exceeds_runtime_max`, or a step cut at 60 s | Step budgets: 60 s default, 3600 s maximum. | `[tool.delta.timeouts.<flow-slug>]`; split longer work. |
 | `delta runs start price_orders` not found | Cloud addresses the flow slug. | `price-orders`. |
 | `delta login` hangs | It needs a person. | Ask the user to sign in, or to provide `DELTA_TOKEN`. |

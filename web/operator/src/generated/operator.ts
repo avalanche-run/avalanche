@@ -1033,9 +1033,9 @@ export interface StageInputFileRequestV2 {
     content: Uint8Array;
 }
 /**
- * @generated from protobuf message avalanche.operator.StageInputWorkspaceRequestV2
+ * @generated from protobuf message avalanche.operator.StageInputDirectoryRequestV2
  */
-export interface StageInputWorkspaceRequestV2 {
+export interface StageInputDirectoryRequestV2 {
     /**
      * First message only: the workflow and declared input field the directory is for.
      *
@@ -1070,11 +1070,11 @@ export interface StageInputWorkspaceRequestV2 {
     endOfFile: boolean;
 }
 /**
- * @generated from protobuf message avalanche.operator.StagedInputWorkspaceV2
+ * @generated from protobuf message avalanche.operator.StagedInputDirectoryV2
  */
-export interface StagedInputWorkspaceV2 {
+export interface StagedInputDirectoryV2 {
     /**
-     * The workspace reference to put in the run input.
+     * The directory reference to put in the run input.
      *
      * @generated from protobuf field: string reference = 1
      */
@@ -6117,9 +6117,9 @@ class StageInputFileRequestV2$Type extends MessageType<StageInputFileRequestV2> 
  */
 export const StageInputFileRequestV2 = new StageInputFileRequestV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class StageInputWorkspaceRequestV2$Type extends MessageType<StageInputWorkspaceRequestV2> {
+class StageInputDirectoryRequestV2$Type extends MessageType<StageInputDirectoryRequestV2> {
     constructor() {
-        super("avalanche.operator.StageInputWorkspaceRequestV2", [
+        super("avalanche.operator.StageInputDirectoryRequestV2", [
             { no: 1, name: "workflow_selector", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "field_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "path", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
@@ -6128,7 +6128,7 @@ class StageInputWorkspaceRequestV2$Type extends MessageType<StageInputWorkspaceR
             { no: 6, name: "end_of_file", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
-    create(value?: PartialMessage<StageInputWorkspaceRequestV2>): StageInputWorkspaceRequestV2 {
+    create(value?: PartialMessage<StageInputDirectoryRequestV2>): StageInputDirectoryRequestV2 {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.workflowSelector = "";
         message.fieldName = "";
@@ -6137,10 +6137,10 @@ class StageInputWorkspaceRequestV2$Type extends MessageType<StageInputWorkspaceR
         message.content = new Uint8Array(0);
         message.endOfFile = false;
         if (value !== undefined)
-            reflectionMergePartial<StageInputWorkspaceRequestV2>(this, message, value);
+            reflectionMergePartial<StageInputDirectoryRequestV2>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StageInputWorkspaceRequestV2): StageInputWorkspaceRequestV2 {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StageInputDirectoryRequestV2): StageInputDirectoryRequestV2 {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
@@ -6174,7 +6174,7 @@ class StageInputWorkspaceRequestV2$Type extends MessageType<StageInputWorkspaceR
         }
         return message;
     }
-    internalBinaryWrite(message: StageInputWorkspaceRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+    internalBinaryWrite(message: StageInputDirectoryRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* string workflow_selector = 1; */
         if (message.workflowSelector !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.workflowSelector);
@@ -6200,28 +6200,28 @@ class StageInputWorkspaceRequestV2$Type extends MessageType<StageInputWorkspaceR
     }
 }
 /**
- * @generated MessageType for protobuf message avalanche.operator.StageInputWorkspaceRequestV2
+ * @generated MessageType for protobuf message avalanche.operator.StageInputDirectoryRequestV2
  */
-export const StageInputWorkspaceRequestV2 = new StageInputWorkspaceRequestV2$Type();
+export const StageInputDirectoryRequestV2 = new StageInputDirectoryRequestV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class StagedInputWorkspaceV2$Type extends MessageType<StagedInputWorkspaceV2> {
+class StagedInputDirectoryV2$Type extends MessageType<StagedInputDirectoryV2> {
     constructor() {
-        super("avalanche.operator.StagedInputWorkspaceV2", [
+        super("avalanche.operator.StagedInputDirectoryV2", [
             { no: 1, name: "reference", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "files", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
             { no: 3, name: "size_bytes", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
         ]);
     }
-    create(value?: PartialMessage<StagedInputWorkspaceV2>): StagedInputWorkspaceV2 {
+    create(value?: PartialMessage<StagedInputDirectoryV2>): StagedInputDirectoryV2 {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.reference = "";
         message.files = "0";
         message.sizeBytes = "0";
         if (value !== undefined)
-            reflectionMergePartial<StagedInputWorkspaceV2>(this, message, value);
+            reflectionMergePartial<StagedInputDirectoryV2>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StagedInputWorkspaceV2): StagedInputWorkspaceV2 {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StagedInputDirectoryV2): StagedInputDirectoryV2 {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
@@ -6246,7 +6246,7 @@ class StagedInputWorkspaceV2$Type extends MessageType<StagedInputWorkspaceV2> {
         }
         return message;
     }
-    internalBinaryWrite(message: StagedInputWorkspaceV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+    internalBinaryWrite(message: StagedInputDirectoryV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* string reference = 1; */
         if (message.reference !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.reference);
@@ -6263,9 +6263,9 @@ class StagedInputWorkspaceV2$Type extends MessageType<StagedInputWorkspaceV2> {
     }
 }
 /**
- * @generated MessageType for protobuf message avalanche.operator.StagedInputWorkspaceV2
+ * @generated MessageType for protobuf message avalanche.operator.StagedInputDirectoryV2
  */
-export const StagedInputWorkspaceV2 = new StagedInputWorkspaceV2$Type();
+export const StagedInputDirectoryV2 = new StagedInputDirectoryV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ResolveRunRequestV2$Type extends MessageType<ResolveRunRequestV2> {
     constructor() {
@@ -11506,7 +11506,7 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "ListQuarantine", options: {}, I: ListQuarantineRequestV2, O: ListQuarantineResponseV2 },
     { name: "RetryInputCommit", options: {}, I: RetryInputCommitRequestV2, O: RetryInputCommitResponseV2 },
     { name: "StageInputFile", options: {}, I: StageInputFileRequestV2, O: FileAttachmentV2 },
-    { name: "StageInputWorkspace", clientStreaming: true, options: {}, I: StageInputWorkspaceRequestV2, O: StagedInputWorkspaceV2 },
+    { name: "StageInputDirectory", clientStreaming: true, options: {}, I: StageInputDirectoryRequestV2, O: StagedInputDirectoryV2 },
     { name: "ListRunSummaries", options: {}, I: ListRunSummariesRequestV2, O: RunSummaryPageV2 },
     { name: "GetRunSummary", options: {}, I: GetRunSummaryRequestV2, O: GetRunSummaryResponseV2 },
     { name: "GetRunSnapshot", options: {}, I: GetRunSnapshotRequestV2, O: RunSnapshotV2 },

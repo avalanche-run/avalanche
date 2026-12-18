@@ -271,9 +271,9 @@ def _wait_for_terminal(client: GrpcStateProvider, run_id: str, *, timeout: float
 
 @pytest.fixture
 def result_client(tmp_path):
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (workspace / "report.txt").write_bytes(b"workspace-content")
+    directory = tmp_path / "directory"
+    directory.mkdir()
+    (directory / "report.txt").write_bytes(b"directory-content")
     workflow = tmp_path / "results.py"
     workflow.write_text(
         "import time\nfrom pathlib import Path\n"
@@ -292,7 +292,7 @@ def result_client(tmp_path):
         "        ),\n"
         "        'json': {'count': 3, 'ok': True, 'items': [None, 'value', 2.5]},\n"
         "        'tags': {'z', 'a'},\n"
-        "        'workspace': ava.Workspace.from_path(Path(__file__).parent / 'workspace'),\n"
+        "        'directory': ava.Directory.from_path(Path(__file__).parent / 'directory'),\n"
         "    }\n"
         "@ava.workflow\ndef result_bundle():\n    return bundle()\n"
         "@ava.workflow(output=Report)\ndef invalid_result():\n    return bundle()\n"
@@ -324,7 +324,7 @@ def result_client(tmp_path):
         operator.close()
 
 
-def test_spawned_results_materialize_nested_files_workspaces_and_large_payloads(result_client):
+def test_spawned_results_materialize_nested_files_directories_and_large_payloads(result_client):
     operator, client = result_client
     run_id = client.start_run("result_bundle")
     assert _wait_for_terminal(client, run_id, timeout=20).status == RunStatus.SUCCESS
@@ -349,8 +349,8 @@ def test_spawned_results_materialize_nested_files_workspaces_and_large_payloads(
             "done",
         )
         assert {
-            path.name: path.read_bytes() for path in result["workspace"].path.iterdir()
-        } == {"report.txt": b"workspace-content"}
+            path.name: path.read_bytes() for path in result["directory"].path.iterdir()
+        } == {"report.txt": b"directory-content"}
 
 
 def test_failed_and_cancelled_runs_never_expose_results_or_leave_pending_files(

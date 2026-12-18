@@ -208,7 +208,7 @@ Start a run of a flow or machine on a running operator and print its run ID. It 
 | `--input INPUT_JSON` | none | JSON object for workflow input. |
 | `--context CONTEXT_JSON` | none | JSON object for run context. |
 | `--file FIELD=PATH` (repeatable) | none | Attach local file bytes as a top-level input field. |
-| `--workspace FIELD=DIR` (repeatable) | none | Send a local directory to the operator, which keeps a copy, and pass that copy as a top-level Workspace input field. |
+| `--dir FIELD=DIR` (repeatable) | none | Send a local directory to the operator, which keeps a copy, and pass that copy as a top-level Directory input field. |
 | `--rerun-of RUN_ID` | none | Rerun this finished, failed or cancelled run, reusing the saved outputs of the steps it skips and its input; --input and --file replace the fields they name. |
 | `--from SLUG` (repeatable) | none | With --rerun-of, a step to run again along with everything after it; repeatable. |
 | `--only` | off | With --rerun-of, run only the --from steps and nothing after them. |
@@ -217,7 +217,7 @@ Output: stdout: the run ID. Exit 1 with the reason on stderr for invalid JSON, a
 
 ```bash
 uv run ava run review_order --input '{"order_id": "A1"}'
-uv run ava run summarize_report --file report=./report.pdf --workspace repo=./checkout
+uv run ava run summarize_report --file report=./report.pdf --dir repo=./checkout
 uv run ava run summarize_report --rerun-of RUN_ID --from write_summary
 ```
 
@@ -355,7 +355,7 @@ Read the result of a successful run, of one step (`--node`), or of one completed
 | `--node NODE` | none | Step ID, local to --entry when supplied. |
 | `--json` | off | Reference-only shared result JSON. |
 
-Output: `--json`: one line `{run_id, entry, node_id, version, value}` where files and workspaces are references. `--output-dir PATH`: creates `PATH` (it must not exist), writes every file and workspace of the result into it plus `result-<hex>.json`, and prints `{run_id, result, files, metadata_path}` (plus `workspaces` when the result holds any); each file entry has `path`, `name`, `media_type`, `sha256`, `size`, each workspace entry `path`, `entries`, `sha256`. Exit 1 when the run is unknown (`NOT_FOUND: Run RUN_ID not found`), not finished (`FAILED_PRECONDITION: Run RUN_ID is not terminal`), failed or cancelled (`FAILED_PRECONDITION: Run RUN_ID ended with status failed`) or the wait timed out, with that one line on stderr and no traceback; 2 for bad `--timeout` or missing output option. With `--json`, a failed or cancelled run also prints its summary on stdout, the same object as a row of `ava run list --json` (`run_id`, `status`, `error_code`, `error_step`, `error_message`, ...); otherwise stdout stays empty on exit 1.
+Output: `--json`: one line `{run_id, entry, node_id, version, value}` where files and directories are references. `--output-dir PATH`: creates `PATH` (it must not exist), writes every file and directory of the result into it plus `result-<hex>.json`, and prints `{run_id, result, files, metadata_path}` (plus `directories` when the result holds any); each file entry has `path`, `name`, `media_type`, `sha256`, `size`, each directory entry `path`, `entries`, `sha256`. Exit 1 when the run is unknown (`NOT_FOUND: Run RUN_ID not found`), not finished (`FAILED_PRECONDITION: Run RUN_ID is not terminal`), failed or cancelled (`FAILED_PRECONDITION: Run RUN_ID ended with status failed`) or the wait timed out, with that one line on stderr and no traceback; 2 for bad `--timeout` or missing output option. With `--json`, a failed or cancelled run also prints its summary on stdout, the same object as a row of `ava run list --json` (`run_id`, `status`, `error_code`, `error_step`, `error_message`, ...); otherwise stdout stays empty on exit 1.
 
 ```bash
 uv run ava result RUN_ID --wait --timeout 600 --output-dir ./out
@@ -548,7 +548,7 @@ uv run ava disconnect acme-crm
 
 ### `ava state info`
 
-Show what the state database holds: its path and size, runs by status, schedules, and the size of stored results, input files, schedule inputs, workspaces and step outputs. Like every `ava state` command it opens the database directly and refuses to run while an operator uses it.
+Show what the state database holds: its path and size, runs by status, schedules, and the size of stored results, input files, schedule inputs, directories and step outputs. Like every `ava state` command it opens the database directly and refuses to run while an operator uses it.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -562,7 +562,7 @@ uv run ava state info
 
 ### `ava state delete RUN_ID [RUN_ID ...]`
 
-Delete the named runs with their logs, events, traces, evaluations, results, input files, workspaces and saved step outputs.
+Delete the named runs with their logs, events, traces, evaluations, results, input files, directories and saved step outputs.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |

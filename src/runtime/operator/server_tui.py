@@ -18,9 +18,9 @@ from uuid import uuid4
 import grpc
 from pydantic import JsonValue
 
+from avalanche.directory import Directory
 from avalanche.file import File
 from avalanche.references import read_stored_trees
-from avalanche.workspace import Workspace
 
 from .models import RunSummary
 from .proto import operator_pb2 as pb
@@ -30,20 +30,20 @@ if TYPE_CHECKING:
     from .server_v2 import OperatorV2Servicer
 
 
-def result_file_references(value_json: str) -> tuple[tuple[str, File | Workspace], ...]:
+def result_file_references(value_json: str) -> tuple[tuple[str, File | Directory], ...]:
     """Walk the existing tagged result codec, without materializing file bodies."""
     document = json.loads(value_json)
     pending = [("/value", document["value"])]
-    files: list[tuple[str, File | Workspace]] = []
+    files: list[tuple[str, File | Directory]] = []
     while pending:
         path, value = pending.pop()
         if isinstance(value, dict):
             if value.get("kind") == "file" and "ref" in value:
                 files.append((path, File.model_validate(value)))
-            elif value.get("kind") == "workspace":
+            elif value.get("kind") == "directory":
                 # A tree an earlier release stored inline is listed by its reference.
                 manifest = read_stored_trees(value["manifest"])
-                files.append((path, Workspace.from_manifest(manifest)))
+                files.append((path, Directory.from_manifest(manifest)))
             else:
                 pending.extend(
                     (path + "/" + key.replace("~", "~0").replace("/", "~1"), item)
@@ -229,7 +229,7 @@ class TuiResourceReader:
             else:
                 row = {
                     "id": identifier,
-                    "kind": "workspace",
+                    "kind": "directory",
                     "downloadable": False,
                     "reason": "Directory export requires ava result --output-dir",
                     "reference": file.manifest(),

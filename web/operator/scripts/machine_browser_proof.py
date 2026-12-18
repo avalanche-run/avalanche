@@ -51,8 +51,8 @@ def start_run(
     inputs.get_by_label("pr value", exact=True).fill(str(pr))
     inputs.get_by_label("priority value", exact=True).fill(str(priority))
     if files:
-        inputs.get_by_label("workspace value", exact=True).fill(
-            '{"kind":"workspace","entries":[]}'
+        inputs.get_by_label("directory value", exact=True).fill(
+            '{"kind":"directory","entries":[]}'
         )
         inputs.get_by_label("document file", exact=True).set_input_files(
             {"name": "proof.txt", "mimeType": "text/plain", "buffer": b"machine proof\n"}
@@ -799,8 +799,8 @@ def scenario(page, url: str, evidence: Path) -> dict:
     send.get_by_label("note value", exact=True).fill("revise")
     send.get_by_label("score value", exact=True).fill("3")
     send.get_by_label("approved value", exact=True).fill("true")
-    send.get_by_label("workspace value", exact=True).fill(
-        '{"kind":"workspace","version":1,"reference":"proof"}'
+    send.get_by_label("directory value", exact=True).fill(
+        '{"kind":"directory","version":1,"reference":"proof"}'
     )
     send.get_by_label("evidence file", exact=True).set_input_files(
         {"name": "evidence.txt", "mimeType": "text/plain", "buffer": b"send proof\n"}
@@ -818,7 +818,7 @@ def scenario(page, url: str, evidence: Path) -> dict:
         "note": "revise",
         "score": 3,
         "approved": True,
-        "workspace": {"kind": "workspace", "version": 1, "reference": "proof"},
+        "directory": {"kind": "directory", "version": 1, "reference": "proof"},
     }, sends
     sent_files = [{"field": "evidence", "name": "evidence.txt", "bytes": list(b"send proof\n")}]
     assert sends[0]["args"][4] == sends[1]["args"][4] == sent_files, sends
@@ -911,7 +911,7 @@ def scenario(page, url: str, evidence: Path) -> dict:
         "repo": "acme/api",
         "pr": 44,
         "priority": 2,
-        "workspace": {"kind": "workspace", "entries": []},
+        "directory": {"kind": "directory", "entries": []},
         "reviewer": {"name": "ada"},
     }, starts
     assert starts[0]["args"][2] == [

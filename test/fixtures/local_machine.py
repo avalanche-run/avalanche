@@ -49,7 +49,7 @@ def approval():
 
 class ArtifactTicket(Ticket):
     document: ava.File
-    workspace: ava.Workspace
+    directory: ava.Directory
 
 
 class ArtifactOutput(BaseModel):
@@ -62,9 +62,9 @@ def inspect_artifacts(ticket: ArtifactTicket, context: ava.RunContext) -> Artifa
     value = (
         ticket.document.read_bytes().decode()
         + ":"
-        + (ticket.workspace.path / "data.txt").read_text()
+        + (ticket.directory.path / "data.txt").read_text()
     )
-    tree_path = ticket.workspace.path / "data.txt"
+    tree_path = ticket.directory.path / "data.txt"
     tree_path.write_text(tree_path.read_text() + "x")
     with Path(ticket.journal).open("a") as output:
         output.write(context.node_id + ":" + value + "\n")
@@ -99,7 +99,7 @@ def note_machine():
 
 class ArtifactDelivery(BaseModel):
     document: ava.File
-    workspace: ava.Workspace
+    directory: ava.Directory
 
 
 @ava.step
@@ -108,9 +108,9 @@ def inspect_delivery(
 ) -> dict[str, JsonValue]:
     return {
         "sha256": delivery.document.snapshot().sha256,
-        "reference": delivery.workspace.reference,
+        "reference": delivery.directory.reference,
         "bytes": delivery.document.read_bytes().decode(),
-        "tree": (delivery.workspace.path / "data.txt").read_text(),
+        "tree": (delivery.directory.path / "data.txt").read_text(),
     }
 
 
@@ -145,7 +145,7 @@ def artifact_approval():
 
 @ava.step
 def artifact_delivery(ticket: ArtifactTicket) -> ArtifactDelivery:
-    return ArtifactDelivery(document=ticket.document, workspace=ticket.workspace)
+    return ArtifactDelivery(document=ticket.document, directory=ticket.directory)
 
 
 @ava.workflow(input=ArtifactTicket)
@@ -244,13 +244,13 @@ class CallInput(ava.BaseInput):
     journal: str = ""
     fail: bool = False
     document: ava.File | None = None
-    workspace: ava.Workspace | None = None
+    directory: ava.Directory | None = None
 
 
 class CallOutput(BaseModel):
     id: int
     document: ava.File | None = None
-    workspace: ava.Workspace | None = None
+    directory: ava.Directory | None = None
 
 
 @ava.step(retries=0)
@@ -262,9 +262,9 @@ def echo_result(value: CallInput, context: ava.RunContext) -> CallOutput:
         raise ValueError("requested child failure")
     if value.document is not None:
         assert value.document.read_bytes() == b"native call"
-    if value.workspace is not None:
-        assert (value.workspace.path / "data.txt").read_text() == "native call"
-    return CallOutput(id=value.id, document=value.document, workspace=value.workspace)
+    if value.directory is not None:
+        assert (value.directory.path / "data.txt").read_text() == "native call"
+    return CallOutput(id=value.id, document=value.document, directory=value.directory)
 
 
 @ava.workflow(input=CallInput, output=CallOutput)

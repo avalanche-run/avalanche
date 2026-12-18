@@ -132,7 +132,7 @@ On PredictRLM a turn is one iteration; its `tool_calls` are the tools its code c
 What is kept, and limits:
 
 - The call's inputs and outputs, up to 4 MiB together; the largest fields beyond that are left out and named.
-- `ava.File` / `ava.Workspace` values are kept as references (workspace, path, name, content type, size, sha256), never bytes or host paths.
+- `ava.File` / `ava.Directory` values are kept as references (directory, path, name, content type, size, sha256), never bytes or host paths.
 - On Claude and OpenAI, a tool argument or result over 256 KiB is replaced by a marker.
 - On Claude and OpenAI, the prompt of the first model request: system text, messages, tool definitions, output schema.
 - A failed or cancelled call still records a final trace event with its status and error.

@@ -118,9 +118,9 @@ from ...agent.trace import (
     Turn,
     retained_fields,
 )
+from ...directory import Directory
 from ...file import File
-from ...references import AgentOutputFolder, agent_output_workspace
-from ...workspace import Workspace
+from ...references import AgentOutputFolder, agent_output_directory
 from .runtime import DEFAULT_MAX_TURNS, unknown_model_settings
 
 if TYPE_CHECKING:
@@ -156,16 +156,16 @@ async def run(
     signature = request.signature
     _check_fields(request)
     builtin_tools = tuple(dict.fromkeys(runtime.builtin_tools))
-    workspace_inputs = _workspace_fields(signature.input_model)
-    workspace_outputs = _workspace_fields(signature.output_model)
-    if len(workspace_inputs) > 1:
+    directory_inputs = _directory_fields(signature.input_model)
+    directory_outputs = _directory_fields(signature.output_model)
+    if len(directory_inputs) > 1:
         raise AgentStepError(
-            f"agent step {request.step_name!r}: OpenAIAgent accepts at most one ava.Workspace "
-            f"input, got {workspace_inputs}"
+            f"agent step {request.step_name!r}: OpenAIAgent accepts at most one ava.Directory "
+            f"input, got {directory_inputs}"
         )
-    if (workspace_inputs or workspace_outputs) and not builtin_tools:
+    if (directory_inputs or directory_outputs) and not builtin_tools:
         raise AgentStepError(
-            f"agent step {request.step_name!r}: OpenAIAgent works in an ava.Workspace only "
+            f"agent step {request.step_name!r}: OpenAIAgent works in an ava.Directory only "
             "through its sandbox tools; set builtin_tools to ['filesystem'], ['shell'] or both"
         )
     file_outputs = {
@@ -207,7 +207,7 @@ async def run(
             _output_schema(
                 signature.output_model,
                 file_outputs,
-                workspace_outputs,
+                directory_outputs,
                 summary=runtime.narrate,
                 paths=bool(builtin_tools),
             ),
@@ -219,29 +219,29 @@ async def run(
             f"as OpenAI strict JSON schemas, which cannot express this step's types: {exc}"
         ) from exc
     max_turns = runtime.max_turns or DEFAULT_MAX_TURNS
-    # File outputs go to a fresh folder in the run workspace, as with every runtime.
+    # File outputs go to a fresh folder in the run directory, as with every runtime.
     output_folder = AgentOutputFolder(request.step_name) if file_outputs else None
     trace_id = gen_trace_id() if runtime.tracing else None
-    workspace: Workspace | None = (
-        getattr(request.inputs, workspace_inputs[0]) if workspace_inputs else None
+    directory: Directory | None = (
+        getattr(request.inputs, directory_inputs[0]) if directory_inputs else None
     )
-    if workspace is None and workspace_outputs:
-        # A workspace output with no workspace input is the run's workspace.
-        workspace, _ = agent_output_workspace()
+    if directory is None and directory_outputs:
+        # A directory output with no directory input is the run's directory.
+        directory, _ = agent_output_directory()
     async with contextlib.AsyncExitStack() as stack:
-        directory: Path | None = None
+        work_dir: Path | None = None
         skills_folder: Path | None = None
         if builtin_tools:
             # The agent works in place: its writes land in the host's directory.
-            directory = (
-                workspace.path
-                if workspace is not None
+            work_dir = (
+                directory.path
+                if directory is not None
                 else Path(
                     stack.enter_context(tempfile.TemporaryDirectory(prefix="avalanche-openai-"))
                 )
             )
             # With a shell, the skills' files sit in a folder made for this call, outside
-            # any workspace the step returns, so the model can run their scripts.
+            # any directory the step returns, so the model can run their scripts.
             if request.skills and "shell" in builtin_tools:
                 skills_folder = _write_skills(
                     Path(
@@ -262,7 +262,7 @@ async def run(
         settings = runtime.model_extra
         assert settings is not None, "OpenAIAgent allows extra fields"
         model_settings = ModelSettings(**settings)
-        if directory is None:
+        if work_dir is None:
             agent = Agent(
                 name=request.step_name,
                 instructions=instructions,
@@ -282,9 +282,9 @@ async def run(
                 output_type=answer_schema,
                 tool_use_behavior=end_tools.check,
                 default_manifest=Manifest(
-                    root=str(directory),
+                    root=str(work_dir),
                     extra_path_grants=_path_grants(
-                        request, directory, output_folder, skills_folder
+                        request, work_dir, output_folder, skills_folder
                     ),
                 ),
                 capabilities=[_CAPABILITIES[tool_set]() for tool_set in builtin_tools],
@@ -302,12 +302,12 @@ async def run(
             trace_id=trace_id,
             workflow_name=f"avalanche: {request.step_name}",
             # A local sandbox on the host folder, which the SDK keeps after the call.
-            # Avalanche snapshots workspaces itself: the SDK keeps no copy of its own.
+            # Avalanche snapshots directories itself: the SDK keeps no copy of its own.
             sandbox=None
-            if directory is None
+            if work_dir is None
             else SandboxRunConfig(client=UnixLocalSandboxClient(), snapshot=NoopSnapshotSpec()),
         )
-        model_input = _model_input(request, directory=directory, output_folder=output_folder)
+        model_input = _model_input(request, work_dir=work_dir, output_folder=output_folder)
         # The trace records file inputs by reference, never by their bytes.
         inputs, omitted_inputs = retained_fields(
             {name: getattr(request.inputs, name) for name in signature.input_model.model_fields}
@@ -412,9 +412,9 @@ async def run(
                 answer.values,
                 file_outputs,
                 output_folder,
+                work_dir=work_dir,
                 directory=directory,
-                workspace=workspace,
-                workspace_outputs=workspace_outputs,
+                directory_outputs=directory_outputs,
             )
         except AgentOutputError:
             # The step fails, and its final event says the run returned no outputs.
@@ -482,23 +482,23 @@ def _mentions(annotation: object, target: type, seen: frozenset[type] = frozense
 
 
 def _check_fields(request: AgentRequest) -> None:
-    """Files and workspaces only as whole ``ava.File``, ``list[ava.File]`` or
-    ``ava.Workspace`` fields."""
+    """Files and directories only as whole ``ava.File``, ``list[ava.File]`` or
+    ``ava.Directory`` fields."""
     signature = request.signature
     for role, model in (("input", signature.input_model), ("output", signature.output_model)):
         for name, info in model.model_fields.items():
-            if info.annotation in (File, list[File], Workspace):
+            if info.annotation in (File, list[File], Directory):
                 continue
-            if _mentions(info.annotation, File) or _mentions(info.annotation, Workspace):
+            if _mentions(info.annotation, File) or _mentions(info.annotation, Directory):
                 raise AgentStepError(
                     f"agent step {request.step_name!r}: OpenAIAgent {role} {name!r} must be "
-                    "typed exactly ava.File, list[ava.File] or ava.Workspace when it holds "
+                    "typed exactly ava.File, list[ava.File] or ava.Directory when it holds "
                     "files"
                 )
 
 
-def _workspace_fields(model: type[BaseModel]) -> list[str]:
-    return [name for name, info in model.model_fields.items() if info.annotation is Workspace]
+def _directory_fields(model: type[BaseModel]) -> list[str]:
+    return [name for name, info in model.model_fields.items() if info.annotation is Directory]
 
 
 class _StepAnswer(BaseModel):
@@ -568,12 +568,12 @@ _NARRATION = (
 def _output_schema(
     model: type[BaseModel],
     file_outputs: Mapping[str, bool],
-    workspace_outputs: list[str],
+    directory_outputs: list[str],
     *,
     summary: bool,
     paths: bool,
 ) -> dict[str, JsonValue]:
-    """The signature's output schema; Avalanche fills workspaces.
+    """The signature's output schema; Avalanche fills directories.
 
     A file output is the path of a file the model wrote in the sandbox with
     ``paths``, and otherwise the name and text of a file Avalanche writes. With
@@ -590,7 +590,7 @@ def _output_schema(
             ),
         }
         schema["required"] = [*schema.get("required", ()), _SUMMARY_FIELD]
-    for name in workspace_outputs:
+    for name in directory_outputs:
         del schema["properties"][name]
         schema["required"] = [field for field in schema.get("required", ()) if field != name]
     path = {"type": "string", "description": "Path of a file you wrote for this output."}
@@ -764,7 +764,7 @@ def _prompt_tool(tool: Tool) -> PromptTool:
 
 
 def _model_input(
-    request: AgentRequest, *, directory: Path | None, output_folder: AgentOutputFolder | None
+    request: AgentRequest, *, work_dir: Path | None, output_folder: AgentOutputFolder | None
 ) -> list[ResponseInputItemParam]:
     """One user message: the instruction and the inputs as JSON, then each input file.
 
@@ -777,14 +777,14 @@ def _model_input(
     def attach(file: File) -> str:
         attachments.append(file)
         label = f"attachment {len(attachments)}: {_file_name(file)}"
-        if directory is None:
+        if work_dir is None:
             return label
-        return f"{label}, at {_prompt_path(file.path, directory)}"
+        return f"{label}, at {_prompt_path(file.path, work_dir)}"
 
     for name, info in request.signature.input_model.model_fields.items():
         value = getattr(request.inputs, name)
-        if info.annotation is Workspace:
-            values[name] = "the sandbox workspace: your current working directory"
+        if info.annotation is Directory:
+            values[name] = "the sandbox directory: your current working directory"
         elif info.annotation is File:
             values[name] = attach(value)
         elif info.annotation == list[File]:
@@ -795,10 +795,10 @@ def _model_input(
     if attachments:
         prompt += " Files are attached after this message, numbered as the inputs name them."
     prompt += "\n\n" + json.dumps(values, indent=2, ensure_ascii=False)
-    if output_folder is not None and directory is not None:
+    if output_folder is not None and work_dir is not None:
         prompt += (
             "\n\nWrite every file output inside "
-            f"{_prompt_path(output_folder.path, directory)} and give its path; relative "
+            f"{_prompt_path(output_folder.path, work_dir)} and give its path; relative "
             "paths are relative to the current working directory."
         )
     elif output_folder is not None:
@@ -816,16 +816,16 @@ def _model_input(
     return [EasyInputMessageParam(role="user", content=content)]
 
 
-def _prompt_path(path: Path, directory: Path) -> str:
+def _prompt_path(path: Path, work_dir: Path) -> str:
     """A path relative to the sandbox root when it is inside it, else absolute."""
     return (
-        path.relative_to(directory).as_posix() if path.is_relative_to(directory) else str(path)
+        path.relative_to(work_dir).as_posix() if path.is_relative_to(work_dir) else str(path)
     )
 
 
 def _path_grants(
     request: AgentRequest,
-    directory: Path,
+    work_dir: Path,
     output_folder: AgentOutputFolder | None,
     skills_folder: Path | None,
 ) -> tuple[SandboxPathGrant, ...]:
@@ -846,7 +846,7 @@ def _path_grants(
     return tuple(
         SandboxPathGrant(path=str(folder), read_only=read_only)
         for folder, read_only in sorted(folders.items())
-        if not folder.is_relative_to(directory)
+        if not folder.is_relative_to(work_dir)
     )
 
 
@@ -907,34 +907,34 @@ def _outputs(
     file_outputs: Mapping[str, bool],
     output_folder: AgentOutputFolder | None,
     *,
-    directory: Path | None,
-    workspace: Workspace | None,
-    workspace_outputs: list[str],
+    work_dir: Path | None,
+    directory: Directory | None,
+    directory_outputs: list[str],
 ) -> AgentOutputs:
-    """The model's answer, with the workspaces and files Avalanche returns.
+    """The model's answer, with the directories and files Avalanche returns.
 
-    Files are references in the run workspace: files the model wrote in the sandbox,
+    Files are references in the run directory: files the model wrote in the sandbox,
     rooted at ``directory``, or else files written from its answer.
     """
-    if not workspace_outputs and output_folder is None:
+    if not directory_outputs and output_folder is None:
         return JsonOutputs(text=json.dumps(answer))
     signature = request.signature
     # A reference snapshot is bound to its directory, which a JSON round trip loses,
     # so the model's values are validated here and the snapshot joins them as an object.
-    snapshot: Workspace | None = None
-    if workspace_outputs:
-        assert workspace is not None, "a workspace output needs the sandbox"
-        snapshot = workspace
+    snapshot: Directory | None = None
+    if directory_outputs:
+        assert directory is not None, "a directory output needs the sandbox"
+        snapshot = directory
     files: dict[str, File | list[File]] = {}
     for name, single in file_outputs.items():
         assert output_folder is not None, "file outputs have their folder"
         try:
-            if directory is not None:
+            if work_dir is not None:
                 paths = TypeAdapter(str if single else list[str]).validate_python(answer[name])
                 if isinstance(paths, str):
-                    files[name] = output_folder.file(directory / paths)
+                    files[name] = output_folder.file(work_dir / paths)
                 else:
-                    files[name] = [output_folder.file(directory / path) for path in paths]
+                    files[name] = [output_folder.file(work_dir / path) for path in paths]
             elif single:
                 files[name] = _write(output_folder, _WrittenFile.model_validate(answer[name]))
             else:
@@ -954,7 +954,7 @@ def _outputs(
                     {
                         **answer,
                         **{name: json.loads(to_json(value)) for name, value in files.items()},
-                        **{name: json.loads(to_json(snapshot)) for name in workspace_outputs},
+                        **{name: json.loads(to_json(snapshot)) for name in directory_outputs},
                     }
                 )
             )
@@ -965,7 +965,7 @@ def _outputs(
             f"signature: {exc}"
         ) from exc
     values = {name: getattr(validated, name) for name in signature.output_model.model_fields}
-    values.update(dict.fromkeys(workspace_outputs, snapshot))
+    values.update(dict.fromkeys(directory_outputs, snapshot))
     values.update(files)
     return PythonOutputs(values=values)
 

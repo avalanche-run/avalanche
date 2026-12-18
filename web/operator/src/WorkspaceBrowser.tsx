@@ -10,7 +10,7 @@ export interface WorkspaceFileEntry {
   executable: boolean;
 }
 
-/** One version of a workspace: a run step's snapshot, or a named workspace's version. */
+/** One version of a workspace: a run step's snapshot, or a workspace's version. */
 export interface WorkspaceVersion {
   id: string;
   /** Short name shown in the version list (a step name, "v3"). */
@@ -22,11 +22,11 @@ export interface WorkspaceVersion {
 }
 
 /**
- * Where a workspace's versions and files come from. A run's workspace and a named
+ * Where a workspace's versions and files come from. A run's directory and a named
  * workspace are both sources; the browser does not know which one it shows.
  */
 export interface WorkspaceSource {
-  /** Changes when the source changes (another run, another named workspace). */
+  /** Changes when the source changes (another run, another workspace). */
   key: string;
   listVersions(signal?: AbortSignal): Promise<WorkspaceVersion[]>;
   listFiles(versionId: string, signal?: AbortSignal): Promise<WorkspaceFileEntry[]>;
@@ -168,9 +168,12 @@ export function WorkspaceBrowser({
   source,
   className,
   initialVersionId,
+  kind = "Directory",
 }: {
   source: WorkspaceSource;
   className?: string;
+  /** What the versions belong to, for the section labels: a run's Directory or an org Workspace. */
+  kind?: "Directory" | "Workspace";
   /** Version selected first when present (a step's own snapshot); else the newest. */
   initialVersionId?: string;
 }) {
@@ -283,7 +286,7 @@ export function WorkspaceBrowser({
       data-testid="workspace-browser"
       className={`grid min-h-0 min-w-0 gap-3 ${className ?? ""}`}
     >
-      <section aria-label="Workspace versions" className="min-w-0">
+      <section aria-label={`${kind} versions`} className="min-w-0">
         <h3 className="inspector-section-title">Versions</h3>
         {!shownVersions ? (
           <p role="status" className="text-[11px] text-muted">
@@ -294,7 +297,7 @@ export function WorkspaceBrowser({
             {shownVersions.error}
           </p>
         ) : !shownVersions.list?.length ? (
-          <p className="text-[11px] text-muted">No workspace versions yet.</p>
+          <p className="text-[11px] text-muted">No directory versions yet.</p>
         ) : (
           <ol className="m-0 grid list-none gap-1 p-0" reversed>
             {[...shownVersions.list].reverse().map((version) => (
@@ -324,7 +327,7 @@ export function WorkspaceBrowser({
         )}
       </section>
       {versionId && (
-        <section aria-label="Workspace files" className="min-w-0">
+        <section aria-label={`${kind} files`} className="min-w-0">
           <h3 className="inspector-section-title">Files</h3>
           {!shownFiles ? (
             <p role="status" className="text-[11px] text-muted">
@@ -398,16 +401,16 @@ export function WorkspaceBrowser({
   );
 }
 
-/** The workspace of one run, from the host's optional run-workspace reads. */
-export function runWorkspaceSource(
+/** The directory of one run, from the host's optional run-directory reads. */
+export function runDirectorySource(
   api: {
-    listRunWorkspaceVersions?(runId: string, signal?: AbortSignal): Promise<WorkspaceVersion[]>;
-    listRunWorkspaceFiles?(
+    listRunDirectoryVersions?(runId: string, signal?: AbortSignal): Promise<WorkspaceVersion[]>;
+    listRunDirectoryFiles?(
       runId: string,
       versionId: string,
       signal?: AbortSignal,
     ): Promise<WorkspaceFileEntry[]>;
-    readRunWorkspaceFile?(
+    readRunDirectoryFile?(
       runId: string,
       versionId: string,
       path: string,
@@ -417,45 +420,45 @@ export function runWorkspaceSource(
   runId: string,
   revision = "",
 ): WorkspaceSource | undefined {
-  const { listRunWorkspaceVersions, listRunWorkspaceFiles, readRunWorkspaceFile } = api;
-  if (!listRunWorkspaceVersions || !listRunWorkspaceFiles || !readRunWorkspaceFile)
+  const { listRunDirectoryVersions, listRunDirectoryFiles, readRunDirectoryFile } = api;
+  if (!listRunDirectoryVersions || !listRunDirectoryFiles || !readRunDirectoryFile)
     return undefined;
   return {
     key: `run:${runId}@${revision}`,
-    listVersions: (signal) => listRunWorkspaceVersions.call(api, runId, signal),
-    listFiles: (versionId, signal) => listRunWorkspaceFiles.call(api, runId, versionId, signal),
+    listVersions: (signal) => listRunDirectoryVersions.call(api, runId, signal),
+    listFiles: (versionId, signal) => listRunDirectoryFiles.call(api, runId, versionId, signal),
     readFile: (versionId, path, signal) =>
-      readRunWorkspaceFile.call(api, runId, versionId, path, signal),
+      readRunDirectoryFile.call(api, runId, versionId, path, signal),
   };
 }
 
 /**
- * The Inspector's Workspace section: the run's workspace versions, opened on the
+ * The Inspector's Directory section: the run's directory versions, opened on the
  * inspected step's snapshot. The single mount point of the browser in the run view.
  */
-export function RunWorkspaceSection({
+export function RunDirectorySection({
   api,
   runId,
   revision,
   nodeId,
 }: {
-  api: Parameters<typeof runWorkspaceSource>[0];
+  api: Parameters<typeof runDirectorySource>[0];
   runId: string;
   revision?: string | number;
   nodeId?: string;
 }) {
   const source = useMemo(
-    () => runWorkspaceSource(api, runId, String(revision ?? "")),
+    () => runDirectorySource(api, runId, String(revision ?? "")),
     [api, runId, revision],
   );
   if (!source) return null;
   return (
     <details
-      data-testid="run-workspace-section"
-      className="run-workspace-section shrink-0 border-b border-line px-5 py-2"
+      data-testid="run-directory-section"
+      className="run-directory-section shrink-0 border-b border-line px-5 py-2"
     >
       <summary className="cursor-pointer font-mono text-[9px] tracking-[.08em] text-muted uppercase">
-        Workspace
+        Directory
       </summary>
       <div className="max-h-[50vh] overflow-auto pt-2">
         <WorkspaceBrowser source={source} initialVersionId={nodeId} />

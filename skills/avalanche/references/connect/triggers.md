@@ -44,7 +44,7 @@ bare name when only one workflow has that name.
 
 | Trigger | Where the input comes from |
 |---|---|
-| `ava run` | `--input 'JSON'`, plus `--file FIELD=PATH` and `--workspace FIELD=DIR` for file fields |
+| `ava run` | `--input 'JSON'`, plus `--file FIELD=PATH` and `--dir FIELD=DIR` for file fields |
 | Web UI | A form built from the input model |
 | REST | `input_json` in the body |
 | Webhook | The POST body, which must be one JSON object |
@@ -77,7 +77,7 @@ File and folder inputs are covered in [inputs and files](../building-blocks/inpu
 ### `ava run`
 
 ```bash
-ava run FLOW [--input JSON] [--context JSON] [--file FIELD=PATH]... [--workspace FIELD=DIR]...
+ava run FLOW [--input JSON] [--context JSON] [--file FIELD=PATH]... [--dir FIELD=DIR]...
              [--rerun-of RUN_ID --from SLUG... [--only]] [--connect HOST:PORT]
 ```
 

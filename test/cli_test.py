@@ -79,11 +79,11 @@ def test_ava_web_interrupt_during_startup_releases_listener(monkeypatch):
 
 
 @pytest.mark.parametrize("reference", [False, True])
-def test_ava_result_materializes_nested_workspace_tree(
+def test_ava_result_materializes_nested_directory_tree(
     monkeypatch, tmp_path, capsys, reference
 ):
     from ava_cli import app
-    from avalanche import Workspace
+    from avalanche import Directory
 
     source = tmp_path / "source"
     (source / "nested").mkdir(parents=True)
@@ -91,27 +91,27 @@ def test_ava_result_materializes_nested_workspace_tree(
 
     class FakeProvider:
         def get_run_result(self, run_id, *, entry=None, node_id=None):
-            workspace = (
-                Workspace.from_directory(source, reference="host-managed:export")
+            directory = (
+                Directory.bind(source, reference="host-managed:export")
                 if reference
-                else Workspace.from_path(source)
+                else Directory.from_path(source)
             )
-            return {"output": workspace}
+            return {"output": directory}
 
         def close(self):
             pass
 
     monkeypatch.setattr(app, "_make_provider", lambda address: FakeProvider())
     output = tmp_path / "download"
-    assert app.main(["result", "run_workspace", "--output-dir", str(output)]) == 0
+    assert app.main(["result", "run_directory", "--output-dir", str(output)]) == 0
     metadata = json.loads(capsys.readouterr().out)
-    root = metadata["workspaces"][0]["path"]
+    root = metadata["directories"][0]["path"]
     assert (output / root / "nested" / "report.txt").read_text() == "report"
 
 
-def test_ava_result_rehashes_materialized_workspace_files(monkeypatch, tmp_path):
+def test_ava_result_rehashes_materialized_directory_files(monkeypatch, tmp_path):
     from ava_cli import app
-    from avalanche import Workspace
+    from avalanche import Directory
 
     source = tmp_path / "source"
     source.mkdir()
@@ -136,7 +136,7 @@ def test_ava_result_rehashes_materialized_workspace_files(monkeypatch, tmp_path)
     with pytest.raises(ValueError):
         app._materialize_result(
             "run_corrupt_materialization",
-            Workspace.from_path(source),
+            Directory.from_path(source),
             output,
         )
 

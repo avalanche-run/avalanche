@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from avalanche.references import local_workspace, restore_local_workspace
+from avalanche.references import local_directory, restore_local_directory
 from runtime.operator.models import RunStatus, TriggerKind, WorkflowInfo
 from runtime.operator.operator import Operator
 from runtime.operator.state import OperatorStateStore, StateRowError, StateStoreError
@@ -272,7 +272,7 @@ def test_a_stored_schedule_that_does_not_match_its_model_is_an_error(
 
 def test_a_missing_schedule_input_file_stops_the_operator_from_starting(store, tmp_path):
     missing = ScheduleInputFile(
-        folder="0" * 32, name="main.txt", workspace_reference=f"local-ws:v1:{'1' * 32}"
+        folder="0" * 32, name="main.txt", directory_reference=f"local-ws:v1:{'1' * 32}"
     )
     with store.transaction() as connection:
         SchedulesTable.write_input(
@@ -321,12 +321,12 @@ def test_schedule_input_with_an_invalid_file_value_is_refused(store, tmp_path):
         )
 
 
-def test_restoring_a_workspace_reference_never_moves_it_to_another_folder(tmp_path):
+def test_restoring_a_directory_reference_never_moves_it_to_another_folder(tmp_path):
     first, second = tmp_path / "first", tmp_path / "second"
     first.mkdir()
     second.mkdir()
-    reference = local_workspace(first).reference
+    reference = local_directory(first).reference
 
-    assert restore_local_workspace(reference, first).reference == reference
+    assert restore_local_directory(reference, first).reference == reference
     with pytest.raises(ValueError, match="registered for"):
-        restore_local_workspace(reference, second)
+        restore_local_directory(reference, second)

@@ -9,6 +9,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 import avalanche as ava
+from avalanche.directory import Directory
 from avalanche.reruns import (
     NotReusableStepOutput,
     PlannedRerun,
@@ -19,7 +20,6 @@ from avalanche.reruns import (
     SavedStepOutput,
     plan_rerun,
 )
-from avalanche.workspace import Workspace
 from runtime.operator.hooks import RunHooks
 
 
@@ -69,8 +69,8 @@ class FakeOutputs:
     def bind_file(self, reference: ava.File) -> Path:
         return self.file_copies[reference.sha256]
 
-    def bind_workspace(self, reference: Workspace) -> Path:
-        raise AssertionError("no workspace outputs in these flows")
+    def bind_directory(self, reference: Directory) -> Path:
+        raise AssertionError("no directory outputs in these flows")
 
 
 def rerun(*start: str, mode: str = "autorun") -> ava.Rerun:

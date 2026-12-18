@@ -366,7 +366,7 @@
     },
     "AgentTraceFinished": {
       "additionalProperties": false,
-      "description": "The end of an invocation: its trace header and the step's outputs.\n\nThe turns travelled as live events. ``outputs`` is ``None`` when the run\nreturned none; files and workspaces appear by reference, and fields too large\nto keep are left out and named in ``omitted_outputs``. ``complete`` says\nwhether every live event of the invocation was delivered.",
+      "description": "The end of an invocation: its trace header and the step's outputs.\n\nThe turns travelled as live events. ``outputs`` is ``None`` when the run\nreturned none; files and directories appear by reference, and fields too large\nto keep are left out and named in ``omitted_outputs``. ``complete`` says\nwhether every live event of the invocation was delivered.",
       "properties": {
         "complete": {
           "title": "Complete",
@@ -1960,7 +1960,7 @@
     },
     "RunStarted": {
       "additionalProperties": false,
-      "description": "The call as the runtime started it: the step's inputs and the model it asked for.\n\nFiles and workspaces appear by reference. Inputs too large for the event are\nleft out and named in ``omitted_inputs``.",
+      "description": "The call as the runtime started it: the step's inputs and the model it asked for.\n\nFiles and directories appear by reference. Inputs too large for the event are\nleft out and named in ``omitted_inputs``.",
       "properties": {
         "inputs": {
           "additionalProperties": {

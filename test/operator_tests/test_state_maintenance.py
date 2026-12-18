@@ -148,7 +148,7 @@ class _StateFolder:
                         ScheduleInputFile(
                             folder=folder,
                             name="input.txt",
-                            workspace_reference=f"local-ws:v1:{folder}",
+                            directory_reference=f"local-ws:v1:{folder}",
                         ),
                     ),
                 )

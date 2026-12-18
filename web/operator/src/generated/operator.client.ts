@@ -25,8 +25,8 @@ import type { GetRunSummaryResponseV2 } from "./operator";
 import type { GetRunSummaryRequestV2 } from "./operator";
 import type { RunSummaryPageV2 } from "./operator";
 import type { ListRunSummariesRequestV2 } from "./operator";
-import type { StagedInputWorkspaceV2 } from "./operator";
-import type { StageInputWorkspaceRequestV2 } from "./operator";
+import type { StagedInputDirectoryV2 } from "./operator";
+import type { StageInputDirectoryRequestV2 } from "./operator";
 import type { ClientStreamingCall } from "@protobuf-ts/runtime-rpc";
 import type { FileAttachmentV2 } from "./operator";
 import type { StageInputFileRequestV2 } from "./operator";
@@ -229,9 +229,9 @@ export interface IOperatorServiceV2Client {
      * reference a run input uses for it. The first message names the target; the
      * rest carry the tree, parents before children.
      *
-     * @generated from protobuf rpc: StageInputWorkspace
+     * @generated from protobuf rpc: StageInputDirectory
      */
-    stageInputWorkspace(options?: RpcOptions): ClientStreamingCall<StageInputWorkspaceRequestV2, StagedInputWorkspaceV2>;
+    stageInputDirectory(options?: RpcOptions): ClientStreamingCall<StageInputDirectoryRequestV2, StagedInputDirectoryV2>;
     /**
      * @generated from protobuf rpc: ListRunSummaries
      */
@@ -507,11 +507,11 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * reference a run input uses for it. The first message names the target; the
      * rest carry the tree, parents before children.
      *
-     * @generated from protobuf rpc: StageInputWorkspace
+     * @generated from protobuf rpc: StageInputDirectory
      */
-    stageInputWorkspace(options?: RpcOptions): ClientStreamingCall<StageInputWorkspaceRequestV2, StagedInputWorkspaceV2> {
+    stageInputDirectory(options?: RpcOptions): ClientStreamingCall<StageInputDirectoryRequestV2, StagedInputDirectoryV2> {
         const method = this.methods[22], opt = this._transport.mergeOptions(options);
-        return stackIntercept<StageInputWorkspaceRequestV2, StagedInputWorkspaceV2>("clientStreaming", this._transport, method, opt);
+        return stackIntercept<StageInputDirectoryRequestV2, StagedInputDirectoryV2>("clientStreaming", this._transport, method, opt);
     }
     /**
      * @generated from protobuf rpc: ListRunSummaries

@@ -301,9 +301,9 @@ def test_a_file_output_travels_as_its_file_reference_never_its_host_path(tmp_pat
     from avalanche.runtimes.predict_rlm.files import AgentFileBridge
 
     header = _sent()[-1].header
-    workspace = ava.Workspace.from_directory(tmp_path, reference="snapshot:test")
+    directory = ava.Directory.bind(tmp_path, reference="snapshot:test")
     observed = []
-    with ava.file_reference_context(workspace, attempt="attempt-1"):
+    with ava.file_reference_context(directory, attempt="attempt-1"):
         bridge = AgentFileBridge("redact")
         output = bridge.output_dir / "redacted.txt"
         output.write_bytes(b"[redacted]")
@@ -324,7 +324,7 @@ def test_a_file_output_travels_as_its_file_reference_never_its_host_path(tmp_pat
     assert final.outputs["reviewed_at"] == "2026-10-27T09:00:00"
     redacted = final.outputs["redacted"]
     assert redacted["kind"] == "file"
-    assert redacted["workspace"] == "snapshot:test"
+    assert redacted["directory"] == "snapshot:test"
     assert redacted["path"].startswith(".outputs/redact/attempt-1/")
     assert str(tmp_path) not in final.model_dump_json()
 
@@ -396,7 +396,7 @@ def test_paths_and_files_nested_in_dataclasses_and_sets_never_leak_host_paths(tm
 
     source = tmp_path / "doc.txt"
     source.write_bytes(b"doc")
-    workspace = ava.Workspace.from_directory(tmp_path, reference="snapshot:test")
+    directory = ava.Directory.bind(tmp_path, reference="snapshot:test")
 
     @dataclass
     class Doc:
@@ -414,7 +414,7 @@ def test_paths_and_files_nested_in_dataclasses_and_sets_never_leak_host_paths(tm
                 values={
                     "doc": Doc(
                         source=source,
-                        file=ava.File.from_path(source, workspace=workspace),
+                        file=ava.File.from_path(source, directory=directory),
                         tags=frozenset({"a"}),
                     ),
                     "paths": {source},
@@ -426,7 +426,7 @@ def test_paths_and_files_nested_in_dataclasses_and_sets_never_leak_host_paths(tm
     (final,) = observed
     doc = final.outputs["doc"]
     assert doc["source"]["kind"] == "unavailable"
-    assert (doc["file"]["kind"], doc["file"]["workspace"]) == ("file", "snapshot:test")
+    assert (doc["file"]["kind"], doc["file"]["directory"]) == ("file", "snapshot:test")
     assert doc["tags"] == ["a"]
     assert final.outputs["paths"][0]["kind"] == "unavailable"
     assert str(tmp_path) not in final.model_dump_json()

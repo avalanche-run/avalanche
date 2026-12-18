@@ -70,7 +70,7 @@ import avalanche as ava
 class Input(ava.BaseInput):
     message: str
     document: ava.File
-    workspace: ava.Workspace
+    directory: ava.Directory
 
 class Context(ava.RunContext):
     request_id: str
@@ -80,7 +80,7 @@ def read(payload: Input, ctx: Context):
     return {
         'message': payload.message,
         'document': payload.document,
-        'workspace': payload.workspace,
+        'directory': payload.directory,
         'request_id': ctx.request_id,
     }
 
@@ -108,9 +108,9 @@ def sleeper():
     )
     document = tmp_path / "document.bin"
     document.write_bytes(b"\x00\xffdocument")
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    (workspace / "report.txt").write_text("report")
+    directory = tmp_path / "directory"
+    directory.mkdir()
+    (directory / "report.txt").write_text("report")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -132,8 +132,8 @@ def sleeper():
                 '{"request_id":"request-1"}',
                 "--file",
                 f"document={document}",
-                "--workspace",
-                f"workspace={workspace}",
+                "--dir",
+                f"directory={directory}",
             ],
             capture_output=True,
             text=True,
@@ -165,7 +165,7 @@ def sleeper():
         assert metadata["result"]["request_id"] == "request-1"
         assert (output / metadata["files"][0]["path"]).read_bytes() == document.read_bytes()
         assert (
-            output / metadata["workspaces"][0]["path"] / "report.txt"
+            output / metadata["directories"][0]["path"] / "report.txt"
         ).read_text() == "report"
         assert json.loads((output / metadata["metadata_path"]).read_text())["run_id"] == run_id
 

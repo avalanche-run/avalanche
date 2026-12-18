@@ -6,7 +6,7 @@ calls your step's tools, reads the files you pass as attachments, and answers
 with JSON that matches the signature's outputs. With `builtin_tools`, it also
 works in a folder through the SDK's
 [sandbox](https://openai.github.io/openai-agents-python/sandbox_agents/): it
-edits files and runs commands, in place in the step's `ava.Workspace`.
+edits files and runs commands, in place in the step's `ava.Directory`.
 
 Install it with `uv add 'avalanche-ai[openai]'` wherever the step runs. Each call
 creates its own OpenAI client, which reads
@@ -80,25 +80,25 @@ that off; set `tracing=True` to keep it, and the trace header's
 
 With either, the step runs as an SDK `SandboxAgent` in a local sandbox on the
 host (the SDK's `UnixLocalSandboxClient`). Its root, which is the commands'
-working directory, is the step's `ava.Workspace` input: the agent edits that
-folder in place, as ClaudeAgent does. A step without a workspace input works in
-a temporary folder, removed after the call, unless it returns a workspace: then
-it works in the run's workspace. The SDK keeps no snapshot of the sandbox:
-Avalanche returns a workspace by reference.
+working directory, is the step's `ava.Directory` input: the agent edits that
+folder in place, as ClaudeAgent does. A step without a directory input works in
+a temporary folder, removed after the call, unless it returns a directory: then
+it works in the run's directory. The SDK keeps no snapshot of the sandbox:
+Avalanche returns a directory by reference.
 
 ```python
 class Tidy(ava.Signature):
     """Rename todo.txt to done.txt and add the line "checked" at its end."""
 
-    workspace: ava.Workspace = ava.InputField()
-    edited: ava.Workspace = ava.OutputField()
+    directory: ava.Directory = ava.InputField()
+    edited: ava.Directory = ava.OutputField()
 
 
 @ava.agent_step(
     Tidy, runtime=ava.runtimes.OpenAIAgent(builtin_tools=["filesystem", "shell"])
 )
-async def tidy(workspace: ava.Workspace, *, agent: ava.Agent) -> ava.Workspace:
-    return (await agent(workspace=workspace)).outputs.edited
+async def tidy(directory: ava.Directory, *, agent: ava.Agent) -> ava.Directory:
+    return (await agent(directory=directory)).outputs.edited
 ```
 
 The sandbox does not isolate the step. On Linux, commands run as the user that
@@ -305,9 +305,9 @@ class AgentStarted:                 # the SDK started the step's agent
 | `signature` outputs | The agent's output type: an OpenAI strict JSON schema the answer must match, plus a required `run_summary` string when `narrate` is on. |
 | `inputs` | One user message: one instruction line, then the inputs as JSON. |
 | `ava.File` inputs | Attached to the message after the JSON, numbered; the JSON names each file input by its attachment, such as `"attachment 1: report.pdf"`. An image (`image/*`) is sent as an image; any other file as a file the model reads, which the OpenAI API accepts only for types it supports, such as PDF and text. The type is the file's `content_type`, else guessed from its name. With sandbox tools, the JSON also gives each file's path, relative to the sandbox root when the file is inside it: `"attachment 1: report.pdf, at docs/report.pdf"`. |
-| `ava.Workspace` inputs | The sandbox root, which the agent edits in place; the JSON names it `"the sandbox workspace: your current working directory"`. A step takes at most one. Without `builtin_tools`, a workspace input or output raises `AgentStepError`, since the model could not reach it. |
+| `ava.Directory` inputs | The sandbox root, which the agent edits in place; the JSON names it `"the sandbox directory: your current working directory"`. A step takes at most one. Without `builtin_tools`, a directory input or output raises `AgentStepError`, since the model could not reach it. |
 | `tools` | Offered to the model as function tools under their own names. Their results reach the model as JSON. |
-| `skills` | Listed in the instructions by name and description. The model reads a skill with two tools Avalanche adds: `load_skill(name)` returns its `SKILL.md` and the paths of its files, and `read_skill_file(skill, path)` returns one file's text. With the `"shell"` sandbox tool, Avalanche also writes the skills to a folder made for the call, outside any workspace, removed after it, and the instructions name it, so the model can run a skill's scripts; without a shell, the model can read them but not run them. A step tool named `load_skill` or `read_skill_file` raises `AgentStepError` when the step has skills. |
+| `skills` | Listed in the instructions by name and description. The model reads a skill with two tools Avalanche adds: `load_skill(name)` returns its `SKILL.md` and the paths of its files, and `read_skill_file(skill, path)` returns one file's text. With the `"shell"` sandbox tool, Avalanche also writes the skills to a folder made for the call, outside any directory, removed after it, and the instructions name it, so the model can run a skill's scripts; without a shell, the model can read them but not run them. A step tool named `load_skill` or `read_skill_file` raises `AgentStepError` when the step has skills. |
 | `invocation_id`, `step_name` | The agent is named after the step; the invocation ID is not sent. |
 
 For `document="Avalanche runs DAGs."`, the model's message is:
@@ -395,13 +395,13 @@ Tool arguments and results over 256 KiB are replaced by a marker.
 
 The model's JSON answer, validated against the signature. OpenAIAgent returns
 `JsonOutputs`, or `PythonOutputs` when the signature has `ava.File` or
-`ava.Workspace` outputs. File outputs go to a fresh folder in the run workspace,
+`ava.Directory` outputs. File outputs go to a fresh folder in the run directory,
 `.outputs/<step>/<attempt>/<call>/`, and come back as `ava.File` references.
 
 | Output type | OpenAI Agents SDK |
 | --- | --- |
 | `ava.File`, `list[ava.File]` | With sandbox tools, the model writes each file in the output folder, any kind of file, and answers with its path; a path outside the folder, or to a missing file, raises `AgentOutputError`. Without them, the model answers each file with its `name` and whole text `content`, and Avalanche writes the text as UTF-8; a name with folders, `.` or `..`, or a name used twice in one answer, raises `AgentOutputError`, and binary files cannot be written. |
-| `ava.Workspace` | Needs sandbox tools. The model does not answer it: Avalanche returns the sandbox root by reference: the workspace input when the step has one, else the run's workspace. |
+| `ava.Directory` | Needs sandbox tools. The model does not answer it: Avalanche returns the sandbox root by reference: the directory input when the step has one, else the run's directory. |
 
 Other output types that hold files, such as a model with an `ava.File` field or
 `ava.File | None`, are rejected.

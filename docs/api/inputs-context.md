@@ -24,7 +24,7 @@ Declare models with `@ava.workflow(input=Request, context=Caller)`. Input/contex
 - Without a context declaration, supplied context is validated as `RunContext`. To carry arbitrary application fields, declare a `BaseContext` subclass; for unstructured metadata use `context={"metadata": {...}}`.
 - A context subclass of `RunContext` combines application fields with runtime identifiers. Runtime-owned run/node fields are set by Avalanche, overriding caller values. Metadata remains caller-supplied.
 
-See [Files and workspaces](files-workspaces.md) for file/tree fields in input models.
+See [Files and directories](files-directories.md) for file/tree fields in input models.
 
 ## Annotation injection
 

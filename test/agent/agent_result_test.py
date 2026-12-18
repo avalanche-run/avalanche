@@ -210,7 +210,7 @@ async def test_predict_rlm_mounts_ava_files_and_returns_reserved_outputs(monkeyp
     source.write_bytes(b"secret")
     attachment = tmp_path / "a.txt"
     attachment.write_bytes(b"a")
-    workspace = ava.Workspace.from_directory(tmp_path, reference="snapshot:test")
+    directory = ava.Directory.bind(tmp_path, reference="snapshot:test")
     received: dict[str, object] = {}
     built = []
 
@@ -244,22 +244,22 @@ async def test_predict_rlm_mounts_ava_files_and_returns_reserved_outputs(monkeyp
     observed = []
     with (
         capture_agent_evidence(observed.append, errors="raise"),
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
     ):
         result = await ava.Agent(signature=Redact, step_name="redact")(
-            document=ava.File.from_path(source, workspace=workspace),
-            attachments=[ava.File.from_path(attachment, workspace=workspace)],
+            document=ava.File.from_path(source, directory=directory),
+            attachments=[ava.File.from_path(attachment, directory=directory)],
         )
 
     # Inputs are mounted where they are, never copied.
     assert received == {"document": str(source), "attachments": [str(attachment)]}
     # Evidence describes the caller's file reference, never the mounted host path.
-    assert observed[0].common.inputs["document"]["workspace"] == "snapshot:test"
+    assert observed[0].common.inputs["document"]["directory"] == "snapshot:test"
     assert observed[0].common.inputs["document"]["path"] == "doc.txt"
     redacted = result.outputs.redacted
     assert isinstance(redacted, ava.File)
     assert redacted.read_bytes() == b"[redacted]"
-    assert redacted.ref.workspace == "snapshot:test"
+    assert redacted.ref.directory == "snapshot:test"
     assert redacted.ref.path.startswith(".outputs/redact/attempt-1/")
     assert result.outputs.notes == "done"
     assert built[0].input_fields["document"].annotation is PredictRLMFile

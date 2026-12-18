@@ -135,7 +135,7 @@ Keyword arguments are broadcast to each item unchanged. For example:
 @ava.workflow
 def articles():
     jobs = select_jobs()
-    drafts = write_article.map(jobs, ws=workspace())
+    drafts = write_article.map(jobs, ws=directory())
     edited = edit_article.map(jobs, drafts)
     return publish_batch(edited)
 ```
@@ -189,7 +189,7 @@ The browser graph and TUI show one group (`write_article ×4`), with actual item
 status strips and per-item drill-down. Chained groups learn the full actual count
 from root expansion: uncreated indices are UI-only `·` placeholders, not nodes or
 failures. Before expansion the count is `×?`. Each real item uses the unchanged
-per-node trace and evaluation views. A broadcast workspace uses the existing join
+per-node trace and evaluation views. A broadcast directory uses the existing join
 rules; write per-item paths to avoid conflicting edits.
 
 Each local item uses its node's ordinary `retries` and `on_uncertain` policy.
@@ -249,7 +249,7 @@ fan-in step can run with the outputs it has. Other edge kinds:
 
 The run still succeeds: skipped is a step state, never a run status. The run says
 how many steps were skipped (map items aside) and the first reason, and each
-skipped step keeps its reason in the operator, across restarts. A skipped step's workspace writes are kept, as for a success, on
+skipped step keeps its reason in the operator, across restarts. A skipped step's directory writes are kept, as for a success, on
 the local operator and on Delta. Delta needs protocol 3.2 workers for `ava.skip`. A rerun cannot reuse a skipped step's output: rerun from the
 skipped step instead. [`examples/skipped_steps.py`](../../examples/skipped_steps.py)
 runs these rules through the local operator.
@@ -267,7 +267,7 @@ The workflow builder declares the value returned by `handle.result()` or `await 
 | Tuple | Immediate deferred entries resolve; other entries are retained unchanged, in order. |
 | Any other value | Unchanged after execution. |
 
-A bare parallel group, lists/dicts containing deferred values, and deferred values nested inside tuple entries are **not** recursively materialized. Return an explicit tuple of deferred values or a chain ending in a parallel group. Direct Python results need not satisfy CLI/remote output restrictions; see [Files and workspaces](files-workspaces.md).
+A bare parallel group, lists/dicts containing deferred values, and deferred values nested inside tuple entries are **not** recursively materialized. Return an explicit tuple of deferred values or a chain ending in a parallel group. Direct Python results need not satisfy CLI/remote output restrictions; see [Files and directories](files-directories.md).
 
 ## Triggers
 

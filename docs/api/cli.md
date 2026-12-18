@@ -6,7 +6,7 @@ Invoking without a subcommand prints help and returns `2`; argument-parser error
 also exit with status `2`.
 
 Commands operate on local-development workflows. See [workflow declarations](workflows.md),
-[inputs and context](inputs-context.md), and [file/workspace values](files-workspaces.md)
+[inputs and context](inputs-context.md), and [file/directory values](files-directories.md)
 for the Python values submitted or retrieved through the CLI.
 
 ## `ava init [--editable-deps]`
@@ -134,12 +134,12 @@ the operator's canonical selector when names are ambiguous.
 | `--input JSON` | Omitted | JSON **object** for the declared `BaseInput` model. |
 | `--context JSON` | Omitted | JSON **object** for declared run context. |
 | `--file FIELD=PATH` | None; repeatable | Read local bytes and attach a top-level `File` input. |
-| `--workspace FIELD=DIR` | None; repeatable | Send a local directory to the operator, which keeps a copy in its own store, and pass that copy as a top-level `Workspace` input. Symbolic links and special files are refused. |
+| `--dir FIELD=DIR` | None; repeatable | Send a local directory to the operator, which keeps a copy in its own store, and pass that copy as a top-level `Directory` input. Symbolic links and special files are refused. |
 | `--rerun-of RUN_ID` | Omitted | Rerun this finished, failed or cancelled run. Needs `--from`. |
 | `--from SLUG` | None; repeatable | With `--rerun-of`, a step to run again. Steps after it run too. |
 | `--only` | Off | With `--rerun-of`, run only the `--from` steps. |
 
-The same field cannot be supplied by JSON, a file attachment, and/or a workspace.
+The same field cannot be supplied by JSON, a file attachment, and/or a directory.
 Invalid JSON, assignment syntax, duplicate fields, or an operator submission error
 fails the command; it does not silently omit inputs. Successful submission returns
 `0`; handled parsing/submission errors return `1` and print their message to stderr.
@@ -167,7 +167,7 @@ Download a successful terminal result. This is separate from run submission.
 | `--wait` | Off | Wait for a nonterminal run before attempting retrieval. |
 | `--timeout SECONDS` | `300.0` | Positive finite wait limit, used with `--wait`; validated even without that flag. |
 
-Writes result metadata and file/workspace outputs into the new destination,
+Writes result metadata and file/directory outputs into the new destination,
 then prints JSON metadata rather than binary contents. Existing destinations are
 not overwritten. Failed, cancelled, unavailable, or still-running results cannot
 be downloaded as successful results. Success returns `0`, handled retrieval or
@@ -328,7 +328,7 @@ What does not count: data files no commit lists (a write killed before its
 commit) and chunks no manifest lists (a frame write that never finished), which
 stay on disk until their table is dropped or their run deleted; metadata the
 optional Iceberg extra writes. Run results, saved step outputs, input files and
-workspaces live outside the lake: `ava state info` reports them.
+directories live outside the lake: `ava state info` reports them.
 
 Deleting a run (`ava state delete`, `prune`, `clear`) removes its frames from the
 count; dropping a table (`ava table drop`) removes the table. The frame index is
@@ -366,7 +366,7 @@ bodies. To download, open Artifacts, then choose Download artifact, supply the
 row ID and an explicit destination, preview and confirm. The download streams
 from the operator, verifies size and SHA-256 and refuses to overwrite an existing
 path. Local File references use the framework's host binder; unavailable or
-expired references fail explicitly. Workspace-directory export remains available
+expired references fail explicitly. Directory-directory export remains available
 through `ava result --output-dir`, rather than a simulated TUI directory download.
 Schedules show real cron, enabled, next and last observations. For the selected
 workflow, the schedules panel offers enable or disable (`1`) after confirmation;

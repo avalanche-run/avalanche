@@ -312,12 +312,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="attach local file bytes as a top-level input field",
     )
     run.add_argument(
-        "--workspace",
+        "--dir",
+        dest="directory",
         action="append",
         default=[],
         metavar="FIELD=DIR",
         help="send a local directory to the operator, which keeps a copy, and pass "
-        "that copy as a top-level Workspace input field",
+        "that copy as a top-level Directory input field",
     )
     run.add_argument(
         "--rerun-of",
@@ -726,13 +727,13 @@ def _run_flow(args: argparse.Namespace) -> int:
             input_payload = _parse_json_object(args.input_json, "--input")
             context_payload = _parse_json_object(args.context_json, "--context")
             file_payloads = _parse_file_inputs(args.file)
-            workspace_payloads = _parse_workspace_inputs(args.workspace)
-            duplicate_fields = set(file_payloads).intersection(workspace_payloads)
+            directory_payloads = _parse_directory_inputs(args.directory)
+            duplicate_fields = set(file_payloads).intersection(directory_payloads)
             if duplicate_fields:
                 raise ValueError(f"Duplicate input field '{sorted(duplicate_fields)[0]}'")
             if input_payload is not None:
                 duplicate_fields = set(input_payload).intersection(
-                    file_payloads | workspace_payloads
+                    file_payloads | directory_payloads
                 )
                 if duplicate_fields:
                     raise ValueError(f"Duplicate input field '{sorted(duplicate_fields)[0]}'")
@@ -744,8 +745,8 @@ def _run_flow(args: argparse.Namespace) -> int:
             # The operator receives each directory and keeps the copy in its own
             # store, so the run never depends on this process or this machine.
             staged = {
-                field: provider.stage_input_workspace(args.flow, field, directory).manifest()
-                for field, directory in workspace_payloads.items()
+                field: provider.stage_input_directory(args.flow, field, directory).manifest()
+                for field, directory in directory_payloads.items()
             }
             input_payload = {**(input_payload or {}), **staged} or None
             run_id = provider.start_run(
@@ -906,13 +907,13 @@ def _wait_for_terminal_run(provider: GrpcStateProvider, run_id: str, *, timeout:
 
 
 def _materialize_result(run_id: str, value, output_directory: Path) -> dict:
+    from avalanche.directory import Directory
     from avalanche.runtime import File
-    from avalanche.workspace import Workspace
     from runtime.operator.results import encode_workflow_result
 
     _reject_repeated_result_files(value, File)
     encode_workflow_result(value)
-    _preflight_result_materialization(value, File, Workspace)
+    _preflight_result_materialization(value, File, Directory)
     _require_anchored_output_io()
     parent_directory = output_directory.parent
     destination_name = output_directory.name
@@ -927,8 +928,8 @@ def _materialize_result(run_id: str, value, output_directory: Path) -> dict:
     publication_attempted = False
     publication_returned = False
     files: list[dict] = []
-    workspaces: list[dict] = []
-    workspace_identities: dict[str, tuple[int, int]] = {}
+    directories: list[dict] = []
+    directory_identities: dict[str, tuple[int, int]] = {}
 
     def materialize(item):
         if isinstance(item, File):
@@ -948,15 +949,15 @@ def _materialize_result(run_id: str, value, output_directory: Path) -> dict:
             }
             files.append(metadata)
             return {"file": metadata}
-        if isinstance(item, Workspace):
-            index = len(workspaces) + 1
-            root_name = f"workspace-{index:04d}-{uuid4().hex}"
-            manifest, root_identity = _materialize_workspace_tree(
+        if isinstance(item, Directory):
+            index = len(directories) + 1
+            root_name = f"directory-{index:04d}-{uuid4().hex}"
+            manifest, root_identity = _materialize_directory_tree(
                 item,
                 root_name,
                 staging_fd,
             )
-            workspace_identities[root_name] = root_identity
+            directory_identities[root_name] = root_identity
             metadata = {
                 "path": root_name,
                 "entries": len(manifest["entries"]),
@@ -964,8 +965,8 @@ def _materialize_result(run_id: str, value, output_directory: Path) -> dict:
                     json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
                 ).hexdigest(),
             }
-            workspaces.append(metadata)
-            return {"workspace": metadata}
+            directories.append(metadata)
+            return {"directory": metadata}
         if type(item) is tuple:
             return [materialize(child) for child in item]
         if type(item) is list:
@@ -1002,8 +1003,8 @@ def _materialize_result(run_id: str, value, output_directory: Path) -> dict:
             "result": materialize(value),
             "files": files,
         }
-        if workspaces:
-            document["workspaces"] = workspaces
+        if directories:
+            document["directories"] = directories
         metadata_name = f"result-{uuid4().hex}.json"
         metadata_bytes = (
             json.dumps(document, allow_nan=False, indent=2, sort_keys=True) + "\n"
@@ -1035,15 +1036,15 @@ def _materialize_result(run_id: str, value, output_directory: Path) -> dict:
             {
                 metadata_name,
                 *(item["path"] for item in files),
-                *(item["path"] for item in workspaces),
+                *(item["path"] for item in directories),
             },
         )
-        for root_name, root_identity in workspace_identities.items():
+        for root_name, root_identity in directory_identities.items():
             _validate_directory_entry_identity(
                 staging_fd,
                 root_name,
                 root_identity,
-                label="workspace",
+                label="directory",
             )
         os.fsync(staging_fd)
         _verify_output_parent(
@@ -1123,7 +1124,7 @@ def _reject_repeated_result_files(value, file_type: type) -> None:
 def _preflight_result_materialization(
     value,
     file_type: type,
-    workspace_type: type,
+    directory_type: type,
 ) -> None:
     """Reject result trees that cannot be deterministically cleaned."""
     staged_entries = 1  # The metadata document.
@@ -1132,7 +1133,7 @@ def _preflight_result_materialization(
         item = stack.pop()
         if isinstance(item, file_type):
             staged_entries += 1
-        elif isinstance(item, workspace_type):
+        elif isinstance(item, directory_type):
             # A reference: its tree is checked while it is copied out.
             staged_entries += 1
         elif type(item) in {tuple, list}:
@@ -1356,28 +1357,28 @@ def _write_reference_file(name, file, directory_fd):
         os.close(descriptor)
 
 
-def _materialize_reference_workspace(workspace, root_name, staging_fd):
+def _materialize_reference_directory(directory, root_name, staging_fd):
     """Export a bound host tree instead of treating empty reference entries as data."""
     from avalanche import File
 
-    source_root = workspace.path
+    source_root = directory.path
     os.mkdir(root_name, mode=0o700, dir_fd=staging_fd)
-    root_fd, root_identity = _open_private_directory(staging_fd, root_name, label="workspace")
+    root_fd, root_identity = _open_private_directory(staging_fd, root_name, label="directory")
     identities = {"": root_identity}
     entries = []
     try:
         for parent, directories, filenames, source_fd in os.fwalk(source_root):
             relative = Path(parent).relative_to(source_root).as_posix()
             relative = "" if relative == "." else relative
-            destination_fd = _open_workspace_directory(root_fd, relative, identities)
+            destination_fd = _open_directory_directory(root_fd, relative, identities)
             try:
                 for name in sorted(directories):
                     metadata = os.stat(name, dir_fd=source_fd, follow_symlinks=False)
                     if not stat.S_ISDIR(metadata.st_mode):
-                        raise ValueError("Workspace export rejects symlinks and special files")
+                        raise ValueError("Directory export rejects symlinks and special files")
                     os.mkdir(name, mode=0o700, dir_fd=destination_fd)
                     child_fd, identity = _open_private_directory(
-                        destination_fd, name, label="workspace"
+                        destination_fd, name, label="directory"
                     )
                     os.close(child_fd)
                     path = f"{relative}/{name}" if relative else name
@@ -1386,9 +1387,9 @@ def _materialize_reference_workspace(workspace, root_name, staging_fd):
                 for name in sorted(filenames):
                     metadata = os.stat(name, dir_fd=source_fd, follow_symlinks=False)
                     if not stat.S_ISREG(metadata.st_mode):
-                        raise ValueError("Workspace export rejects symlinks and special files")
+                        raise ValueError("Directory export rejects symlinks and special files")
                     path = f"{relative}/{name}" if relative else name
-                    file = File.from_path(source_root / path, workspace=workspace)
+                    file = File.from_path(source_root / path, directory=directory)
                     _write_reference_file(name, file, destination_fd)
                     entries.append(
                         {"path": path, "kind": "file", "sha256": file.sha256, "size": file.size}
@@ -1402,21 +1403,21 @@ def _materialize_reference_workspace(workspace, root_name, staging_fd):
     return {"version": 1, "entries": entries}, root_identity
 
 
-def _materialize_workspace_tree(
-    workspace,
+def _materialize_directory_tree(
+    directory,
     root_name: str,
     staging_fd: int,
 ) -> tuple[dict, tuple[int, int]]:
-    """Copy one bound workspace out of the host's directory, verifying each file."""
-    return _materialize_reference_workspace(workspace, root_name, staging_fd)
+    """Copy one bound directory out of the host's directory, verifying each file."""
+    return _materialize_reference_directory(directory, root_name, staging_fd)
 
 
-def _open_workspace_directory(
+def _open_directory_directory(
     root_fd: int,
     relative_path: str,
     identities: dict[str, tuple[int, int]],
 ) -> int:
-    """Open one workspace directory while retaining only its ancestor chain."""
+    """Open one directory directory while retaining only its ancestor chain."""
     descriptor = os.dup(root_fd)
     current_path = ""
     try:
@@ -1424,12 +1425,12 @@ def _open_workspace_directory(
             child_fd, child_identity = _open_private_directory(
                 descriptor,
                 part,
-                label="workspace",
+                label="directory",
             )
             current_path = f"{current_path}/{part}" if current_path else part
             if child_identity != identities[current_path]:
                 os.close(child_fd)
-                raise ValueError("Result output workspace identity changed")
+                raise ValueError("Result output directory identity changed")
             os.close(descriptor)
             descriptor = child_fd
         return descriptor
@@ -1979,17 +1980,17 @@ def _parse_file_inputs(values: list[str]):
     return files
 
 
-def _parse_workspace_inputs(values: list[str]) -> dict[str, Path]:
-    workspaces: dict[str, Path] = {}
+def _parse_directory_inputs(values: list[str]) -> dict[str, Path]:
+    directories: dict[str, Path] = {}
     for value in values:
-        field, path = _parse_assignment(value, "--workspace")
-        if field in workspaces:
+        field, path = _parse_assignment(value, "--dir")
+        if field in directories:
             raise ValueError(f"Duplicate input field '{field}'")
         directory = Path(path)
         if not directory.is_dir():
-            raise ValueError(f"--workspace {field}: {path} is not a directory")
-        workspaces[field] = directory
-    return workspaces
+            raise ValueError(f"--dir {field}: {path} is not a directory")
+        directories[field] = directory
+    return directories
 
 
 def _stop_operator_process(process: subprocess.Popen) -> None:

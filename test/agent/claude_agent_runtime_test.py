@@ -913,22 +913,22 @@ async def test_a_missing_claude_cli_names_what_to_install(replay):
 
 
 class Edit(ava.Signature):
-    """Write notes.txt into the workspace."""
+    """Write notes.txt into the directory."""
 
-    workspace: ava.Workspace = ava.InputField()
+    directory: ava.Directory = ava.InputField()
     document: ava.File = ava.InputField()
-    edited: ava.Workspace = ava.OutputField()
+    edited: ava.Directory = ava.OutputField()
     summary: str = ava.OutputField()
 
 
 @pytest.mark.asyncio
-async def test_a_workspace_is_the_working_directory_and_comes_back_as_an_output(
+async def test_a_directory_is_the_working_directory_and_comes_back_as_an_output(
     monkeypatch, tmp_path
 ):
     seen: dict[str, object] = {}
     (tmp_path / "existing.txt").write_text("kept")
     (tmp_path / "draft.txt").write_text("draft")
-    workspace = ava.Workspace.from_directory(tmp_path, reference="notes")
+    directory = ava.Directory.bind(tmp_path, reference="notes")
 
     async def edit_then_finish(*, prompt, options):
         seen.update(prompt=prompt, options=options)
@@ -939,7 +939,7 @@ async def test_a_workspace_is_the_working_directory_and_comes_back_as_an_output(
     monkeypatch.setattr(sdk_module, "_session", edit_then_finish)
     result = await ava.Agent(
         signature=Edit, step_name="edit", runtime=ClaudeAgent(model=MODEL)
-    )(workspace=workspace, document=ava.File.from_path(tmp_path / "draft.txt"))
+    )(directory=directory, document=ava.File.from_path(tmp_path / "draft.txt"))
 
     options = seen["options"]
     assert options.cwd == str(tmp_path)
@@ -970,9 +970,9 @@ async def test_input_files_are_read_where_they_are_and_traced_by_reference(repla
     sources.mkdir()
     (sources / "a.txt").write_text("a")
     (sources / "b.txt").write_text("b")
-    workspace = ava.Workspace.from_directory(sources, reference="snapshot:sources")
+    directory = ava.Directory.bind(sources, reference="snapshot:sources")
     documents = [
-        ava.File.from_path(sources / name, workspace=workspace) for name in ("a.txt", "b.txt")
+        ava.File.from_path(sources / name, directory=directory) for name in ("a.txt", "b.txt")
     ]
 
     observed = []
@@ -992,7 +992,7 @@ async def test_input_files_are_read_where_they_are_and_traced_by_reference(repla
     started = observed[0].common
     assert isinstance(started, RunStarted)
     assert [item["path"] for item in started.inputs["documents"]] == ["a.txt", "b.txt"]
-    assert {item["workspace"] for item in started.inputs["documents"]} == {"snapshot:sources"}
+    assert {item["directory"] for item in started.inputs["documents"]} == {"snapshot:sources"}
     assert str(tmp_path) not in started.model_dump_json()
 
 
@@ -1003,9 +1003,9 @@ class Report(ava.Signature):
 
 
 @pytest.mark.asyncio
-async def test_file_outputs_are_reserved_in_the_run_workspace(monkeypatch, tmp_path):
+async def test_file_outputs_are_reserved_in_the_run_directory(monkeypatch, tmp_path):
     seen: dict[str, object] = {}
-    workspace = ava.Workspace.from_directory(tmp_path, reference="snapshot:run")
+    directory = ava.Directory.bind(tmp_path, reference="snapshot:run")
 
     async def write_then_finish(*, prompt, options):
         seen.update(prompt=prompt, options=options)
@@ -1022,7 +1022,7 @@ async def test_file_outputs_are_reserved_in_the_run_workspace(monkeypatch, tmp_p
     monkeypatch.setattr(sdk_module, "_session", write_then_finish)
     observed = []
     with (
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
         capture_agent_evidence(observed.append, errors="raise"),
     ):
         result = await ava.Agent(signature=Report, step_name="report", runtime=ClaudeAgent())(
@@ -1037,7 +1037,7 @@ async def test_file_outputs_are_reserved_in_the_run_workspace(monkeypatch, tmp_p
     assert schema["appendices"]["items"]["type"] == "string"
     report = result.outputs.report
     assert report.read_bytes() == b"report"
-    assert report.ref.workspace == "snapshot:run"
+    assert report.ref.directory == "snapshot:run"
     assert report.ref.path.startswith(".outputs/report/attempt-1/")
     assert [file.read_bytes() for file in result.outputs.appendices] == [b"a"]
     # The final event keeps each file output by its reference, never its host path.
@@ -1064,9 +1064,9 @@ async def test_file_outputs_that_cannot_be_used_are_output_errors(replay, tmp_pa
     assert (observed[-1].kind, observed[-1].outputs) == ("trace_finished", None)
 
 
-class TwoWorkspaces(ava.Signature):
-    first: ava.Workspace = ava.InputField()
-    second: ava.Workspace = ava.InputField()
+class TwoDirectories(ava.Signature):
+    first: ava.Directory = ava.InputField()
+    second: ava.Directory = ava.InputField()
     answer: str = ava.OutputField()
 
 
@@ -1094,39 +1094,39 @@ class AnnotatedFileListInput(ava.Signature):
     answer: str = ava.OutputField()
 
 
-class OptionalWorkspaceInput(ava.Signature):
-    workspace: ava.Workspace | None = ava.InputField()
+class OptionalDirectoryInput(ava.Signature):
+    directory: ava.Directory | None = ava.InputField()
     answer: str = ava.OutputField()
 
 
-class OptionalWorkspaceOutput(ava.Signature):
+class OptionalDirectoryOutput(ava.Signature):
     question: str = ava.InputField()
-    workspace: ava.Workspace | None = ava.OutputField()
+    directory: ava.Directory | None = ava.OutputField()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("signature", "inputs", "match"),
     [
-        (TwoWorkspaces, {"first": ava.Workspace(), "second": ava.Workspace()}, "at most one"),
+        (TwoDirectories, {"first": ava.Directory(), "second": ava.Directory()}, "at most one"),
         (FileInModelOutput, {"question": "q"}, "typed exactly"),
-        (OptionalWorkspaceOutput, {"question": "q"}, "typed exactly"),
+        (OptionalDirectoryOutput, {"question": "q"}, "typed exactly"),
         (FileTupleInput, {"files": (ava.File(content=b"x"),)}, "typed exactly"),
         (
             FileInModelInput,
             {"attachment": Attachment(file=ava.File(content=b"x"))},
             "typed exactly",
         ),
-        (OptionalWorkspaceInput, {"workspace": None}, "typed exactly"),
+        (OptionalDirectoryInput, {"directory": None}, "typed exactly"),
         (AnnotatedFileListInput, {"files": [ava.File(content=b"x")]}, "typed exactly"),
     ],
     ids=[
-        "two-workspaces",
+        "two-directories",
         "file-in-model-output",
-        "optional-workspace-output",
+        "optional-directory-output",
         "file-tuple-input",
         "file-in-model-input",
-        "optional-workspace-input",
+        "optional-directory-input",
         "annotated-file-list-input",
     ],
 )
@@ -1243,7 +1243,7 @@ async def test_live_claude_reads_an_outside_file_and_writes_a_file_output(tmp_pa
     sources.mkdir()
     (sources / "note.txt").write_text("quiet words")
     (tmp_path / "run").mkdir()
-    run_workspace = ava.Workspace.from_directory(tmp_path / "run", reference="snapshot:run")
+    run_directory = ava.Directory.bind(tmp_path / "run", reference="snapshot:run")
     agent = ava.Agent(
         signature=Shout,
         step_name="shout",
@@ -1254,7 +1254,7 @@ async def test_live_claude_reads_an_outside_file_and_writes_a_file_output(tmp_pa
             permission_mode="acceptEdits",
         ),
     )
-    with ava.file_reference_context(run_workspace, attempt="attempt-1"):
+    with ava.file_reference_context(run_directory, attempt="attempt-1"):
         result = await agent(document=ava.File.from_path(sources / "note.txt"))
 
     shouted = result.outputs.shouted
@@ -1399,23 +1399,23 @@ async def test_the_cli_has_stopped_before_its_working_folder_is_removed(monkeypa
 
 
 @pytest.mark.asyncio
-async def test_a_setup_failure_writes_nothing_into_the_workspace(replay, tmp_path):
+async def test_a_setup_failure_writes_nothing_into_the_directory(replay, tmp_path):
     def untyped(value):
         return value
 
     seen = replay([])
-    directory = tmp_path / "workspace"
-    directory.mkdir()
-    workspace = ava.Workspace.from_directory(directory, reference="notes")
+    folder = tmp_path / "directory"
+    folder.mkdir()
+    directory = ava.Directory.bind(folder, reference="notes")
     (tmp_path / "draft.txt").write_text("draft")
 
     with pytest.raises(AgentStepError, match="type annotation"):
         await ava.Agent(
             signature=Edit, step_name="edit", runtime=ClaudeAgent(), tools=(untyped,)
-        )(workspace=workspace, document=ava.File.from_path(tmp_path / "draft.txt"))
+        )(directory=directory, document=ava.File.from_path(tmp_path / "draft.txt"))
 
     assert seen == {}
-    assert list(directory.iterdir()) == []
+    assert list(folder.iterdir()) == []
 
 
 def _skill(tmp_path: Path, name: str = "bonus-rules", **fields) -> ava.agent.Skill:
@@ -1729,7 +1729,7 @@ async def test_collections_avalanche_fills_are_combined_with_the_users(replay, t
     [
         ("system_prompt", "Be brief.", "system_prompt_preset"),
         ("output_format", {"type": "json_schema", "schema": {}}, "outputs"),
-        ("cwd", "/tmp", "ava.Workspace"),
+        ("cwd", "/tmp", "ava.Directory"),
     ],
 )
 def test_options_avalanche_needs_for_the_answer_are_rejected(option, value, pointer):

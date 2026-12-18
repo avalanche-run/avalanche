@@ -25,14 +25,14 @@ def test_agent_file_mount_and_reserved_outputs(tmp_path):
 
     class Convert(ava.Signature):
         document: ava.File = ava.InputField()
-        directory: ava.Workspace = ava.InputField()
+        directory: ava.Directory = ava.InputField()
         documents: list[ava.File | None] = ava.InputField()
         result: ava.File = ava.OutputField()
 
     source = tmp_path / "input.pdf"
     source.write_bytes(b"%PDF-\xff")
-    workspace = ava.Workspace.from_directory(tmp_path, reference="snapshot:test")
-    file = ava.File.from_path(source, workspace=workspace)
+    directory = ava.Directory.bind(tmp_path, reference="snapshot:test")
+    file = ava.File.from_path(source, directory=directory)
     lm = DummyLM(
         [
             {
@@ -65,7 +65,7 @@ def test_agent_file_mount_and_reserved_outputs(tmp_path):
         ),
     )
     async def convert(document: ava.File, *, agent: ava.Agent) -> ava.File:
-        result = await agent(document=document, directory=workspace, documents=[document, None])
+        result = await agent(document=document, directory=directory, documents=[document, None])
         return result.outputs.result
 
     @ava.step
@@ -80,7 +80,7 @@ def test_agent_file_mount_and_reserved_outputs(tmp_path):
     observed = []
     with (
         capture_agent_evidence(observed.append, errors="raise"),
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
     ):
         result = flow().run(executor=ava.LocalExecutor()).result(timeout=20)
     assert isinstance(result, ava.File)
@@ -94,7 +94,7 @@ def test_agent_file_mount_and_reserved_outputs(tmp_path):
     assert result.path.parent.name == "result"
     assert result.path.is_relative_to(tmp_path / ".outputs" / "convert" / "attempt-1")
     assert result.read_bytes() == b"%PDF-\xffconverted"
-    assert result.ref.workspace == "snapshot:test"
+    assert result.ref.directory == "snapshot:test"
     assert result.ref.path.startswith(".outputs/convert/attempt-1/")
     assert result.ref.path.endswith("/result/converted.pdf")
     # The source ref remains streaming/read-only, and never became a byte payload.
@@ -173,36 +173,36 @@ def test_file_reference_validation_and_per_node_rebinding(tmp_path):
     for ref in (
         {"object": "a" * 64},
         {**wire["ref"], "unknown": "x"},
-        {"workspace": "snapshot", "path": "../escape"},
+        {"directory": "snapshot", "path": "../escape"},
     ):
         with pytest.raises(ValueError):
             ava.File.model_validate({**wire, "ref": ref})
     with pytest.raises(ValueError):
-        ava.File.model_validate({**wire, "kind": "workspace"})
+        ava.File.model_validate({**wire, "kind": "directory"})
 
     class Binder:
         def bind_file(self, reference: ava.File):
-            assert reference.ref.workspace == wire["ref"]["workspace"]
+            assert reference.ref.directory == wire["ref"]["directory"]
             return path
 
-        def bind_workspace(self, reference: ava.Workspace):
+        def bind_directory(self, reference: ava.Directory):
             return tmp_path
 
-    def consume(bundle: FileBundle, files: list[ava.File], workspace: ava.Workspace):
-        return bundle, files, workspace
+    def consume(bundle: FileBundle, files: list[ava.File], directory: ava.Directory):
+        return bundle, files, directory
 
     args = ava.rebind_arguments(
         consume,
         {
             "bundle": {"label": "typed", "files": [wire]},
             "files": [wire],
-            "workspace": {"kind": "workspace", "version": 1, "reference": "snapshot"},
+            "directory": {"kind": "directory", "version": 1, "reference": "snapshot"},
         },
         Binder(),
     )
     assert args["bundle"].files[0].path == path
     assert args["files"][0].read_bytes() == b"%PDF-\xff"
-    assert args["workspace"].path == tmp_path
+    assert args["directory"].path == tmp_path
 
     @ava.source
     def produce():
@@ -233,8 +233,8 @@ def test_agent_file_step_traces_record_input_references_not_mounted_paths(tmp_pa
 
     source = tmp_path / "input.txt"
     source.write_bytes(b"hello")
-    workspace = ava.Workspace.from_directory(tmp_path, reference="snapshot:test")
-    file = ava.File.from_path(source, workspace=workspace)
+    directory = ava.Directory.bind(tmp_path, reference="snapshot:test")
+    file = ava.File.from_path(source, directory=directory)
     lm = DummyLM(
         [{"plan": "Count bytes.", "code": "SUBMIT(size=len(open(document, 'rb').read()))"}],
         adapter=JSONAdapter(),
@@ -262,7 +262,7 @@ def test_agent_file_step_traces_record_input_references_not_mounted_paths(tmp_pa
     observed = []
     with (
         capture_agent_evidence(observed.append, errors="raise"),
-        ava.file_reference_context(workspace, attempt="attempt-1"),
+        ava.file_reference_context(directory, attempt="attempt-1"),
     ):
         assert flow().run(executor=ava.LocalExecutor()).result(timeout=20) == 5
 
@@ -271,6 +271,6 @@ def test_agent_file_step_traces_record_input_references_not_mounted_paths(tmp_pa
         for event in observed
         if isinstance(event, AgentLiveEvent) and isinstance(event.common, RunStarted)
     )
-    assert started.inputs["document"]["workspace"] == "snapshot:test"
+    assert started.inputs["document"]["directory"] == "snapshot:test"
     assert started.inputs["document"]["path"] == "input.txt"
     assert str(tmp_path) not in started.model_dump_json()

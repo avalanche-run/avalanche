@@ -145,7 +145,7 @@ result = await classifier(
 
 Both arguments are keyword-only. Await calls inside the step body; the injected classifier cannot be used after the body finishes. The framework manages its resources.
 
-`state` must be text, a JSON object, or a JSON array. Nested values may be strings, booleans, integers, finite floats, null, lists, and dictionaries with string keys. Top-level null/numbers/booleans, Python-only values such as tuples, sets, datetimes and Pydantic instances, non-string keys, and cycles are rejected. Serialize application models explicitly, for example `item.model_dump(mode="json")`. Read [workflow files](files-workspaces.md) into appropriate content before supplying classifier state; file objects are not JSON state.
+`state` must be text, a JSON object, or a JSON array. Nested values may be strings, booleans, integers, finite floats, null, lists, and dictionaries with string keys. Top-level null/numbers/booleans, Python-only values such as tuples, sets, datetimes and Pydantic instances, non-string keys, and cycles are rejected. Serialize application models explicitly, for example `item.model_dump(mode="json")`. Read [workflow files](files-directories.md) into appropriate content before supplying classifier state; file objects are not JSON state.
 
 With `input_model`, Avalanche first checks JSON compatibility, then validates against that model as JSON. It sends the model's `model_dump(mode="json", by_alias=True)`, including defaults and aliases, after rechecking the content shape. The author's model validators/configuration control coercion; declaring `input_model` does not force it to be strict. Invalid state fails before any request.
 

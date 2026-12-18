@@ -70,7 +70,7 @@ def compose_product_review(
 ```
 
 We render the approved review with two further agent steps. Avalanche reserves
-each call's outputs inside the run workspace; returned values use the same
+each call's outputs inside the run directory; returned values use the same
 `ava.File` reference type as inputs (import `File` from `avalanche`).
 File steps need a mount-capable PredictRLM backend; JSPI and pooled/named SBX
 fail closed rather than copying. DirectPythonBackend is host-path passthrough

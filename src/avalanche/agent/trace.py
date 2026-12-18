@@ -27,8 +27,8 @@ from pydantic import (
 )
 from pydantic_core import PydanticSerializationError, to_json, to_jsonable_python
 
+from ..directory import Directory
 from ..file import File
-from ..workspace import Workspace
 from .kinds import RuntimeKind
 from .native import TraceHeaderNative, TurnNative
 from .native.predict_rlm import PredictRLMTurn
@@ -210,7 +210,7 @@ class FileInputEvidence(BaseModel):
     model_config = _STRICT
 
     kind: Literal["file"] = "file"
-    workspace: str
+    directory: str
     path: str
     name: str | None
     content_type: str | None
@@ -218,38 +218,38 @@ class FileInputEvidence(BaseModel):
     sha256: str
 
 
-class WorkspaceInputEvidence(BaseModel):
-    """An inline-tree workspace input, as traces of earlier releases recorded it."""
+class DirectoryInputEvidence(BaseModel):
+    """An inline-tree directory input, as traces of earlier releases recorded it."""
 
     model_config = _STRICT
 
-    kind: Literal["workspace"] = "workspace"
+    kind: Literal["directory"] = "directory"
     entry_count: NonNegativeInt
     total_size_bytes: NonNegativeInt
 
 
-class WorkspaceReferenceInputEvidence(BaseModel):
-    """A reference ``ava.Workspace`` input: its opaque reference, never the host path."""
+class DirectoryReferenceInputEvidence(BaseModel):
+    """A reference ``ava.Directory`` input: its opaque reference, never the host path."""
 
     model_config = _STRICT
 
-    kind: Literal["workspace_reference"] = "workspace_reference"
+    kind: Literal["directory_reference"] = "directory_reference"
     reference: str
 
 
 FileInputEvidenceValue = Annotated[
-    FileInputEvidence | WorkspaceInputEvidence | WorkspaceReferenceInputEvidence,
+    FileInputEvidence | DirectoryInputEvidence | DirectoryReferenceInputEvidence,
     Field(discriminator="kind"),
 ]
 
 
-def file_input_evidence(value: File | Workspace) -> FileInputEvidenceValue:
-    """Describe a file or workspace input without its paths or bytes."""
+def file_input_evidence(value: File | Directory) -> FileInputEvidenceValue:
+    """Describe a file or directory input without its paths or bytes."""
     if isinstance(value, File):
         # The wire form streams a bound file's digest and requires one when unbound.
         identity = File.model_validate(value.model_dump())
         return FileInputEvidence(
-            workspace=identity.ref.workspace,
+            directory=identity.ref.directory,
             path=identity.ref.path,
             name=identity.name,
             content_type=identity.content_type,
@@ -257,11 +257,11 @@ def file_input_evidence(value: File | Workspace) -> FileInputEvidenceValue:
             sha256=identity.sha256,
         )
     if value.reference is None:
-        # Workspace() is the run's workspace: record the reference the host gave it.
-        from ..references import run_workspace_reference
+        # Directory() is the run's directory: record the reference the host gave it.
+        from ..references import run_directory_reference
 
-        return WorkspaceReferenceInputEvidence(reference=run_workspace_reference())
-    return WorkspaceReferenceInputEvidence(reference=value.reference)
+        return DirectoryReferenceInputEvidence(reference=run_directory_reference())
+    return DirectoryReferenceInputEvidence(reference=value.reference)
 
 
 # Inputs and outputs a trace keeps, all fields together; the largest fields are left
@@ -277,14 +277,14 @@ def unavailable_value(reason: str) -> dict[str, JsonValue]:
 
 
 def evidence_value(value: object, *, depth: int = 0) -> JsonValue:
-    """A step value as a trace keeps it: JSON, with files and workspaces by reference."""
+    """A step value as a trace keeps it: JSON, with files and directories by reference."""
     if depth > _MAX_EVIDENCE_DEPTH:
         return unavailable_value("maximum nesting depth exceeded")
     if value is None or isinstance(value, (str, bool, int)):
         return value
     if isinstance(value, float):
         return value if math.isfinite(value) else unavailable_value("non-finite number")
-    if isinstance(value, File | Workspace):
+    if isinstance(value, File | Directory):
         return file_input_evidence(value).model_dump(mode="json")
     if isinstance(value, BaseModel):
         value = value.model_dump(mode="python")

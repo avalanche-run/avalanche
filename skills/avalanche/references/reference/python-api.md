@@ -12,7 +12,7 @@ How to read it: `ava.x` is importable from the top-level package. Submodules (`a
 | Sleep, events, decisions | [Waits](#waits) | [waits.md](../orchestration/waits.md), [approvals.md](../orchestration/approvals.md) |
 | Starting other runs, run handle, reruns | [Runs](#runs) | [control-flow.md](../orchestration/control-flow.md), [testing.md](../run/testing.md) |
 | State machines | [State machines](#state-machines) | [state-machines.md](../building-blocks/state-machines.md) |
-| Files and workspaces | [Files and workspaces](#files-and-workspaces) | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
+| Files and directories | [Files and directories](#files-and-directories) | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
 | Agent steps | [Agent steps](#agent-steps) | [agent-steps.md](../building-blocks/agent-steps.md), [tools-and-skills.md](../building-blocks/tools-and-skills.md) |
 | Runtimes | [Runtimes](#runtimes) | [runtimes.md](../building-blocks/runtimes.md) |
 | Classifier steps | [Classifier steps](#classifier-steps) | [classifier-steps.md](../building-blocks/classifier-steps.md) |
@@ -348,20 +348,20 @@ Test driver (`MachineTest`, and `WorkflowTest` from `Workflow.test`):
 
 Inside a running event loop use the `test_async`, `asend`, `adecide`, `aadvance_time` forms; the sync forms raise `RuntimeError`.
 
-## Files and workspaces
+## Files and directories
 
 ```python
 class ava.File(BaseModel)       # frozen; fields: ref, sha256, size, name, content_type
 ava.File.from_path(path: str | Path, *, content_type: str | None = None,
-                   workspace: ava.Workspace | None = None) -> ava.File
+                   directory: ava.Directory | None = None) -> ava.File
 file.path -> Path
 file.open(mode: str = "rb", **kwargs)
 file.read_bytes() -> bytes
 
-class ava.Workspace(BaseModel)  # field: reference: str | None = None
-ava.Workspace.from_path(path: str | Path) -> ava.Workspace
-ava.Workspace.from_directory(path: str | Path, *, reference: str) -> ava.Workspace
-workspace.path -> Path
+class ava.Directory(BaseModel)  # field: reference: str | None = None
+ava.Directory.from_path(path: str | Path) -> ava.Directory
+ava.Directory.bind(path: str | Path, *, reference: str) -> ava.Directory
+directory.path -> Path
 ```
 
 | Name | Kind | Meaning |
@@ -373,11 +373,11 @@ workspace.path -> Path
 | `File.name`, `size`, `content_type`, `sha256` | fields | file name, bytes, media type, digest |
 | `File.bind`, `File.snapshot` | methods | used by hosts; not needed in steps |
 | `File(content=...)`, `File.content` | deprecated | use `File.from_path()` and `read_bytes()` |
-| `ava.Workspace` | model | A reference to a directory the host keeps. Use it as an input field or step parameter type to give a step, or an agent, a folder to read and write. |
-| `Workspace.path` | property | The directory, inside a step. |
-| `Workspace.from_path` | classmethod | Copy a directory once into a host-owned folder and refer to the copy. |
-| `Workspace.from_directory` | classmethod | Refer to an existing host directory without copying it. |
-| `Workspace.is_reference`, `manifest()`, `from_manifest()`, `snapshot()` | members | wire form; used by hosts |
+| `ava.Directory` | model | A reference to a directory the host keeps. Use it as an input field or step parameter type to give a step, or an agent, a folder to read and write. |
+| `Directory.path` | property | The directory, inside a step. |
+| `Directory.from_path` | classmethod | Copy a directory once into a host-owned folder and refer to the copy. |
+| `Directory.bind` | classmethod | Refer to an existing host directory without copying it. |
+| `Directory.is_reference`, `manifest()`, `from_manifest()`, `snapshot()` | members | wire form; used by hosts |
 
 ## Agent steps
 
@@ -460,7 +460,7 @@ ava.runtimes.OpenAIAgent(*, model: str | None = None, max_turns: int | None = No
 | --- | --- | --- |
 | `ava.runtimes.PredictRLM` | `agents` | The default runtime. The agent writes and runs Python in a sandbox. `lm` and `sub_lm` are `provider/model` strings (as in `"openai/gpt-5.5"`) or DSPy LM objects; `None` uses DSPy's configured LM. `max_iterations` and `max_llm_calls` bound one call. `skills` takes PredictRLM's own skills (`ava.runtimes.predict_rlm.skills.*`), not `ava.agent.Skill`. Other keywords are passed to PredictRLM unchanged. |
 | `ava.runtimes.ClaudeAgent` | `claude` | Claude through the Claude Agent SDK. `model` such as `"claude-haiku-5-5"`; `None` lets the Claude CLI choose. `builtin_tools` names Claude Code tools allowed without asking (`"Read"`, `"Bash"`, ...); none by default. `max_turns` and `max_budget_usd` bound one call. `narrate` asks Claude to note what it does before each tool call. Other keywords are `ClaudeAgentOptions` fields; `system_prompt`, `output_format` and `cwd` are refused. |
-| `ava.runtimes.OpenAIAgent` | `openai` | OpenAI models through the OpenAI Agents SDK. `model` such as `"gpt-5.4-mini"`, without provider prefix. `max_turns` defaults to the SDK's 10. `builtin_tools`: `"filesystem"` (edit files, view images) and `"shell"` (run commands), in a local sandbox rooted at the step's `ava.Workspace` input. `tracing` sends the SDK's trace to OpenAI. Other keywords are `agents.ModelSettings` fields (`temperature`, `reasoning`, `max_tokens`, ...). |
+| `ava.runtimes.OpenAIAgent` | `openai` | OpenAI models through the OpenAI Agents SDK. `model` such as `"gpt-5.4-mini"`, without provider prefix. `max_turns` defaults to the SDK's 10. `builtin_tools`: `"filesystem"` (edit files, view images) and `"shell"` (run commands), in a local sandbox rooted at the step's `ava.Directory` input. `tracing` sends the SDK's trace to OpenAI. Other keywords are `agents.ModelSettings` fields (`temperature`, `reasoning`, `max_tokens`, ...). |
 | `ava.runtimes.predict_rlm`, `claude_agent`, `openai_agent` | | the runtime modules; `ava.runtimes.predict_rlm.skills` holds PredictRLM's built-in skills |
 
 All three are frozen pydantic models with strict types: `max_turns="5"` is an error. An unknown keyword fails when the runtime is built if its SDK is installed, otherwise when the step runs. Keys come from the environment: [project-layout.md](project-layout.md#read-by-the-agent-runtimes).
@@ -581,4 +581,4 @@ Exceptions exported at top level: `ava.ConnectionNotResolvedError`, `ava.Connect
 | `ava.Executor`, `ava.LocalExecutor`, `ava.get_default_executor` | execution engine internals; `Workflow.run` picks the local executor itself |
 | `ava.ExecutionServices`, `ExecutionServicesSpec`, `ExecutionServiceReceipt`, `ExecutionTaskSpec`, `EXECUTION_SERVICES_V1` | host-side worker services |
 | `ava.PROTOCOL_VERSION`, `ava.ProtocolVersion` | host and SDK protocol version (`3.3`) |
-| `ava.ReferenceBinder`, `LocalReferenceBinder`, `rebind_arguments`, `file_reference_context` | how hosts bind files and workspaces |
+| `ava.ReferenceBinder`, `LocalReferenceBinder`, `rebind_arguments`, `file_reference_context` | how hosts bind files and directories |

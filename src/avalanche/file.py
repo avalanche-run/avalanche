@@ -22,18 +22,18 @@ from pydantic import (
 _FILE_SERIALIZER_CONTEXT_KEY = "__avalanche_operator_file_serializer__"
 
 
-class WorkspaceFileRef(BaseModel):
-    """A single workspace target and its relative POSIX path; no other targets yet."""
+class DirectoryFileRef(BaseModel):
+    """A single directory target and its relative POSIX path; no other targets yet."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
-    workspace: str = Field(min_length=1, max_length=1024)
+    directory: str = Field(min_length=1, max_length=1024)
     path: str
 
-    @field_validator("workspace")
+    @field_validator("directory")
     @classmethod
     def _reference(cls, value: str) -> str:
         if "\x00" in value:
-            raise ValueError("File workspace reference cannot contain NUL")
+            raise ValueError("File directory reference cannot contain NUL")
         return value
 
     @field_validator("path")
@@ -52,7 +52,7 @@ class WorkspaceFileRef(BaseModel):
 
 
 class File(BaseModel):
-    """A file in a workspace, with an optional private, host-local binding.
+    """A file in a directory, with an optional private, host-local binding.
 
     ``from_path`` only stats the file. Serialization streams its digest lazily;
     ``open`` streams a real read-only handle. Deserialization never grants access
@@ -62,7 +62,7 @@ class File(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     kind: Literal["file"] = "file"
     version: Literal[1] = 1
-    ref: WorkspaceFileRef
+    ref: DirectoryFileRef
     sha256: str | None = None
     size: int = Field(ge=0, strict=True)
     name: str | None = Field(default=None, max_length=1024)
@@ -119,21 +119,21 @@ class File(BaseModel):
         path: str | Path,
         *,
         content_type: str | None = None,
-        workspace: "Workspace | None" = None,
+        directory: "Directory | None" = None,
     ) -> File:
-        """Bind an existing file without reading it, optionally inside a workspace."""
-        from .references import local_workspace
+        """Bind an existing file without reading it, optionally inside a directory."""
+        from .references import local_directory
 
         host_path = Path(path).resolve(strict=True)
         if not host_path.is_file():
             raise ValueError("File source must be a regular file")
-        if workspace is None:
-            workspace = local_workspace(host_path.parent)
-        relative = host_path.relative_to(workspace.path.resolve()).as_posix()
+        if directory is None:
+            directory = local_directory(host_path.parent)
+        relative = host_path.relative_to(directory.path.resolve()).as_posix()
         result = cls(
             kind="file",
             version=1,
-            ref=WorkspaceFileRef(workspace=workspace.reference, path=relative),
+            ref=DirectoryFileRef(directory=directory.reference, path=relative),
             size=host_path.stat().st_size,
             name=host_path.name,
             content_type=content_type,
@@ -221,4 +221,4 @@ class File(BaseModel):
 
 
 if TYPE_CHECKING:
-    from .workspace import Workspace
+    from .directory import Directory

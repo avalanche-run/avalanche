@@ -376,7 +376,7 @@ async def test_predictor_is_built_once_per_request_contract(monkeypatch):
     assert builds == [{"skills": (), "tools": (), "max_iterations": 4, "verbose": False}] * 2
 
 
-def test_file_and_workspace_inputs_are_recorded_without_bytes(tmp_path):
+def test_file_and_directory_inputs_are_recorded_without_bytes(tmp_path):
     source = tmp_path / "a.txt"
     source.write_bytes(b"secret bytes")
     document = ava.File.from_path(source)
@@ -385,7 +385,7 @@ def test_file_and_workspace_inputs_are_recorded_without_bytes(tmp_path):
         1,
         RunEventKind.RUN_STARTED,
         1,
-        {"inputs": {"document": document, "workspace": ava.Workspace()}},
+        {"inputs": {"document": document, "directory": ava.Directory()}},
     )
 
     native, common = events_module.project_event(event)
@@ -394,14 +394,14 @@ def test_file_and_workspace_inputs_are_recorded_without_bytes(tmp_path):
     assert common.inputs == {
         "document": {
             "kind": "file",
-            "workspace": document.ref.workspace,
+            "directory": document.ref.directory,
             "path": "a.txt",
             "name": "a.txt",
             "content_type": None,
             "size_bytes": 12,
             "sha256": hashlib.sha256(b"secret bytes").hexdigest(),
         },
-        "workspace": {"kind": "workspace_reference", "reference": "run-workspace:unbound"},
+        "directory": {"kind": "directory_reference", "reference": "run-directory:unbound"},
     }
 
 

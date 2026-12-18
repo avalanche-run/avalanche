@@ -133,7 +133,7 @@ Body:
 | `input_json` | object | `{}` | run input, validated against the workflow's `input=` model |
 | `context_json` | object | `{}` | run context, validated against `context=` |
 
-Response `202`: `{"run_id": "...", "read_state": "retained", "key_json": "[\"A1\"]"}`. The run is started, not finished. For a keyed workflow, a start whose key already has a run returns that run's ID instead of starting another. Invalid `input_json` (missing field, wrong type, broken constraint, unknown field) is `400` `INVALID_ARGUMENT` `The run's input is invalid: FIELD: MESSAGE (MODEL)`, keyed or not, and no run is created. Files and workspaces cannot be attached here: use `ava run --file/--workspace` or the Python client.
+Response `202`: `{"run_id": "...", "read_state": "retained", "key_json": "[\"A1\"]"}`. The run is started, not finished. For a keyed workflow, a start whose key already has a run returns that run's ID instead of starting another. Invalid `input_json` (missing field, wrong type, broken constraint, unknown field) is `400` `INVALID_ARGUMENT` `The run's input is invalid: FIELD: MESSAGE (MODEL)`, keyed or not, and no run is created. Files and directories cannot be attached here: use `ava run --file/--dir` or the Python client.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7435/api/v1/runs \
@@ -266,7 +266,7 @@ Response `200`: `{"run_id", "entry", "node_id", "version": 1, "value"}`. `value`
                                       ["approved", {"kind": "scalar", "value": true}]]}}
 ```
 
-A model or dict is `{"kind": "dict", "items": [[key, value], ...]}`, a plain value `{"kind": "scalar", "value": ...}`; files and workspaces appear as references. `409` while the run is not finished or when it failed. A step's output can be read with `node_id` even when the run failed later. For the decoded value, use `ava result RUN_ID --output-dir DIR` or `GrpcStateProvider.get_run_result`.
+A model or dict is `{"kind": "dict", "items": [[key, value], ...]}`, a plain value `{"kind": "scalar", "value": ...}`; files and directories appear as references. `409` while the run is not finished or when it failed. A step's output can be read with `node_id` even when the run failed later. For the decoded value, use `ava result RUN_ID --output-dir DIR` or `GrpcStateProvider.get_run_result`.
 
 #### `GET /runs/{run_id}/output`
 
@@ -372,7 +372,7 @@ No signature or token is checked. Two workflows that resolve to the same path st
 
 ## Python client
 
-`runtime.operator.client.GrpcStateProvider` is the gRPC client the CLI uses. It reaches what REST does not: decoded results, file and workspace inputs, integrations.
+`runtime.operator.client.GrpcStateProvider` is the gRPC client the CLI uses. It reaches what REST does not: decoded results, file and directory inputs, integrations.
 
 ```python
 from runtime.operator.client import GrpcStateProvider, OperatorCallError
@@ -392,7 +392,7 @@ finally:
 | `GrpcStateProvider(address="localhost:7433", *, token=None, tls=False, ...)` | client | connect to an operator |
 | `list_workflows()` | `list[WorkflowInfo]` | discovered flows and machines |
 | `start_run(workflow_selector, *, run_id=None, input=None, context=None, files=None, rerun=None, ...)` | run ID | start a run; `files` maps an input field to an `ava.File` or bytes |
-| `stage_input_workspace(workflow_selector, field_name, directory)` | `ava.Workspace` | copy a directory to the operator for a `Workspace` input field |
+| `stage_input_directory(workflow_selector, field_name, directory)` | `ava.Directory` | copy a directory to the operator for a `Directory` input field |
 | `list_runs(workflow_selector)` | `list[RunState]` | run summaries |
 | `get_run(run_id)` | `RunState` or `None` | one run with its steps |
 | `get_run_result(run_id, *, entry=None, node_id=None)` | the decoded value | result of a successful run, step or state entry |

@@ -300,43 +300,43 @@ class TokenUsage:
     cost_usd: float | None
 ```
 
-### File and workspace values
+### File and directory values
 
-A file or workspace in the call's inputs or outputs is recorded by its reference,
+A file or directory in the call's inputs or outputs is recorded by its reference,
 never its bytes or host path (see [file references](file-references.md)), in the
 `run.started` event and the final event alike, whatever the runtime. Tool values
 depend on the runtime: PredictRLM records files in tool arguments and results the
 same way. ClaudeAgent records a tool's result as the JSON Claude got, so an
-`ava.File` a tool returns appears in its JSON form, and an `ava.Workspace` holding
+`ava.File` a tool returns appears in its JSON form, and an `ava.Directory` holding
 its files appears with their contents. OpenAIAgent records a tool's result as the
 JSON text the model got, with the same forms.
 
 ```python
 class FileInputEvidence:            # an ava.File
     kind: Literal["file"]
-    workspace: str                  # the workspace reference
-    path: str                       # relative to the workspace
+    directory: str                  # the directory reference
+    path: str                       # relative to the directory
     name: str | None
     content_type: str | None
     size_bytes: int
     sha256: str
 
 
-class WorkspaceInputEvidence:       # an ava.Workspace holding its files
-    kind: Literal["workspace"]
+class DirectoryInputEvidence:       # an ava.Directory holding its files
+    kind: Literal["directory"]
     entry_count: int
     total_size_bytes: int
 
 
-class WorkspaceReferenceInputEvidence:  # an ava.Workspace pointing to a folder
-    kind: Literal["workspace_reference"]
+class DirectoryReferenceInputEvidence:  # an ava.Directory pointing to a folder
+    kind: Literal["directory_reference"]
     reference: str
 ```
 
 ```json
 {
   "kind": "file",
-  "workspace": "delta-ws:v1:snapshot-id",
+  "directory": "delta-ws:v1:snapshot-id",
   "path": ".inputs/document/report.pdf",
   "name": "report.pdf",
   "content_type": "application/pdf",
@@ -401,7 +401,7 @@ AgentEvent = RunStarted | PromptSent | TurnFinished | ToolStarted | ToolFinished
 class RunStarted:                 # the first event of every call
     kind: Literal["run.started"]
     model: str | None             # the model the runtime asked for; None: the engine's default
-    inputs: dict[str, JsonValue]  # the step's inputs, files and workspaces by reference
+    inputs: dict[str, JsonValue]  # the step's inputs, files and directories by reference
     omitted_inputs: tuple[str, ...]  # inputs left out because they are too large
 
 
@@ -615,7 +615,7 @@ class AgentTraceUnavailable:      # the call ended without a trace
 
 The runtime sends the final event once it has the outputs. `outputs` are the raw
 outputs as the runtime returned them, before Avalanche validates them, with files
-and workspaces by reference. As with inputs, they are kept up to 4 MiB together,
+and directories by reference. As with inputs, they are kept up to 4 MiB together,
 and the largest beyond that are named in `omitted_outputs`. `outputs` is `None`
 when the run ended without outputs, for example when it failed, or when turning
 the engine's answer into outputs failed; the step then raises after the final
@@ -699,7 +699,7 @@ For the call above: `step_name="summarize"`, a `Summarize` signature,
 
 A runtime that cannot offer skills to its agent rejects a request that has some.
 
-`ava.File` and `ava.Workspace` inputs are passed as they are. Each runtime page
+`ava.File` and `ava.Directory` inputs are passed as they are. Each runtime page
 says how its engine gets them.
 
 ## `AgentRunOutcome`
@@ -723,9 +723,9 @@ class JsonOutputs:                # a JSON document, validated in strict JSON mo
 ```
 
 PredictRLM returns `PythonOutputs`. ClaudeAgent returns `JsonOutputs`, or
-`PythonOutputs` when the signature has `ava.File` or `ava.Workspace` outputs.
+`PythonOutputs` when the signature has `ava.File` or `ava.Directory` outputs.
 OpenAIAgent returns `JsonOutputs`, or `PythonOutputs` when the signature has
-`ava.File` or `ava.Workspace` outputs.
+`ava.File` or `ava.Directory` outputs.
 
 ```python
 PythonOutputs(values={"summary": "Avalanche runs DAGs.", "word_count": 3})

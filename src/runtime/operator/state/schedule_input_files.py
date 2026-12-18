@@ -1,8 +1,8 @@
 """The folder that keeps the uploaded files schedule inputs use, next to the database.
 
 A schedule's input refers to its files as ``ava.File`` values naming a host-local
-workspace. Each file is copied out of the operator's temporary upload staging into
-its own ``<folder>/<token>/<name>`` here, with its own workspace reference, so the
+directory. Each file is copied out of the operator's temporary upload staging into
+its own ``<folder>/<token>/<name>`` here, with its own directory reference, so the
 input keeps working after a restart. The reference registry lives in the system
 temporary folder, so :meth:`ScheduleInputFileFolder.restore` registers each kept
 file again when the operator starts. Files stay until the schedule input that
@@ -23,7 +23,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from avalanche.file import File
-from avalanche.references import local_workspace, restore_local_workspace
+from avalanche.references import local_directory, restore_local_directory
 
 from ..input_files import (
     InputFileStaging,
@@ -46,7 +46,7 @@ class ScheduleInputFile(BaseModel):
 
     folder: str = Field(pattern=r"^[0-9a-f]{32}$")
     name: str
-    workspace_reference: str = Field(pattern=r"^local-ws:v1:[0-9a-f]{32}$")
+    directory_reference: str = Field(pattern=r"^local-ws:v1:[0-9a-f]{32}$")
 
     @field_validator("name")
     @classmethod
@@ -103,7 +103,7 @@ class ScheduleInputFileFolder:
             claims.discard_unkept()
 
     def restore(self, workflow_id: str, input_file: ScheduleInputFile) -> None:
-        """Register a kept file's workspace again, as when the operator starts."""
+        """Register a kept file's directory again, as when the operator starts."""
         folder = self._root / input_file.folder
         if not (folder / input_file.name).is_file():
             raise StateStoreError(
@@ -111,7 +111,7 @@ class ScheduleInputFileFolder:
                 "is missing. Restore it, or pass a different --state-db."
             )
         try:
-            restore_local_workspace(input_file.workspace_reference, folder)
+            restore_local_directory(input_file.directory_reference, folder)
         except (OSError, ValueError) as exc:
             raise StateStoreError(
                 f"Could not register schedule input file {folder / input_file.name} of "
@@ -186,12 +186,12 @@ class ScheduleInputFileClaims:
                 object_key, sha256=sha256, size_bytes=size_bytes, folder=folder
             )
             try:
-                workspace = local_workspace(folder)
+                directory = local_directory(folder)
                 # An empty media type is how uploads say the type is unknown.
                 file = File.from_path(
                     folder / staged.name,
                     content_type=staged.media_type or None,
-                    workspace=workspace,
+                    directory=directory,
                 )
             except OSError as exc:
                 failure = InputFileStorageError(
@@ -208,7 +208,7 @@ class ScheduleInputFileClaims:
             raise
         self._files.append(
             ScheduleInputFile(
-                folder=token, name=staged.name, workspace_reference=file.ref.workspace
+                folder=token, name=staged.name, directory_reference=file.ref.directory
             )
         )
         return file

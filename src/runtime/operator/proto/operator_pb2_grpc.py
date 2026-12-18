@@ -156,10 +156,10 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.StageInputFileRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.FileAttachmentV2.FromString,
                 _registered_method=True)
-        self.StageInputWorkspace = channel.stream_unary(
-                '/avalanche.operator.OperatorServiceV2/StageInputWorkspace',
-                request_serializer=operator__pb2.StageInputWorkspaceRequestV2.SerializeToString,
-                response_deserializer=operator__pb2.StagedInputWorkspaceV2.FromString,
+        self.StageInputDirectory = channel.stream_unary(
+                '/avalanche.operator.OperatorServiceV2/StageInputDirectory',
+                request_serializer=operator__pb2.StageInputDirectoryRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.StagedInputDirectoryV2.FromString,
                 _registered_method=True)
         self.ListRunSummaries = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/ListRunSummaries',
@@ -396,7 +396,7 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def StageInputWorkspace(self, request_iterator, context):
+    def StageInputDirectory(self, request_iterator, context):
         """Copies a directory into the operator's workspace store and returns the
         reference a run input uses for it. The first message names the target; the
         rest carry the tree, parents before children.
@@ -586,10 +586,10 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     request_deserializer=operator__pb2.StageInputFileRequestV2.FromString,
                     response_serializer=operator__pb2.FileAttachmentV2.SerializeToString,
             ),
-            'StageInputWorkspace': grpc.stream_unary_rpc_method_handler(
-                    servicer.StageInputWorkspace,
-                    request_deserializer=operator__pb2.StageInputWorkspaceRequestV2.FromString,
-                    response_serializer=operator__pb2.StagedInputWorkspaceV2.SerializeToString,
+            'StageInputDirectory': grpc.stream_unary_rpc_method_handler(
+                    servicer.StageInputDirectory,
+                    request_deserializer=operator__pb2.StageInputDirectoryRequestV2.FromString,
+                    response_serializer=operator__pb2.StagedInputDirectoryV2.SerializeToString,
             ),
             'ListRunSummaries': grpc.unary_unary_rpc_method_handler(
                     servicer.ListRunSummaries,
@@ -1264,7 +1264,7 @@ class OperatorServiceV2(object):
             _registered_method=True)
 
     @staticmethod
-    def StageInputWorkspace(request_iterator,
+    def StageInputDirectory(request_iterator,
             target,
             options=(),
             channel_credentials=None,
@@ -1277,9 +1277,9 @@ class OperatorServiceV2(object):
         return grpc.experimental.stream_unary(
             request_iterator,
             target,
-            '/avalanche.operator.OperatorServiceV2/StageInputWorkspace',
-            operator__pb2.StageInputWorkspaceRequestV2.SerializeToString,
-            operator__pb2.StagedInputWorkspaceV2.FromString,
+            '/avalanche.operator.OperatorServiceV2/StageInputDirectory',
+            operator__pb2.StageInputDirectoryRequestV2.SerializeToString,
+            operator__pb2.StagedInputDirectoryV2.FromString,
             options,
             channel_credentials,
             insecure,

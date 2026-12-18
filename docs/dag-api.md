@@ -290,24 +290,24 @@ result = document_flow().run(
 identity, rerun details, and optional caller metadata. `ava.File` carries file
 content. Use `ava.File.from_path(path)` when starting a run from Python.
 
-Use `ava.Workspace` for a directory input or result. It is passed by reference:
+Use `ava.Directory` for a directory input or result. It is passed by reference:
 
 ```python
 class ReportInput(ava.BaseInput):
-    workspace: ava.Workspace
+    directory: ava.Directory
 
 
-workspace = ava.Workspace.from_path("./project")
+directory = ava.Directory.from_path("./project")
 ```
 
-`from_path` copies the directory once. Inside a node, `workspace.path` is that copy, edited in place. Use
-`ava.Workspace()` for the run's own workspace, which the host creates and keeps
+`from_path` copies the directory once. Inside a node, `directory.path` is that copy, edited in place. Use
+`ava.Directory()` for the run's own directory, which the host creates and keeps
 with the run.
 
-### CLI file and workspace inputs
+### CLI file and directory inputs
 
 For an operator-managed run, send JSON fields with `--input` and attach top-level
-file or workspace fields separately:
+file or directory fields separately:
 
 ```bash
 uv run ava run document_file_workflow \
@@ -315,18 +315,18 @@ uv run ava run document_file_workflow \
   --input '{"value": 41}' \
   --file document=./doc.txt
 
-uv run ava run report_workspace \
+uv run ava run report_directory \
   --connect localhost:7433 \
-  --workspace workspace=./project
+  --dir directory=./project
 ```
 
 Repeat `--file` for multiple file fields. A field may appear in only one of
-`--input`, `--file`, or `--workspace`.
+`--input`, `--file`, or `--dir`.
 
 ## Results
 
 A workflow can return JSON-compatible values, a Pydantic model, `ava.File`, or
-`ava.Workspace`, including those values nested in models and containers.
+`ava.Directory`, including those values nested in models and containers.
 
 ```python
 from pydantic import BaseModel
@@ -359,7 +359,7 @@ uv run ava result "$RUN_ID" \
 ```
 
 The output directory must not already exist. The command writes result metadata
-and any file or workspace contents beneath it.
+and any file or directory contents beneath it.
 
 ## Run and cancel
 

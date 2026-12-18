@@ -124,7 +124,7 @@ Composition (the mistakes that cost the most time):
     agent call per item, all at once (on PredictRLM, one sandbox each): for more than a
     handful of items, give one agent call the whole list.
 14. **A step output must be JSON-like, a Pydantic model, a dataclass, an `ava.File` or an
-    `ava.Workspace`.** Put a `datetime` or a custom class inside a model. Only the operator
+    `ava.Directory`.** Put a `datetime` or a custom class inside a model. Only the operator
     checks this; an in-process run does not.
 15. **With `output=Model` on the workflow, return one step that builds the `Model`.** Returning
     `a() & b()`, a tuple or a `.map` is refused when the workflow loads. A skipped returned step
@@ -191,7 +191,7 @@ Building blocks:
 | Evaluations and agent traces | [evaluations.md](references/building-blocks/evaluations.md) |
 | `@ava.classifier_step`, question types, providers | [classifier-steps.md](references/building-blocks/classifier-steps.md) |
 | `ava.machine`, states, events | [state-machines.md](references/building-blocks/state-machines.md) |
-| Run input, `ava.File`, `ava.Workspace`, dataframes | [inputs-and-files.md](references/building-blocks/inputs-and-files.md) |
+| Run input, `ava.File`, `ava.Directory`, dataframes | [inputs-and-files.md](references/building-blocks/inputs-and-files.md) |
 
 Orchestration:
 

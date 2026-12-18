@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 MachineKey = tuple[JsonValue, ...]
 JsonObject = dict[str, JsonValue]
 
-# Native File/Workspace models and nested references survive until host admission.
+# Native File/Directory models and nested references survive until host admission.
 type MachinePayload = (
     BaseModel
     | None

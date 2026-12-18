@@ -99,7 +99,7 @@ Read references/phrases.md for approved wording before you write.
 | Resource files | — | Read with `Read`, enabled for the skill folder only | Read with `read_skill_file(skill, path)` |
 | Running a skill's scripts | — | Needs a shell tool the step enables (`builtin_tools=["Bash"]`) | Needs `builtin_tools=["shell"]`; otherwise the agent can read scripts but not run them |
 
-Skills are written to a folder made for the call, never to the user's Claude configuration or to a workspace the step returns.
+Skills are written to a folder made for the call, never to the user's Claude configuration or to a directory the step returns.
 
 ## Integrations
 
