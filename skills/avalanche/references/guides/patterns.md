@@ -234,7 +234,7 @@ class ExtractClaim(ava.Signature):
 
 @ava.agent_step(
     ExtractClaim,
-    runtime=ava.runtimes.PredictRLM(lm="openai/gpt-5.5", max_iterations=3),
+    runtime=ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol", max_iterations=3),
     retries=1,
 )
 async def extract_claim(email: Email, *, agent: ava.Agent) -> Claim:

@@ -44,7 +44,7 @@ It also adds the `delta` command (Avalanche Cloud) as a development dependency.
 Run the starter:
 
 ```bash
-export OPENAI_API_KEY=...          # the starter's agent step uses openai/gpt-5.5
+export OPENAI_API_KEY=...          # the starter's agent step uses openai/gpt-6.2-sol
 PYTHONUNBUFFERED=1 uv run ava dev  # operator and UI; leave it running
 ```
 

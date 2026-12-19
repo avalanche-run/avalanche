@@ -47,7 +47,7 @@ project with the Avalanche skill installed and an example workflow:
 uvx avalanche-ai@latest init
 ```
 
-The starter workflow's agent step uses `openai/gpt-5.5` by default, so if you have an
+The starter workflow's agent step uses `openai/gpt-6.2-sol` by default, so if you have an
 OpenAI key you can run the demo as is:
 
 ```bash
@@ -123,7 +123,7 @@ step. Its key structure is:
 └── uv.lock
 ```
 
-Its agent step uses `openai/gpt-5.5` by default, so to run it as is, set
+Its agent step uses `openai/gpt-6.2-sol` by default, so to run it as is, set
 `OPENAI_API_KEY`, then run `uv run ava dev`. To use another provider, change `lm` and
 `sub_lm` in `src/start_flow/flow.py` and set that provider's key instead. The starter
 project's `README.md` explains how, and lists the agent runtimes, what models each one
@@ -498,7 +498,7 @@ See [`examples/README.md`](examples/README.md) for how to run each example.
 ## LLM providers and models
 
 Avalanche sends agent-model requests through DSPy's native model engines, using
-`provider/model` IDs such as `openai/gpt-5.5`, `anthropic/claude-sonnet-5`,
+`provider/model` IDs such as `openai/gpt-6.2-sol`, `anthropic/claude-sonnet-5`,
 `gemini/gemini-3.5-flash`, or `moonshot/kimi-k3`. Avalanche does not install
 LiteLLM. Set the provider's standard credential variable (for example
 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY`); the process running
@@ -519,7 +519,7 @@ workflow's default runtime:
 @ava.workflow(
     agent_defaults={
         "runtime": ava.runtimes.PredictRLM(
-            lm="openai/gpt-5.5", sub_lm="gemini/gemini-3.5-flash"
+            lm="openai/gpt-6.2-sol", sub_lm="gemini/gemini-3.5-flash"
         )
     }
 )

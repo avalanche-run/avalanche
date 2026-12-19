@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: the starter flow that `init` creates, and the docs and skill examples, use
+  `openai/gpt-6.2-sol` instead of `openai/gpt-5.5`.
 - Added: the skill's `delta` CLI reference and cloud guide show agents the device
   sign-in: `delta login` prints a page and a code that a person approves.
 - Removed (breaking): `ava.decision` and `ava.decision.map` no longer take

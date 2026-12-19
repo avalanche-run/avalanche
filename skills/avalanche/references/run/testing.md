@@ -644,7 +644,7 @@ def wire_triage(classify, draft):
 
 @ava.workflow(
     input=Ticket,
-    agent_defaults={"runtime": ava.runtimes.PredictRLM(lm="openai/gpt-5.5")},  # the model, named once
+    agent_defaults={"runtime": ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol")},  # the model, named once
 )
 def triage_ticket():
     """Classify a ticket, draft a reply and assemble it."""

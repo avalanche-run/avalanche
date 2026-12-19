@@ -102,7 +102,7 @@ def prepare_request(topic: str) -> str:
         "Agent step: answer the request with one friendly sentence.",
     ),
     runtime=ava.runtimes.PredictRLM(
-        lm="openai/gpt-5.5", sub_lm="openai/gpt-5.5", max_iterations=5
+        lm="openai/gpt-6.2-sol", sub_lm="openai/gpt-6.2-sol", max_iterations=5
     ),
 )
 async def write_greeting(request: str, *, agent: ava.Agent) -> str:
@@ -134,7 +134,7 @@ starter flow with a plain Python step and an agent step.
 
 ## Run start_flow
 
-`start_flow` calls a real model. Its agent step uses `openai/gpt-5.5` by default, so if
+`start_flow` calls a real model. Its agent step uses `openai/gpt-6.2-sol` by default, so if
 you have an OpenAI key you can run it as is:
 
 ```bash
@@ -477,7 +477,7 @@ report_success() {
   else
     printf 'Avalanche dependency: published avalanche-ai\n'
   fi
-  printf '\nThe starter flow uses openai/gpt-5.5 by default. With an OpenAI key, run it as is, then select start_flow in the browser UI:\n'
+  printf '\nThe starter flow uses openai/gpt-6.2-sol by default. With an OpenAI key, run it as is, then select start_flow in the browser UI:\n'
   printf '  export OPENAI_API_KEY=...\n'
   printf '  uv run ava dev\n'
   printf "To use another provider, change lm and sub_lm in src/start_flow/flow.py and set that provider's key.\n"

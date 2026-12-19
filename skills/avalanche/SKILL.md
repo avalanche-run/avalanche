@@ -58,7 +58,7 @@ def load_ticket() -> Ticket:
     return Ticket(subject="Charged twice", body="My card shows two charges for May.")
 
 
-@ava.agent_step(TriageTicket, runtime=ava.runtimes.PredictRLM(lm="openai/gpt-5.5"))
+@ava.agent_step(TriageTicket, runtime=ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol"))
 async def triage_ticket(ticket: Ticket, *, agent: ava.Agent) -> Triage:
     """Ask the agent for the ticket's category and summary."""
     return (await agent(ticket=ticket)).outputs.triage

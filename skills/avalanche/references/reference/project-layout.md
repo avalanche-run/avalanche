@@ -36,7 +36,7 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 | --- | --- |
 | `pyproject.toml` | one uv project for all workflows. Declares the dependencies and `[tool.avalanche].flow_targets = ["src"]` |
 | `src/<workflow>/flow.py` | one folder per workflow, directly under `src/`. Do not add a wrapper package or a per-workflow `pyproject.toml` |
-| `src/start_flow/flow.py` | `create_topic >> prepare_request >> write_greeting >> print_greeting`. Its agent step uses `ava.runtimes.PredictRLM(lm="openai/gpt-5.5", ...)`, so a run needs `OPENAI_API_KEY`; the flow can be viewed without a key |
+| `src/start_flow/flow.py` | `create_topic >> prepare_request >> write_greeting >> print_greeting`. Its agent step uses `ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol", ...)`, so a run needs `OPENAI_API_KEY`; the flow can be viewed without a key |
 | `.gitignore` | ignores `.venv`, build output and `.env` |
 | `AGENTS.md`, `README.md` | project conventions; run and model instructions |
 | `.agent/skills/avalanche/` | the authoring skill |

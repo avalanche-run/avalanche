@@ -54,7 +54,7 @@ def publish(items: KeyItems) -> KeyItems:
     return items
 
 
-@ava.workflow(agent_defaults={"runtime": ava.runtimes.PredictRLM(lm="openai/gpt-5.5")})
+@ava.workflow(agent_defaults={"runtime": ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol")})
 def extraction_flow():
     return (
         load_pdf()
@@ -271,7 +271,7 @@ over it field by field, so a step sets only what differs:
 ```python
 @ava.workflow(
     agent_defaults={
-        "runtime": ava.runtimes.PredictRLM(lm="openai/gpt-5.5", max_iterations=30)
+        "runtime": ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol", max_iterations=30)
     },
 )
 def extraction_flow():
@@ -287,7 +287,7 @@ def extraction_flow():
     )
 ```
 
-The extraction step above runs with `lm="openai/gpt-5.5"`, the PDF skill and 60
+The extraction step above runs with `lm="openai/gpt-6.2-sol"`, the PDF skill and 60
 iterations. The same `runtime=` works on agent decorators. Set `verbose=True` on
 the runtime to show the PredictRLM trace. Set signatures and tools on each step.
 Passing `lm=` or another PredictRLM setting, or a PredictRLM skill, directly to
