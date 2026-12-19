@@ -24,6 +24,17 @@ export interface MachineState {
   exit_work?: string;
   /** Work the state runs without being left; absent for a state with none. */
   reactions?: MachineReaction[];
+  /** A decision state: it runs no work, asks for an answer and leaves by its route. */
+  decision?: MachineDecision;
+}
+/** A decision state's card and ways out: one transition per route value. */
+export interface MachineDecision {
+  /** The decision's wait spec (`kind: "decision"`, prompt, `schema_`, timeout). */
+  wait: Record<string, JsonValue>;
+  /** The answer field whose value names the way out. */
+  route: string;
+  /** That field's values, as the state's transition events. */
+  routes: string[];
 }
 /** One reaction: its work graph and exactly one trigger. */
 export interface MachineReaction {

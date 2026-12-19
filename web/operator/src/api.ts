@@ -32,7 +32,7 @@ import {
 } from "./integrationAccounts";
 import { parseJsonValue, parseNullableSchema } from "./stepInterface";
 import { type RerunRequest, RerunRefusedError } from "./rerun";
-import type { WaitCard } from "./RunWaitPanel";
+import type { MachineDecisionCard, WaitCard } from "./RunWaitPanel";
 
 import {
   OperatorServiceV2Client,
@@ -1083,6 +1083,12 @@ export class GrpcWebOperatorApi implements OperatorApi {
         schema,
         show: parseJsonValue(card.show, "reviewed artifact"),
         ...(card.audit != null ? { audit: mapWaitAudit(card.audit) } : {}),
+        ...(typeof card.remaining_seconds === "number"
+          ? { remainingSeconds: card.remaining_seconds }
+          : {}),
+        ...(card.machine_decision != null
+          ? { machineDecision: mapMachineDecision(card.machine_decision) }
+          : {}),
       } satisfies WaitCard;
     });
     return entry === undefined
@@ -2148,6 +2154,28 @@ function mapWaitAudit(audit: unknown): NonNullable<WaitCard["audit"]> {
     outcome: { payload_digest: audit.payload_digest },
     reason: typeof audit.reason === "string" ? audit.reason : "",
     at: Date.parse(audit.accepted_at) / 1000,
+    ...(typeof audit.principal === "string" ? { principal: audit.principal } : {}),
+  };
+}
+
+/** A machine decision state's record on its card. */
+function mapMachineDecision(record: unknown): MachineDecisionCard {
+  if (
+    !isUnknownRecord(record) ||
+    typeof record.state !== "string" ||
+    typeof record.entry !== "number" ||
+    (record.due !== null && typeof record.due !== "number") ||
+    (record.route !== null && typeof record.route !== "string") ||
+    typeof record.timed_out !== "boolean"
+  )
+    throw new Error("Invalid machine decision card");
+  return {
+    state: record.state,
+    entry: record.entry,
+    due: record.due,
+    answer: parseJsonValue(record.answer ?? null, "decision answer"),
+    route: record.route,
+    timedOut: record.timed_out,
   };
 }
 
@@ -2180,11 +2208,12 @@ function mapFlowInfo(flow: FlowInfoV2): FlowInfoMsg {
     graph: flow.topology?.graph ?? {},
     nodeTypes: flow.topology?.nodeTypes ?? {},
     displayNames: flow.topology?.displayNames ?? {},
-    callStarts: callStarts(
-      Object.fromEntries(
+    ...(() => {
+      const waits = Object.fromEntries(
         Object.entries(flow.nodeWaitsJson).map(([nodeId, json]) => [nodeId, JSON.parse(json)]),
-      ),
-    ),
+      );
+      return { callStarts: callStarts(waits), waitSpecs: waits };
+    })(),
     standardStepDocstringLines: flow.topology?.standardStepDocstringLines ?? {},
     cron: flow.cron,
     nextRunAt: flow.nextRunAt,

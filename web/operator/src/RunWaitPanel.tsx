@@ -9,7 +9,24 @@ export interface WaitCard {
   prompt: string | null;
   show: JsonValue;
   /** Retained terminal decision evidence, supplied by the host. */
-  audit?: { outcome: JsonValue; reason: string; at: number };
+  audit?: { outcome: JsonValue; reason: string; at: number; principal?: string };
+  /** While waiting with a timeout: the seconds left, when the host reports them. */
+  remainingSeconds?: number;
+  /** A machine decision state's card: its entry and, once answered, how it left. */
+  machineDecision?: MachineDecisionCard;
+}
+
+/** What a machine decision state's card adds (local operator: `machine_decision`). */
+export interface MachineDecisionCard {
+  state: string;
+  entry: number;
+  /** Absolute Unix seconds when the timeout answers; null waits until answered. */
+  due: number | null;
+  answer: JsonValue;
+  /** The route value it left by, once answered. */
+  route: string | null;
+  /** The timeout gave the answer. */
+  timedOut: boolean;
 }
 
 /** A decision's pinned artifact or audit outcome, as indented JSON. */

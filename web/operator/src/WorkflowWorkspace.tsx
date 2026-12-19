@@ -38,6 +38,15 @@ import { RunLogPane, stateEntryStep } from "./RunLogPane";
 import { stepScopeLabel } from "./ScopeChip";
 import { RunControls, type RunsPaused } from "./RunControls";
 import { DecisionForm, type WaitCard } from "./RunWaitPanel";
+import { DecisionInspector } from "./DecisionInspector";
+import {
+  decisionOutcome,
+  decisionRun,
+  decisionSpec,
+  decisionSpecs,
+  latestDecisionCards,
+  type DecisionRun,
+} from "./decisionGate";
 import { childRunsByNode, RunTree, runName, useRunLinks } from "./RunTree";
 import { RunTimeline, type TimelineFocus } from "./RunTimeline";
 import {
@@ -740,6 +749,7 @@ export function WorkflowWorkspaceSurface({
   const sendOpen = machineRunId !== undefined && sendFor === machineRunId;
   const openSend = useCallback(() => {
     setInspectedNode(undefined);
+    setDecisionState(undefined);
     setSendFor(machineRunId);
   }, [machineRunId]);
   const selectStateEntry = useCallback(
@@ -771,8 +781,20 @@ export function WorkflowWorkspaceSurface({
   const stateFilter =
     stateSelection && stateSelection.runId === machineRunId ? stateSelection.state : undefined;
   const runPaneTab = layout.runPaneTab ?? (machineRunId ? "timeline" : "logs");
+  // A decision state's side panel, opened from its gate, on the definition or a run.
+  const decisionScope = machineRunId ?? `definition:${workflowId}`;
+  const [decisionState, setDecisionState] = useState<{ scope: string; state: string }>();
+  const openDecisionState = useCallback(
+    (state: string) => {
+      setInspectedNode(undefined);
+      setSendFor(undefined);
+      setDecisionState({ scope: decisionScope, state });
+    },
+    [decisionScope],
+  );
   const openMachineState = useCallback(
     (state: string) => {
+      setDecisionState(undefined);
       if (!machineRunId) return;
       setStateSelection({ runId: machineRunId, state });
       setRunPaneTab("timeline");
@@ -783,11 +805,35 @@ export function WorkflowWorkspaceSurface({
   const clearGraphSelection = useCallback(() => {
     setInspectedNode(undefined);
     setStateSelection(undefined);
+    setDecisionState(undefined);
   }, []);
   const machineState = machineInstance?.state;
   const machineStatus = machineInstance?.status;
   const machineDue = machineInstance?.due;
   const machineNextTick = machineInstance?.next_tick;
+  // An expired run's history (waits, event facts) is gone: it is not read (R5).
+  const runWaits = useRunWaits(
+    api,
+    run && !runExpired ? selectedRunId : undefined,
+    machineRefresh,
+  );
+  const waitCards = runWaits.value ?? EMPTY_WAITS;
+  // Each decision state's latest card in this run: its gate's status and answer.
+  const machineDecisionCards = useMemo(
+    () => (machineRunId ? latestDecisionCards(waitCards) : undefined),
+    [machineRunId, waitCards],
+  );
+  const machineDecisions = useMemo(
+    () =>
+      machineDecisionCards &&
+      Object.fromEntries(
+        Object.entries(machineDecisionCards).flatMap(([name, card]) => {
+          const decided = decisionRun(card, undefined);
+          return decided ? [[name, decided] as [string, DecisionRun]] : [];
+        }),
+      ),
+    [machineDecisionCards],
+  );
   const machineView = useMemo<MachineGraphView | undefined>(
     () =>
       shownMachineSpec
@@ -799,9 +845,13 @@ export function WorkflowWorkspaceSurface({
             nextTick: machineNextTick,
             onOpenState: machineRunId ? openMachineState : undefined,
             selected: stateFilter,
+            decisions: machineDecisions,
+            onOpenDecision: openDecisionState,
           }
         : undefined,
     [
+      machineDecisions,
+      openDecisionState,
       machineDue,
       machineNextTick,
       machineRunId,
@@ -846,18 +896,20 @@ export function WorkflowWorkspaceSurface({
     inspectedNode && inspectedNodeAvailable && !requestingRun && (!historical || run),
   );
   // A machine run's send form opens in the side panel, like the run input form.
-  const inspectorOpen = nodeInspectorOpen || (sendOpen && run !== undefined);
+  const panelDecisionState =
+    decisionState?.scope === decisionScope ? decisionState.state : undefined;
+  const panelDecision =
+    panelDecisionState !== undefined
+      ? shownMachineSpec?.states[panelDecisionState]?.decision
+      : undefined;
+  const decisionStateOpen =
+    panelDecision !== undefined && !nodeInspectorOpen && (!machineRunId || run !== undefined);
+  const inspectorOpen =
+    nodeInspectorOpen || (sendOpen && run !== undefined) || decisionStateOpen;
   const displayedRunId = run?.summary?.runId;
   // The run timeline: one chronological list of the run's events, the same for
   // flow and machine runs, in the bottom pane beside Logs.
   const settled = runStatusValue === undefined ? undefined : !runLive;
-  // An expired run's history (waits, event facts) is gone: it is not read (R5).
-  const runWaits = useRunWaits(
-    api,
-    run && !runExpired ? selectedRunId : undefined,
-    machineRefresh,
-  );
-  const waitCards = runWaits.value ?? EMPTY_WAITS;
   const selectedRunWaitKind = useMemo(() => {
     const active =
       run?.nodes.filter((node) => ["running", "waiting"].includes(node.status)) ?? [];
@@ -1079,6 +1131,62 @@ export function WorkflowWorkspaceSurface({
   const decisionsEnabled =
     runActionsEnabled && bottomRightPanel !== null && api.submitDecision !== undefined;
   const refreshWaits = runWaits.refresh;
+  // Decision gates: their declarations (the definition's, or the entry hook's work
+  // graph for a state entry's steps), and the inspected one's panel.
+  const graphDecisionSpecs = useMemo(() => {
+    if (stateEntryRun) {
+      const work =
+        selectedHookRun === undefined && stateEntry
+          ? machineSpec?.states[stateEntry.state]?.work
+          : undefined;
+      return decisionSpecs(
+        work ? machineSpec?.work_graphs[work]?.node_waits : undefined,
+        `e${stateEntry?.entry}.`,
+      );
+    }
+    return decisionSpecs(workflow?.waitSpecs);
+  }, [machineSpec, selectedHookRun, stateEntry, stateEntryRun, workflow?.waitSpecs]);
+  const shownRun = stateEntryRun ?? (previewWorkflow ? undefined : run);
+  const decisionPanel = useMemo(() => {
+    if (!inspectedNode) return undefined;
+    const spec = graphDecisionSpecs[inspectedNode];
+    const card = shownRun ? waitCards.find((item) => item.nodeId === inspectedNode) : undefined;
+    if (!spec && card?.kind !== "decision") return undefined;
+    const topology = shownRun?.topology;
+    const nodes = new Map(shownRun?.nodes.map((node) => [node.nodeId, node]));
+    const runState =
+      shownRun && card
+        ? decisionRun(
+            card,
+            card.state === "resolved"
+              ? decisionOutcome(
+                  spec?.schema ?? card.schema,
+                  topology?.graph[inspectedNode]?.children ?? [],
+                  (id) => nodes.get(id)?.stepIo,
+                )
+              : undefined,
+          )
+        : undefined;
+    const names = topology?.displayNames ?? workflow?.displayNames;
+    return {
+      label: names?.[inspectedNode] || inspectedNode,
+      spec,
+      card,
+      run: runState,
+    };
+  }, [graphDecisionSpecs, inspectedNode, shownRun, waitCards, workflow?.displayNames]);
+  // A machine decision state's panel: its declaration, and its latest card in a run.
+  const decisionStatePanel = useMemo(() => {
+    if (!panelDecisionState || !panelDecision) return undefined;
+    const card = machineDecisionCards?.[panelDecisionState];
+    return {
+      label: panelDecisionState,
+      spec: decisionSpec(panelDecision.wait),
+      card,
+      run: card ? decisionRun(card, undefined) : undefined,
+    };
+  }, [machineDecisionCards, panelDecision, panelDecisionState]);
+  const shownDecision = nodeInspectorOpen ? decisionPanel : decisionStatePanel;
   const renderPending = useCallback(
     (item: PendingItem) =>
       item.card && item.card.kind === "decision" && displayedRunId ? (
@@ -1604,6 +1712,8 @@ export function WorkflowWorkspaceSurface({
                     selectedNodeId={inspectedNode}
                     onClearNode={clearGraphSelection}
                     onOpenNode={openNode}
+                    decisionSpecs={graphDecisionSpecs}
+                    onDecide={decisionsEnabled ? openNode : undefined}
                     childRuns={childRunNodes}
                     highlight={graphHighlight}
                     onOpenReusedSource={openReusedSource}
@@ -1784,7 +1894,32 @@ export function WorkflowWorkspaceSurface({
               id={`${workspaceId}-inspector`}
               className="workspace-inspector-pane col-start-3 grid min-h-0 min-w-0 overflow-hidden bg-panel max-[1000px]:absolute max-[1000px]:inset-y-0 max-[1000px]:right-0 max-[1000px]:z-30 max-[1000px]:w-[var(--workspace-inspector-width)] max-[1000px]:max-w-full max-[700px]:w-full"
             >
-              {nodeInspectorOpen || !machineRunId ? (
+              {shownDecision && (nodeInspectorOpen || decisionStateOpen) ? (
+                <DecisionInspector
+                  key={`${displayedRunId}:${inspectedNode ?? panelDecisionState}`}
+                  label={shownDecision.label}
+                  spec={shownDecision.spec}
+                  card={shownDecision.card}
+                  run={shownDecision.run}
+                  submit={
+                    decisionsEnabled &&
+                    displayedRunId &&
+                    shownDecision.card?.state === "waiting"
+                      ? async (outcome, reason, key) => {
+                          await api.submitDecision!(
+                            displayedRunId,
+                            shownDecision.card!.nodeId,
+                            outcome,
+                            reason,
+                            key,
+                          );
+                          refreshWaits();
+                        }
+                      : undefined
+                  }
+                  onClose={nodeInspectorOpen ? closePanel : () => setDecisionState(undefined)}
+                />
+              ) : nodeInspectorOpen || !machineRunId ? (
                 <Inspector
                   api={stateEntryRun ? api : runApi}
                   embedded

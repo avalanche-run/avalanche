@@ -1,3 +1,4 @@
+import type { DecisionRun } from "./decisionGate";
 import type { MachineReaction, MachineSpec, MachineState } from "./machine";
 import { DEFAULT_NODE_SIZE } from "./graphLayout";
 import type { GraphOrientation } from "./useGraphOrientation";
@@ -9,6 +10,13 @@ export interface MachineGraphView {
   state?: string | null;
   /** Run status, shown on the current state's card. */
   status?: string;
+  /** Each decision state's latest entry in this run, by state name; absent in a definition. */
+  decisions?: Record<string, DecisionRun>;
+  /**
+   * Opens a decision state's side panel: its question and rules, and in a run its
+   * answer, or the decision form while the run waits there.
+   */
+  onOpenDecision?: (state: string) => void;
   /** Absolute Unix seconds when the current state's timer fires. */
   due?: number | null;
   /** Absolute Unix seconds of the current state's next tick, when it has one. */
@@ -83,7 +91,10 @@ export function layoutMachine(
     ...declaration.transitions.map((transition) => ({
       source,
       target: transition.target,
-      label: transition.event,
+      label:
+        transition.event === decisionTimeoutRoute(declaration)
+          ? `${transition.event} · after ${formatDelay(declaration.decision!.wait.timeout_seconds as number)}`
+          : transition.event,
       timer: undefined as MachineArcData["timer"],
     })),
     ...declaration.timers.map((timer) => ({
@@ -184,6 +195,23 @@ export function layoutMachine(
       };
     }),
   };
+}
+
+/**
+ * The route a decision state leaves by when its timeout answers (the `on_timeout`
+ * answer's route value, as an event name); undefined without a timeout.
+ */
+export function decisionTimeoutRoute(state: MachineState): string | undefined {
+  const decision = state.decision;
+  const answer = decision?.wait.on_timeout;
+  if (!decision || typeof decision.wait.timeout_seconds !== "number") return undefined;
+  if (typeof answer !== "object" || answer === null || Array.isArray(answer)) return undefined;
+  const value = answer[decision.route];
+  return typeof value === "boolean"
+    ? String(value)
+    : typeof value === "string"
+      ? value
+      : undefined;
 }
 
 export function formatDelay(seconds: number): string {

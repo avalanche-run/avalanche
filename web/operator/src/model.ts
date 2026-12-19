@@ -93,6 +93,8 @@ export const DiscoveryDiagnosticMsg = {
 export interface FlowInfoMsg {
   /** A data flow: it runs only as a refresh. */
   dataflow?: boolean;
+  /** The definition's wait specs by node ID, as the host sends them (decisions among them). */
+  waitSpecs?: Record<string, unknown>;
   /** Parsed machine_spec_json supplied by a machine-capable host. */
   machineSpec?: import("./machine").MachineSpec;
   mapSpecs: Record<string, MapSpecMsg>;

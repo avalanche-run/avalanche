@@ -141,6 +141,8 @@
   --color-claude: #d97757;
   --color-classifier: #0e7490;
   --color-classifier-light: #ecfeff;
+  /* A human decision gate: dark slate, unlike steps, agents and classifiers. */
+  --color-gate: #273449;
   --color-field-ink: #36423c;
   --color-line-subtle: #eef1ef;
   --color-selected: #edf3ff;
@@ -278,6 +280,7 @@
   --color-agent: #c4a1ff;
   --color-claude: #eda184;
   --color-classifier: #6bd1e7;
+  --color-gate: #a9b8d4;
   --color-classifier-light: #16313a;
   --color-run-status-active: #6e73ff;
   --color-run-status-success: oklch(0.72 0.17 150);

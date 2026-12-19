@@ -1,4 +1,13 @@
 import { capText } from "./capText";
+import { DecisionGateNode, type DecisionGateData } from "./DecisionGateNode";
+import {
+  decisionOutcome,
+  decisionRun,
+  decisionSpec,
+  decisionSpecs,
+  type DecisionRun,
+  type DecisionSpec,
+} from "./decisionGate";
 import {
   createContext,
   memo,
@@ -471,7 +480,8 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
   const isCompact = zoom < NODE_DETAIL_ZOOM_THRESHOLD;
   // A plain step runs Python code: its kicker is a "Python" badge, not "step".
   const hasTitleGlyph = !data.machineState || !!data.status;
-  const isPythonStep = !data.isClassifier && !data.isAgent && !data.machineState && data.nodeType === "step";
+  const isPythonStep =
+    !data.isClassifier && !data.isAgent && !data.machineState && data.nodeType === "step";
   const showDescription =
     Boolean(data.instructionLine) && zoom >= NODE_DESCRIPTION_ZOOM_THRESHOLD;
   const hasEvaluations = data.evaluationCount !== undefined || data.evaluationDeclarationError;
@@ -590,7 +600,13 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
               ) : isPythonStep ? (
                 <PythonLogo className="size-3 p-[1.5px]" />
               ) : null}
-              {data.isClassifier ? "Classifier" : data.isAgent ? "Agent" : isPythonStep ? "Python" : data.nodeType}
+              {data.isClassifier
+                ? "Classifier"
+                : data.isAgent
+                  ? "Agent"
+                  : isPythonStep
+                    ? "Python"
+                    : data.nodeType}
             </>,
           )}
         </span>
@@ -1015,7 +1031,11 @@ const MachineArc = memo(
 );
 MachineArc.displayName = "MachineArc";
 
-const NODE_TYPES = { workflow: WorkflowNodeCard, workflowInput: WorkflowInputDot };
+const NODE_TYPES = {
+  workflow: WorkflowNodeCard,
+  workflowInput: WorkflowInputDot,
+  decisionGate: DecisionGateNode,
+};
 const NODE_ORIGIN: [number, number] = [0, 0.5];
 const EDGE_TYPES = { routed: RoutedEdge, machine: MachineArc };
 const FIT_VIEW_OPTIONS = { padding: 0.24 };
@@ -1316,6 +1336,13 @@ interface GraphCanvasProps {
    * controls still zoom further.
    */
   maxFitZoom?: number;
+  /**
+   * The decisions' declarations by node ID, for a run's graph (a definition's come
+   * from its own wait specs). Without one a run's gate shows what its wait card holds.
+   */
+  decisionSpecs?: Record<string, DecisionSpec>;
+  /** Opens the decision form of a waiting decision node. */
+  onDecide?: (nodeId: string) => void;
 }
 
 function GraphCanvasView({
@@ -1338,6 +1365,8 @@ function GraphCanvasView({
   inspectionDisabled = false,
   highlight,
   maxFitZoom,
+  decisionSpecs: runDecisionSpecs,
+  onDecide,
 }: GraphCanvasProps) {
   const { containerRef, orientation, toggleOrientation, canvasSize } = useGraphOrientation();
   const layoutFitViewOptions =
@@ -1724,7 +1753,64 @@ function GraphCanvasView({
         },
       };
     });
-    if (!inputCard) return nodes;
+    // A human decision is a gate, not a step: its own node, fed by its declaration and,
+    // in a run, by its wait card and the step that received its outcome.
+    const specs = runTopology ? (runDecisionSpecs ?? {}) : decisionSpecs(workflow?.waitSpecs);
+    const cards = new Map(waits.map((card) => [card.nodeId, card]));
+    const gates = nodes.map((node): Node<CardData> | Node<DecisionGateData> => {
+      const spec = specs[node.id];
+      const mapped = node.id in topology.mapSpecs;
+      const card =
+        cards.get(node.id) ??
+        (mapped
+          ? (waits.find(
+              (item) => item.nodeId.startsWith(`${node.id}[`) && item.state === "waiting",
+            ) ?? waits.find((item) => item.nodeId.startsWith(`${node.id}[`)))
+          : undefined);
+      if (!spec && card?.kind !== "decision") return node;
+      const schema = spec?.schema ?? card?.schema ?? {};
+      const run = runTopology
+        ? decisionRun(
+            card,
+            card?.state === "resolved"
+              ? decisionOutcome(
+                  schema,
+                  topology.graph[card.nodeId]?.children ??
+                    topology.graph[node.id]?.children ??
+                    [],
+                  (id) => runtimeNodes[id]?.stepIo,
+                )
+              : undefined,
+          )
+        : undefined;
+      return {
+        id: node.id,
+        selected: node.selected,
+        className: node.className,
+        type: "decisionGate",
+        // Above the cards around it, so its hover card is not covered.
+        zIndex: 10,
+        position: node.position,
+        measured: node.measured,
+        data: {
+          label: labels[node.id] ?? node.id,
+          identity: node.data.identity,
+          spec,
+          prompt: card?.prompt,
+          schema: card?.schema,
+          run,
+          status: runTopology ? (runtimeNodes[node.id]?.status ?? undefined) : undefined,
+          mapCount: mapped ? (expansions[node.id] ?? undefined) : undefined,
+          onDecide:
+            run?.status === "waiting" && card && onDecide
+              ? () => onDecide(card.nodeId)
+              : undefined,
+          onOpen: node.data.onOpen,
+          inspectionDisabled,
+        },
+      };
+    });
+    if (!inputCard) return gates;
     const inputNode: Node<InputDotData> = {
       id: INPUT_NODE_ID,
       selected: selectedNodeId === INPUT_NODE_ID,
@@ -1733,8 +1819,10 @@ function GraphCanvasView({
       measured: nodeMeasurements.get(INPUT_NODE_ID),
       data: inputCard,
     };
-    return [inputNode, ...nodes];
+    return [inputNode, ...gates];
   }, [
+    runDecisionSpecs,
+    onDecide,
     inputCard,
     agentNodeIds,
     childRuns,
@@ -1805,45 +1893,79 @@ function GraphCanvasView({
     const rows = Object.values(spec.states).some(
       (state) => state.reactions?.length || state.exit_work,
     );
-    const states: Node<CardData>[] = Object.entries(spec.states).map(([name, declaration]) => {
-      const current = name === machine.state;
-      return {
-        id: name,
-        type: "workflow",
-        selected: name === machineSelected,
-        className: highlight?.state === name ? "timeline-highlight" : undefined,
-        position: positions[name],
-        measured: nodeMeasurements.get(name),
-        data: {
-          label: name,
-          machineState: true,
-          nodeType: declaration.final
-            ? "final state"
-            : name === spec.initial
-              ? "initial state"
-              : "state",
-          isAgent: false,
-          isClaude: false,
-          isClassifier: false,
-          current,
-          status: current ? machine.status : undefined,
-          instructionLine: [
-            !rows && declaration.work ? `work ${declaration.work}` : "",
-            declaration.defer.length > 0 ? `defers ${declaration.defer.join(", ")}` : "",
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          hookRows: rows ? machineHookRows(declaration) : undefined,
-          nextTick: current && machine.nextTick != null ? machine.nextTick : undefined,
-          descriptionsExpanded,
-          onOpen: () => {
+    const states = Object.entries(spec.states).map(
+      ([name, declaration]): Node<CardData> | Node<DecisionGateData> => {
+        const current = name === machine.state;
+        if (declaration.decision) {
+          // A decision state is the workflow's gate pill: its prompt, its answer once
+          // given, and a Decide button while this run waits on it.
+          const run: DecisionRun | undefined = machine.decisions?.[name];
+          const open = () => {
             setMachineSelected(name);
             machine.onOpenState?.(name);
+            machine.onOpenDecision?.(name);
+          };
+          return {
+            id: name,
+            type: "decisionGate",
+            selected: name === machineSelected,
+            className: highlight?.state === name ? "timeline-highlight" : undefined,
+            zIndex: 10,
+            position: positions[name],
+            measured: nodeMeasurements.get(name),
+            data: {
+              label: name,
+              spec: decisionSpec(declaration.decision.wait),
+              run,
+              status: current ? machine.status : undefined,
+              onDecide:
+                current && run?.status === "waiting" && machine.onOpenDecision
+                  ? () => machine.onOpenDecision!(name)
+                  : undefined,
+              onOpen: machine.onOpenState || machine.onOpenDecision ? open : undefined,
+              inspectionDisabled,
+              machineState: true,
+            },
+          };
+        }
+        return {
+          id: name,
+          type: "workflow",
+          selected: name === machineSelected,
+          className: highlight?.state === name ? "timeline-highlight" : undefined,
+          position: positions[name],
+          measured: nodeMeasurements.get(name),
+          data: {
+            label: name,
+            machineState: true,
+            nodeType: declaration.final
+              ? "final state"
+              : name === spec.initial
+                ? "initial state"
+                : "state",
+            isAgent: false,
+            isClaude: false,
+            isClassifier: false,
+            current,
+            status: current ? machine.status : undefined,
+            instructionLine: [
+              !rows && declaration.work ? `work ${declaration.work}` : "",
+              declaration.defer.length > 0 ? `defers ${declaration.defer.join(", ")}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            hookRows: rows ? machineHookRows(declaration) : undefined,
+            nextTick: current && machine.nextTick != null ? machine.nextTick : undefined,
+            descriptionsExpanded,
+            onOpen: () => {
+              setMachineSelected(name);
+              machine.onOpenState?.(name);
+            },
+            inspectionDisabled,
           },
-          inspectionDisabled,
-        },
-      };
-    });
+        };
+      },
+    );
     const arcs: Edge<MachineArcData, "machine">[] = links.map((link) => ({
       ...link,
       data: {
@@ -1970,7 +2092,13 @@ function GraphCanvasView({
               if (!instance) return;
               const zoom = instance.getZoom();
               userMoved.current = true;
-              void instance.fitView({ nodes: [{ id: node.id }], minZoom: zoom, maxZoom: Math.max(zoom, NODE_FOCUS_ZOOM), padding: 0, duration: 300 });
+              void instance.fitView({
+                nodes: [{ id: node.id }],
+                minZoom: zoom,
+                maxZoom: Math.max(zoom, NODE_FOCUS_ZOOM),
+                padding: 0,
+                duration: 300,
+              });
             }}
             nodesDraggable={false}
             nodesConnectable={false}
