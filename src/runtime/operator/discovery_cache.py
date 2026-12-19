@@ -27,7 +27,7 @@ from .source import iter_source_paths
 
 logger = logging.getLogger(__name__)
 
-_CACHE_SCHEMA_VERSION = 23
+_CACHE_SCHEMA_VERSION = 24
 
 
 class _CacheModel(BaseModel):
@@ -226,7 +226,7 @@ class _SourceStamp(_CacheModel):
 
 
 class _CacheDocument(_CacheModel):
-    schema_version: Literal[23]
+    schema_version: Literal[24]
     environment: str
     roots: tuple[_CachedRoot, ...]
     watch_roots: tuple[str, ...]

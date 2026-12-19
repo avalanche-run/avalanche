@@ -42,6 +42,7 @@ from .workflow_metadata import (
     agent_declarations_for_workflow,
     input_declaration_for_workflow,
     integration_declarations_for_workflow,
+    machine_source_code_for_workflow,
     map_specs_for_workflow,
     node_docstring_lines_for_workflow,
     node_source_code_for_workflow,
@@ -232,7 +233,9 @@ def workflow_to_info(
     agent_declarations = agent_declarations_for_workflow(workflow, node_ids)
     agent_node_ids = list(agent_declarations)
     standard_step_docstring_lines = node_docstring_lines_for_workflow(workflow, node_ids)
-    node_source_code = node_source_code_for_workflow(workflow, node_ids)
+    node_source_code = node_source_code_for_workflow(
+        workflow, node_ids
+    ) | machine_source_code_for_workflow(workflow)
     return WorkflowInfo(
         machine_spec_json=workflow.machine_spec.model_dump_json()
         if workflow.machine_spec is not None

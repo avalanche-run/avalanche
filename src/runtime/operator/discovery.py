@@ -45,6 +45,7 @@ from .workflow_metadata import (
     agent_declarations_for_workflow,
     input_declaration_for_workflow,
     integration_declarations_for_workflow,
+    machine_source_code_for_workflow,
     map_specs_for_workflow,
     node_docstring_lines_for_workflow,
     node_source_code_for_workflow,
@@ -666,7 +667,9 @@ def _descriptor_to_dict(
 ) -> dict[str, Any]:
     node_ids = workflow._topological_sort()
     standard_step_docstring_lines = node_docstring_lines_for_workflow(workflow, node_ids)
-    node_source_code = node_source_code_for_workflow(workflow, node_ids)
+    node_source_code = node_source_code_for_workflow(
+        workflow, node_ids
+    ) | machine_source_code_for_workflow(workflow)
     agent_declarations = agent_declarations_for_workflow(workflow, node_ids)
     integration_declarations = integration_declarations_for_workflow(workflow, node_ids)
     classifier_metadata_json: list[list[str]] = []

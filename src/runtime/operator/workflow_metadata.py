@@ -8,9 +8,10 @@ import textwrap
 from pydantic import BaseModel, ConfigDict, JsonValue
 
 from avalanche.agent.declaration import AgentDeclaration
-from avalanche.dag import MapFuture, NodeFuture, NodeType, Workflow, run_input_parameters
+from avalanche.dag import MapFuture, Node, NodeFuture, NodeType, Workflow, run_input_parameters
 from avalanche.input_ref import InputRef
 from avalanche.integrations import StepIntegrations, step_integration_declarations
+from avalanche.machine import _MachineWorkflow
 from avalanche.mapping import MapSpec
 from avalanche.runtime import BaseInput
 
@@ -140,3 +141,24 @@ def node_source_code_for_workflow(workflow: Workflow, node_ids: list[str]) -> di
         if source_code:
             source_by_node[node_id] = source_code
     return source_by_node
+
+
+def machine_source_code_for_workflow(workflow: Workflow) -> dict[str, str]:
+    """Return the source of each machine hook's step or workflow, as ``work:<name>``.
+
+    A machine has no steps of its own; its states' side panel shows the code each
+    hook runs. Empty for a workflow that is not a machine.
+    """
+    if not isinstance(workflow, _MachineWorkflow):
+        return {}
+    sources: dict[str, str] = {}
+    for name, hook in workflow.work_hooks.items():
+        try:
+            source = textwrap.dedent(
+                inspect.getsource(hook.fn if isinstance(hook, Node) else hook)
+            ).rstrip()
+        except (OSError, TypeError):
+            continue
+        if source:
+            sources[f"work:{name}"] = source
+    return sources

@@ -412,6 +412,9 @@ class MachineDiscoveryWarning(UserWarning):
 
 
 class _MachineWorkflow(Workflow):
+    # Each work graph's hook as written (a step or a workflow builder), by work name.
+    work_hooks: dict[str, Node | Callable[[], Workflow]]
+
     def run(self, *args, **kwargs):
         raise RuntimeError(
             "machine execution requires a machine-capable host; use machine.test locally"
@@ -597,6 +600,7 @@ class Machine:
             webhook=self.webhook,
         )
         result.machine_spec = spec
+        result.work_hooks = {work.name: hook for hook, work in captured_work.items()}
         self.works, self.payloads, self.decisions = works, payloads, decisions
         self._definition = result
         return result

@@ -1059,7 +1059,11 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
                 grpc.StatusCode.NOT_FOUND,
                 f"Workflow {request.workflow_selector!r} not found",
             )
-        if request.node_id not in workflow.node_ids:
+        # A machine has no steps of its own; its hooks' sources are keyed `work:<name>`.
+        if (
+            request.node_id not in workflow.node_ids
+            and request.node_id not in workflow.node_source_code
+        ):
             context.abort(
                 grpc.StatusCode.NOT_FOUND,
                 f"Node {request.node_id!r} not found in workflow {request.workflow_selector!r}",
