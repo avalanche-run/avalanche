@@ -119,6 +119,11 @@ export interface WorkflowWorkspaceProps {
   currentRowAction?: { label: string; onClick: () => void };
   /** Render the pinned current row on the Overview tab. Default true; false hides it on every tab. */
   showCurrentRow?: boolean;
+  /**
+   * With no run selected (Current), select each run that arrives and follow it. Default true;
+   * false keeps the page where it is, for a host whose Current row shows a definition.
+   */
+  followArrivals?: boolean;
   /** Enables Overview | Deployments tabs; omitted: the stock runs-only timeline. */
   deployments?: WorkspaceDeployments;
   /** Controlled timeline tab when set; otherwise internal state starts at "runs". */
@@ -169,6 +174,7 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   | "currentSelected"
   | "currentRowAction"
   | "showCurrentRow"
+  | "followArrivals"
   | "deployments"
   | "timelineView"
   | "onTimelineViewChange"
@@ -285,6 +291,7 @@ export function WorkflowWorkspaceSurface({
   currentSelected,
   currentRowAction,
   showCurrentRow,
+  followArrivals = true,
   deployments,
   timelineView,
   onTimelineViewChange,
@@ -353,20 +360,23 @@ export function WorkflowWorkspaceSurface({
       current.observedRunId = selectedRunId;
       current.latestRunId = latestRunId;
       current.awaitingStartedRunId = undefined;
-      current.following = selectedRunId !== undefined && selectedRunId === latestRunId;
+      current.following = false;
       current.pendingSelection = undefined;
     } else if (current.observedRunId !== selectedRunId) {
       if (!current.pendingSelection || current.pendingSelection.runId !== selectedRunId) {
-        // A host route change, rather than a selection made by this workspace.
-        current.following = selectedRunId !== undefined && selectedRunId === latestRunId;
+        // A host route change, rather than a selection made by this workspace: it pins.
+        current.following = false;
         current.awaitingStartedRunId = undefined;
       }
       current.observedRunId = selectedRunId;
       current.pendingSelection = undefined;
     }
     if (state.connection !== "live") return;
-    // Current follows arrivals, not the history already present when it was opened.
+    // Only Current follows arrivals, and only when the host asks for it (followArrivals):
+    // a run that arrives never moves a page showing a definition or a picked run. Current
+    // follows arrivals, not the history already present when it was opened.
     if (
+      followArrivals &&
       selectedRunId === undefined &&
       timelineView !== "deployments" &&
       !current.pendingSelection &&
@@ -376,14 +386,16 @@ export function WorkflowWorkspaceSurface({
       current.following = true;
     }
     current.latestRunId = latestRunId;
-    // The start response can precede its creation event. Do not jump back to the
-    // previous latest run while waiting for the started run to enter the timeline.
+    // A run started from this page is selected once it enters the timeline (the start
+    // response can precede its creation event); it does not start following.
+    let startedRunId: string | undefined;
     if (current.awaitingStartedRunId && state.runs[current.awaitingStartedRunId]) {
-      current.following = true;
+      startedRunId = current.awaitingStartedRunId;
       current.awaitingStartedRunId = undefined;
     }
     const desiredRunId =
-      current.following && latestRunId !== undefined ? latestRunId : selectedRunId;
+      startedRunId ??
+      (current.following && latestRunId !== undefined ? latestRunId : selectedRunId);
     if (
       desiredRunId !== selectedRunId &&
       (!current.pendingSelection || current.pendingSelection.runId !== desiredRunId)
@@ -398,6 +410,7 @@ export function WorkflowWorkspaceSurface({
     onSelectRun,
     selectRun,
     selectedRunId,
+    followArrivals,
     state.connection,
     state.runs,
     state.selectedRunId,
@@ -410,13 +423,14 @@ export function WorkflowWorkspaceSurface({
       navigationGeneration.current += 1;
       selection.current.pendingSelection =
         selection.current.observedRunId === runId ? undefined : { runId };
-      selection.current.following = runId !== undefined && runId === latestRunId;
+      // Picking a run pins it, the newest included; Current (no run) follows.
+      selection.current.following = false;
       selection.current.awaitingStartedRunId = started ? runId : undefined;
       if (nodeId === undefined) onSelectRun(runId);
       else onSelectRun(runId, nodeId);
       void selectRun(runId);
     },
-    [latestRunId, onSelectRun, selectRun],
+    [onSelectRun, selectRun],
   );
   const openReusedSource = useCallback(
     (runId: string, nodeId: string) => {
@@ -1873,6 +1887,7 @@ export function WorkflowWorkspace({
   currentSelected,
   currentRowAction,
   showCurrentRow,
+  followArrivals = true,
   deployments,
   timelineView,
   onTimelineViewChange,
@@ -1957,6 +1972,7 @@ export function WorkflowWorkspace({
         currentSelected={currentSelected}
         currentRowAction={currentRowAction}
         showCurrentRow={showCurrentRow}
+        followArrivals={followArrivals}
         deployments={deployments}
         timelineView={timelineView}
         onTimelineViewChange={onTimelineViewChange}

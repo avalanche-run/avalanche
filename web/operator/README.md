@@ -90,9 +90,11 @@ pin control (see [Integrations](#integrations)).
 Both hosts share one workspace with an optional selected run. With no run selected,
 nodes expose their available definitions, without execution badges or logs. Selecting
 a run uses its immutable topology, status, durations, and collapsible logs. Selecting
-the newest run enables following newly created runs; selecting an older run pins it.
-**Current** shows the workflow definition until a new run arrives, then selects
-that run and follows subsequent arrivals, including runs discovered on reconnect.
+any run, the newest included, pins it: a run that arrives later never changes the
+selection. **Current** is the one way to follow: it shows the workflow definition until
+a new run arrives, then selects that run and follows subsequent arrivals, including runs
+discovered on reconnect. A host whose Current row shows a definition instead passes
+`followArrivals={false}`, as Delta's console does: its pages never follow arrivals.
 Existing history is not selected when opening Current. The current
 graph and inspector stay visible while another run snapshot loads. The inspected
 node stays selected when its ID exists in the destination topology.

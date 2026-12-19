@@ -757,7 +757,7 @@ describe("operator workflows", () => {
     ).toHaveLength(2);
   });
 
-  it("keeps following after starting a run before its creation event arrives", async () => {
+  it("selects a run started before its creation event arrives, and keeps it when another arrives", async () => {
     const publishStarted = Promise.withResolvers<void>();
     const publishNext = Promise.withResolvers<void>();
     const third = RunSummaryMsg.create({ ...summary, runId: "run-3", createdSequence: "3" });
@@ -798,11 +798,13 @@ describe("operator workflows", () => {
       "true",
     );
     act(() => publishNext.resolve());
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /run-3,/ })).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      ),
+    expect(await screen.findByRole("button", { name: /run-3,/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: /run-2,/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
   });
 
@@ -1187,7 +1189,7 @@ describe.each(["hosted", "local"] as const)("%s shared workspace", (host) => {
     );
   });
 
-  it("follows an explicitly selected latest run through bursts and baselines, but keeps an older run pinned", async () => {
+  it("keeps a selected run pinned, the latest included, through bursts and baselines", async () => {
     const ready = Promise.withResolvers<void>();
     const thirdArrives = Promise.withResolvers<void>();
     const fourthArrives = Promise.withResolvers<void>();
@@ -1276,9 +1278,13 @@ describe.each(["hosted", "local"] as const)("%s shared workspace", (host) => {
       cursor = 2;
       thirdArrives.resolve();
     });
-    await screen.findByRole("button", { name: "Inspect Snapshot run-3" });
+    expect(await screen.findByRole("button", { name: /run-3,/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     act(() => staleSnapshot.resolve(snapshot(secondSummary)));
-    expect(screen.getByRole("button", { name: /run-3,/ })).toHaveAttribute(
+    await screen.findByRole("button", { name: "Inspect Snapshot run-2" });
+    expect(screen.getByRole("button", { name: /run-2,/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -1312,11 +1318,12 @@ describe.each(["hosted", "local"] as const)("%s shared workspace", (host) => {
       cursor = 5;
       sixthArrives.resolve();
     });
-    await screen.findByRole("button", { name: "Inspect Snapshot run-6" });
-    expect(screen.getByRole("button", { name: /run-6,/ })).toHaveAttribute(
+    await screen.findByRole("button", { name: /run-6,/ });
+    expect(screen.getByRole("button", { name: /run-5,/ })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    expect(screen.getByRole("button", { name: "Inspect Snapshot run-5" })).toBeVisible();
   });
 
   it("opens static nodes without selecting a run or loading runtime data", async () => {
