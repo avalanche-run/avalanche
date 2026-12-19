@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: the skill's `delta` CLI reference and cloud guide show agents the device
+  sign-in: `delta login` prints a page and a code that a person approves.
 - Removed (breaking): `ava.decision` and `ava.decision.map` no longer take
   `approvers=` or `assignees=`; passing either is a `TypeError`. Remove them
   from your workflows. `approvers` compared names with the operator's OS

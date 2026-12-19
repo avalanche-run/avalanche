@@ -28,13 +28,14 @@ Every command and flag is in [../reference/delta-cli.md](../reference/delta-cli.
 
 | Command | Meaning |
 | --- | --- |
-| `delta login` | Opens a browser and waits for the callback on loopback port 8400. A person must complete it. |
+| `delta login` | In a terminal, opens a browser. With no terminal (an agent), prints `https://cloud.avalanche.run/device` and a code, and waits up to 15 minutes for a person to approve it there. |
+| `delta login --start`, `delta login --finish` | The same code sign-in in two calls, for an agent whose commands time out. |
 | `delta login --no-browser` | Prints a sign-in URL and waits for a pasted response. Automatic over SSH or without a display. |
 | `delta auth status`, `delta auth whoami` | Show the sign-in state and the account. |
 | `delta logout` | Sign out. |
 | `DELTA_TOKEN=...` or `--token` | A bearer token for automation, instead of a login. |
 
-An agent cannot complete `delta login`. Ask the user to sign in, or to provide `DELTA_TOKEN`.
+An agent signs in with `delta login`: show the person the printed page and code, ask them to open it in a browser signed in to Avalanche Cloud, check the code and approve, and keep the command running until it prints `Signed in as ...`. If your commands time out first, run `delta login --start`, relay the page and code, then `delta login --finish` (re-run it after a timeout).
 
 ### Organization, project, deployment, flow
 
@@ -193,7 +194,7 @@ All of these accept `--json`, `--org`, `--project`, `--api-url`, `--token`.
 A project that already runs under `ava dev`, deployed and run once:
 
 ```bash
-uv run delta login                       # done by a person, once
+uv run delta login                       # prints a page and code; a person approves
 uv lock && uv sync
 uv run delta init                        # creates the project and delta.toml; commit it
 printf '%s' "$OPENAI_API_KEY" | uv run delta env set OPENAI_API_KEY --secret
@@ -263,8 +264,8 @@ exclude-dependencies = ["litellm"]
 - `delta deploy` never renames a project and never creates one silently. In automation pass
   `--project ID` (find it with `delta projects list`).
 - A run addresses the flow slug, not the Python name: `delta runs start price-orders`.
-- Do not run `delta login` yourself; it needs a person. Without a session and without
-  `DELTA_TOKEN`, stop and ask the user.
+- Sign in with `delta login` and relay its page and code to the person; never ask for a
+  password or a token in chat.
 - Built-in integrations and named connections are not available on every account yet. See
   [integrations.md](../connect/integrations.md).
 

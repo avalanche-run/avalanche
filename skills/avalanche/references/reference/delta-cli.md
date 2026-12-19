@@ -8,7 +8,7 @@ Related: [Avalanche Cloud](../run/cloud.md), [templates and sharing](../run/temp
 
 ## Conventions
 
-- **Sign-in.** `delta login` opens the browser and stores credentials. For scripts, pass a token with `--token` or `DELTA_TOKEN` instead. A token is never read from a config file.
+- **Sign-in.** `delta login` opens the browser and stores credentials; with no terminal (a coding agent) it prints a page and a code for a person to approve. For scripts, pass a token with `--token` or `DELTA_TOKEN` instead. A token is never read from a config file.
 - **Project binding.** `delta init` (or the first `delta deploy`, after a person confirms creation at a terminal) writes `delta.toml` at the project root. Commands run inside that folder use its organization and project.
 - **Where a setting comes from**, first match wins: the flag, the environment variable, `delta.toml`, the user config file `~/.config/trampoline-ai/delta/config.toml`, the default.
 
@@ -72,7 +72,7 @@ Names for run variables must be uppercase. Names starting with `DELTA_`, and int
 
 ### `delta login`
 
-Sign in to Avalanche Cloud in the browser and store the credentials for later commands. Same as `delta auth login`.
+Sign in to Avalanche Cloud and store the credentials for later commands. Same as `delta auth login`. In a terminal it opens the browser. With no terminal (a coding agent, CI), or with `--device`, it signs in with a code: it prints `https://cloud.avalanche.run/device` and a code such as `WDJB-MJHT`, then waits up to 15 minutes while a person opens the page, signed in to the console, checks the code and approves.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -81,13 +81,20 @@ Sign in to Avalanche Cloud in the browser and store the credentials for later co
 | `--scopes SCOPES` | none | OAuth scopes to request. Defaults to profile email offline_access. |
 | `--no-browser` | off | Print the sign-in URL and wait for the pasted Console response instead of opening a browser. Automatic over SSH or without a display. |
 | `--manual-callback` | off | Deprecated alias of `--no-browser`. |
+| `--device` | off | Sign in with a code approved in the console, even in a terminal. Automatic with no terminal. |
+| `--start` | off | Start a code sign-in, print the page and code, and exit; finish with `--finish`. |
+| `--finish` | off | Wait for the approval of the sign-in `--start` began; re-run it if a call times out. |
+| `--json` | off | With `--start`: print the code, both URLs and the expiry as JSON. |
 | `--timeout TIMEOUT` | `300` | Seconds to wait for the loopback browser callback. |
 | `--callback-port CALLBACK_PORT` | `8400` | Loopback callback port; `0` for a random port. |
 
 ```bash
 delta login
 delta login --no-browser
+delta login --start --json && delta login --finish   # an agent whose calls time out
 ```
+
+An agent runs `delta login`, shows the person the printed page and code, and waits. Nothing comes back through the chat: the CLI is signed in once the person approves. A denied or expired code exits 1; run `delta login` again for a new code.
 
 ### `delta logout`
 
@@ -115,6 +122,10 @@ Sign in. Also spelled `delta auth signin` and `delta auth sign-in`.
 | `--no-browser` | off | Print the sign-in URL and wait for the pasted Console response instead of opening a browser. Automatic over SSH or without a display. |
 | `--manual-callback` | off | Deprecated alias of `--no-browser`. |
 | `--timeout TIMEOUT` | `300` | Seconds to wait for the loopback browser callback. |
+| `--device` | off | Sign in with a code approved in the console, even in a terminal. Automatic with no terminal. |
+| `--start` | off | Start a code sign-in, print the page and code, and exit; finish with `--finish`. |
+| `--finish` | off | Wait for the approval of the sign-in `--start` began. |
+| `--json` | off | With `--start`: print the code, both URLs and the expiry as JSON. |
 | `--callback-port CALLBACK_PORT` | `8400` | Loopback callback port. Defaults to 8400; use 0 for a random port. |
 
 ```bash
