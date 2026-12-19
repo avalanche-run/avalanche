@@ -656,14 +656,17 @@ describe("run timeline in the bottom pane", () => {
     const { container } = renderRun(machineApi(), machineFlow.workflowId, "run-m");
     await waitFor(() => expect(events()).toContain("e2:enter"));
     const tabs = () =>
-      screen.getAllByRole("tab").map((tab) => ({
-        text: tab.textContent,
-        // Width classes, without the selected tab's colors.
-        className: tab.className.replace(
-          /border-(acid|transparent) text-(ink|secondary)( hover:text-ink)?/,
-          "",
-        ),
-      }));
+      // The run pane's own tabs (a state's side panel has tabs of its own).
+      within(screen.getByRole("tablist", { name: "Run pane" }))
+        .getAllByRole("tab")
+        .map((tab) => ({
+          text: tab.textContent,
+          // Width classes, without the selected tab's colors.
+          className: tab.className.replace(
+            /border-(acid|transparent) text-(ink|secondary)( hover:text-ink)?/,
+            "",
+          ),
+        }));
     const chip = () => container.querySelector(".run-pane-scope-chip")!;
     const initial = tabs();
     expect(initial.map((tab) => tab.text)).toEqual(["Logs", "Timeline"]);

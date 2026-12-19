@@ -1,5 +1,5 @@
 import { capText } from "./capText";
-import type { HookRun, MachineStateEntry } from "./machine";
+import type { HookRun, MachineStateEntry, MachineTransition } from "./machine";
 import {
   type CSSProperties,
   type ReactNode,
@@ -27,8 +27,10 @@ import {
   useMachineStateEntryDetails,
   useRunWaits,
 } from "./MachineWorkspace";
-import type { MachineGraphView } from "./machineGraph";
+import { machineStateWait, type MachineGraphView } from "./machineGraph";
 import { GraphCanvas, type CanvasReserve } from "./GraphCanvas";
+import { MachineStatePanel } from "./MachineStatePanel";
+import { machineHookWorkflows } from "./machineWorkflows";
 import { Inspector } from "./Inspector";
 import { RerunDialog } from "./RerunDialog";
 import { canRerunRun, type RerunRequest } from "./rerun";
@@ -167,6 +169,11 @@ export interface WorkflowWorkspaceProps {
    */
   onOpenRun?: (runId: string, workflowId: string) => void;
   /**
+   * Opens another workflow's page: a hook's workflow, linked from a state machine's
+   * state. Omitted: hook workflows are named, not linked.
+   */
+  onOpenWorkflow?: (workflowId: string) => void;
+  /**
    * Shows the host's integrations screen, on one integration when named. With
    * it, a step that failed for a missing account links to that screen.
    */
@@ -187,6 +194,7 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   | "deployments"
   | "timelineView"
   | "onTimelineViewChange"
+  | "onOpenWorkflow"
 > {
   api: OperatorApi;
   state: OperatorProjection;
@@ -227,6 +235,7 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
 /** Both hosts share selection policy, graph, run controls, and the inspector column. */
 /** Room left under the floating timeline for the canvas controls (zoom, fit, orientation). */
 const TIMELINE_CONTROLS_CLEARANCE = 210;
+const EMPTY_TRANSITIONS: MachineTransition[] = [];
 const TIMELINE_MIN_HEIGHT = 160;
 /**
  * Below this canvas width a run page folds the floating runs panel to a one-line
@@ -306,6 +315,7 @@ export function WorkflowWorkspaceSurface({
   onTimelineViewChange,
   layoutStorageKey,
   onOpenRun,
+  onOpenWorkflow,
 }: WorkflowWorkspaceSurfaceProps) {
   const [inspectedNode, setInspectedNode] = useState(initialNodeId);
   const [rerunStep, setRerunStep] = useState<{ runId: string; nodeId: string; slug: string }>();
@@ -750,6 +760,7 @@ export function WorkflowWorkspaceSurface({
   const openSend = useCallback(() => {
     setInspectedNode(undefined);
     setDecisionState(undefined);
+    setStatePanel(undefined);
     setSendFor(machineRunId);
   }, [machineRunId]);
   const selectStateEntry = useCallback(
@@ -788,25 +799,61 @@ export function WorkflowWorkspaceSurface({
     (state: string) => {
       setInspectedNode(undefined);
       setSendFor(undefined);
+      setStatePanel(undefined);
       setDecisionState({ scope: decisionScope, state });
     },
     [decisionScope],
   );
+  // A state's side panel, opened from its card, on the definition or a run.
+  const [statePanel, setStatePanel] = useState<{ scope: string; state: string }>();
+  const panelState = statePanel?.scope === decisionScope ? statePanel.state : undefined;
   const openMachineState = useCallback(
     (state: string) => {
+      setInspectedNode(undefined);
+      setSendFor(undefined);
       setDecisionState(undefined);
+      setStatePanel({ scope: decisionScope, state });
       if (!machineRunId) return;
       setStateSelection({ runId: machineRunId, state });
       setRunPaneTab("timeline");
       setLogExpanded(true);
     },
-    [machineRunId, setLogExpanded, setRunPaneTab],
+    [decisionScope, machineRunId, setLogExpanded, setRunPaneTab],
   );
+  // A transition card opens its target as the graph does: a decision state opens its gate's panel.
+  const openStateFromPanel = useCallback(
+    (state: string) => {
+      openMachineState(state);
+      if (shownMachineSpec?.states[state]?.decision) openDecisionState(state);
+    },
+    [openDecisionState, openMachineState, shownMachineSpec],
+  );
+  const closeStatePanel = useCallback(() => {
+    setStatePanel(undefined);
+    setStateSelection(undefined);
+  }, []);
   const clearGraphSelection = useCallback(() => {
     setInspectedNode(undefined);
     setStateSelection(undefined);
     setDecisionState(undefined);
+    setStatePanel(undefined);
   }, []);
+  // Hook links: the catalog workflow each hook runs opens its own page.
+  const catalogFlows = state.catalog?.workflows;
+  const hookWorkflows = useMemo(
+    () =>
+      workflow?.machineSpec && catalogFlows
+        ? machineHookWorkflows(workflow, catalogFlows)
+        : undefined,
+    [catalogFlows, workflow],
+  );
+  const openHookWork = useCallback(
+    (work: string) => {
+      const target = hookWorkflows?.get(work);
+      return target && onOpenWorkflow ? () => onOpenWorkflow(target.workflowId) : undefined;
+    },
+    [hookWorkflows, onOpenWorkflow],
+  );
   const machineState = machineInstance?.state;
   const machineStatus = machineInstance?.status;
   const machineDue = machineInstance?.due;
@@ -834,6 +881,15 @@ export function WorkflowWorkspaceSurface({
       ),
     [machineDecisionCards],
   );
+  // What the current state waits for, said as the runs list says WAITING.
+  const runWaitingOn =
+    selectedRunId !== undefined ? state.runs[selectedRunId]?.waitingOn : undefined;
+  const machineWait = useMemo(
+    () => machineStateWait(machineInstance, runStatusValue, runWaitingOn, waitCards),
+    [machineInstance, runStatusValue, runWaitingOn, waitCards],
+  );
+  const selectedDecisionState =
+    decisionState?.scope === decisionScope ? decisionState.state : undefined;
   const machineView = useMemo<MachineGraphView | undefined>(
     () =>
       shownMachineSpec
@@ -841,10 +897,12 @@ export function WorkflowWorkspaceSurface({
             spec: shownMachineSpec,
             state: machineState,
             status: machineStatus,
+            wait: machineWait,
             due: machineDue,
             nextTick: machineNextTick,
-            onOpenState: machineRunId ? openMachineState : undefined,
-            selected: stateFilter,
+            onOpenState: openMachineState,
+            selected: stateFilter ?? panelState ?? selectedDecisionState,
+            onOpenWork: openHookWork,
             decisions: machineDecisions,
             onOpenDecision: openDecisionState,
           }
@@ -854,10 +912,13 @@ export function WorkflowWorkspaceSurface({
       openDecisionState,
       machineDue,
       machineNextTick,
-      machineRunId,
       machineState,
       machineStatus,
+      machineWait,
+      openHookWork,
       openMachineState,
+      panelState,
+      selectedDecisionState,
       shownMachineSpec,
       stateFilter,
     ],
@@ -896,16 +957,21 @@ export function WorkflowWorkspaceSurface({
     inspectedNode && inspectedNodeAvailable && !requestingRun && (!historical || run),
   );
   // A machine run's send form opens in the side panel, like the run input form.
-  const panelDecisionState =
-    decisionState?.scope === decisionScope ? decisionState.state : undefined;
+  const panelDecisionState = selectedDecisionState;
   const panelDecision =
     panelDecisionState !== undefined
       ? shownMachineSpec?.states[panelDecisionState]?.decision
       : undefined;
   const decisionStateOpen =
     panelDecision !== undefined && !nodeInspectorOpen && (!machineRunId || run !== undefined);
+  const statePanelOpen =
+    panelState !== undefined &&
+    !decisionStateOpen &&
+    !nodeInspectorOpen &&
+    shownMachineSpec !== undefined &&
+    (!machineRunId || run !== undefined);
   const inspectorOpen =
-    nodeInspectorOpen || (sendOpen && run !== undefined) || decisionStateOpen;
+    nodeInspectorOpen || (sendOpen && run !== undefined) || decisionStateOpen || statePanelOpen;
   const displayedRunId = run?.summary?.runId;
   // The run timeline: one chronological list of the run's events, the same for
   // flow and machine runs, in the bottom pane beside Logs.
@@ -1040,7 +1106,9 @@ export function WorkflowWorkspaceSurface({
         ? {
             label: filterLabel,
             onClear: () => {
+              // The state's graph selection and its side panel go with the scope.
               setStateSelection(undefined);
+              setStatePanel(undefined);
               if (filterNode !== undefined) setInspectedNode(undefined);
             },
           }
@@ -1919,7 +1987,7 @@ export function WorkflowWorkspaceSurface({
                   }
                   onClose={nodeInspectorOpen ? closePanel : () => setDecisionState(undefined)}
                 />
-              ) : nodeInspectorOpen || !machineRunId ? (
+              ) : nodeInspectorOpen || (!machineRunId && !statePanelOpen) ? (
                 <Inspector
                   api={stateEntryRun ? api : runApi}
                   embedded
@@ -1954,7 +2022,7 @@ export function WorkflowWorkspaceSurface({
                   }
                   onOpenReusedSource={openReusedSource}
                 />
-              ) : (
+              ) : sendOpen && machineRunId ? (
                 <MachineSendPanel
                   key={machineRunId}
                   api={api}
@@ -1968,7 +2036,36 @@ export function WorkflowWorkspaceSurface({
                     machineHistory.refresh();
                   }}
                 />
-              )}
+              ) : statePanelOpen && panelState !== undefined && workflow && shownMachineSpec ? (
+                <MachineStatePanel
+                  key={`${decisionScope}\0${panelState}`}
+                  api={api}
+                  machine={workflow}
+                  spec={shownMachineSpec}
+                  state={panelState}
+                  onOpenWork={openHookWork}
+                  onOpenState={openStateFromPanel}
+                  onClose={closeStatePanel}
+                  run={
+                    machineRunId && machineInstance
+                      ? {
+                          runId: machineRunId,
+                          instance: machineInstance,
+                          wait: machineWait,
+                          history: historyPage?.items ?? EMPTY_TRANSITIONS,
+                          live: runLive,
+                          refreshKey: `${machineInstance.entry}:${machineInstance.status}:${runRevision}`,
+                          facts: !runExpired,
+                          reactions: machineReactions && !runExpired,
+                          onOpenHookRun: (entry, hook) => {
+                            setRunPaneTab("logs");
+                            selectStateEntry(entry, hook);
+                          },
+                        }
+                      : undefined
+                  }
+                />
+              ) : null}
             </div>
           </>
         )}
@@ -2028,6 +2125,7 @@ export function WorkflowWorkspace({
   onTimelineViewChange,
   layoutStorageKey,
   onOpenRun,
+  onOpenWorkflow,
   onOpenIntegrations,
 }: WorkflowWorkspaceProps) {
   const { state, startRun, cancelRun, selectRun, setScheduleEnabled } =
@@ -2112,6 +2210,7 @@ export function WorkflowWorkspace({
         timelineView={timelineView}
         onTimelineViewChange={onTimelineViewChange}
         onOpenRun={onOpenRun}
+        onOpenWorkflow={onOpenWorkflow}
       />
     </IntegrationsProvider>
   );

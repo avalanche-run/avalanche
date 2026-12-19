@@ -836,8 +836,12 @@ def scenario(page, url: str, evidence: Path) -> dict:
     expect(waits.locator('[data-timeline-kind="wait-resolved"][data-entry="2"]')).to_have_count(
         1
     )
-    # Clicking a state on the machine graph filters the timeline to that state.
+    # Clicking a state on the machine graph filters the timeline to that state and
+    # opens the state's side panel in place of the send form.
     graph.get_by_role("button", name="Inspect review", exact=True).click()
+    state_panel = page.get_by_role("complementary", name="State review")
+    expect(state_panel.get_by_role("tab", name="History")).to_be_visible()
+    expect(send_panel).to_have_count(0)
     # The scope chip atop the bottom pane names the state and clears the filter.
     scope = page.locator('.run-log-pane .run-pane-scope-chip[data-scoped="true"]')
     expect(scope).to_contain_text("review")
@@ -850,6 +854,8 @@ def scenario(page, url: str, evidence: Path) -> dict:
     page.screenshot(path=str(evidence / "04b-state-filter.png"))
     scope.get_by_role("button").click()
     expect(scope).to_have_count(0)
+    expect(state_panel).to_have_count(0)
+    actions.get_by_role("button", name="Send event", exact=True).click()
 
     # The timer advances in the host without a click; the arc counts down too.
     send_panel.get_by_label("Event", exact=True).select_option("advance")

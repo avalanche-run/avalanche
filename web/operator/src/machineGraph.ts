@@ -1,5 +1,9 @@
 import type { DecisionRun } from "./decisionGate";
-import type { MachineReaction, MachineSpec, MachineState } from "./machine";
+import type { MachineInstance, MachineReaction, MachineSpec, MachineState } from "./machine";
+import { machineHeld } from "./machine";
+import type { WaitKind } from "./RunStatusBadge";
+import type { WaitCard } from "./RunWaitPanel";
+import type { WaitingOn } from "./runStatus";
 import { DEFAULT_NODE_SIZE } from "./graphLayout";
 import type { GraphOrientation } from "./useGraphOrientation";
 
@@ -10,6 +14,8 @@ export interface MachineGraphView {
   state?: string | null;
   /** Run status, shown on the current state's card. */
   status?: string;
+  /** What the current state waits for, when the run waits (not running work). */
+  wait?: StateWait;
   /** Each decision state's latest entry in this run, by state name; absent in a definition. */
   decisions?: Record<string, DecisionRun>;
   /**
@@ -21,13 +27,15 @@ export interface MachineGraphView {
   due?: number | null;
   /** Absolute Unix seconds of the current state's next tick, when it has one. */
   nextTick?: number | null;
-  /** Opens a state's latest state entry; omitted for a definition. */
+  /** Opens a state: its side panel, and on a run page the state's timeline. */
   onOpenState?: (state: string) => void;
   /**
    * The state selected on a run page (what narrows its timeline). With `onOpenState`
    * the selection is the caller's, so clearing its filter or changing run clears it.
    */
   selected?: string;
+  /** Opens the catalog workflow a hook runs; undefined for a hook that is one step. */
+  onOpenWork?: (work: string) => (() => void) | undefined;
 }
 
 export type MachineArcKind = "forward" | "back" | "self";
@@ -248,15 +256,30 @@ export function reactionEvents(state: MachineState | undefined): string[] {
   );
 }
 
-/** The rows of a state's card: its entry hook, then its reactions, as written. */
-export function machineHookRows(state: MachineState): string[] {
+/** One hook of a state: its entry hook, a reaction, or its exit hook, as written. */
+export interface StateHook {
+  kind: "entry" | "reaction" | "exit";
+  /** The work graph it runs: a catalog workflow's name, or a single step's. */
+  work: string;
+  /** "on entry", "every 2 min", "cron 0 9 * * 1-5", "on comment", "on exit". */
+  trigger: string;
+  /** The reaction's position in the state's `reactions`. */
+  reaction?: number;
+}
+
+/** A state's hooks in card order: entry hook, reactions as written, exit hook. */
+export function stateHooks(state: MachineState): StateHook[] {
   return [
-    ...(state.work ? [`on entry: ${state.work}`] : []),
-    ...(state.reactions ?? []).flatMap((reaction) => {
+    ...(state.work ? [{ kind: "entry" as const, work: state.work, trigger: "on entry" }] : []),
+    ...(state.reactions ?? []).flatMap((reaction, index) => {
       const trigger = reactionTrigger(reaction);
-      return trigger ? [`${trigger}: ${reaction.work}`] : [];
+      return trigger
+        ? [{ kind: "reaction" as const, work: reaction.work, trigger, reaction: index }]
+        : [];
     }),
-    ...(state.exit_work ? [`on exit: ${state.exit_work}`] : []),
+    ...(state.exit_work
+      ? [{ kind: "exit" as const, work: state.exit_work, trigger: "on exit" }]
+      : []),
   ];
 }
 
@@ -678,4 +701,72 @@ export function machineArcHandles(
   return orientation === "horizontal"
     ? { sourceHandle: "source-bottom", targetHandle: "target-bottom" }
     : { sourceHandle: "source-right", targetHandle: "target-right" };
+}
+
+/** What a run's current state waits for, in the runs list's waiting language. */
+export interface StateWait {
+  /** The glyph and tone: a decision or a held run reads amber, like the runs list. */
+  kind: WaitKind;
+  /** "Waiting for approval", "Waiting for pr_opened or closed", "Interrupted". */
+  label: string;
+  /** More, for the side panel: the decision's prompt, or why the run is held. */
+  detail?: string;
+  /** A step of the state's entry work waits (its hook is parked, not running). */
+  inWork?: boolean;
+}
+
+/**
+ * The current state's wait, from what the page already reads: the instance (held
+ * reasons, accepted events, timer), the run's status and `waitingOn` counts, and its
+ * waits. Undefined while the state's work runs, and once the run has finished.
+ */
+export function machineStateWait(
+  instance: MachineInstance | undefined,
+  status: string | undefined,
+  waitingOn: WaitingOn | undefined,
+  waits: readonly WaitCard[],
+): StateWait | undefined {
+  if (!instance || instance.finished) return undefined;
+  const held = machineHeld(instance);
+  if (held) return { kind: "decision", label: held.title, detail: held.detail };
+  // The machine's own status says waiting between work (an event, a timer, the next
+  // tick); the run's says waiting when a step of the work is parked on a wait.
+  if (status !== "waiting" && instance.status !== "waiting") return undefined;
+  // A step of this entry's work parked on a wait (its node is `e<entry>.<step>`).
+  const open = waits.filter(
+    (card) => card.state === "waiting" && card.nodeId.startsWith(`e${instance.entry}.`),
+  );
+  // The run's counts also hold the machine's own wait for its events: only its
+  // decisions and child runs say a step of the work waits.
+  const [, decisions = 0, , runs = 0] = waitingOn ?? [];
+  const decision = open.find((card) => card.kind === "decision");
+  // A decision state waits on its own card: no work runs.
+  if (decision?.machineDecision)
+    return {
+      kind: "decision",
+      label: "Waiting for a decision",
+      detail: decision.prompt ?? undefined,
+    };
+  if (decision || decisions > 0)
+    return {
+      kind: "decision",
+      label: "Waiting for approval",
+      detail: decision?.prompt ?? undefined,
+      inWork: true,
+    };
+  if (open.some((card) => card.kind === "event"))
+    return { kind: "event", label: "Waiting for an event in a step", inWork: true };
+  if (runs > 0) return { kind: "run", label: "Waiting for a child run", inWork: true };
+  if (open.some((card) => card.kind === "sleep"))
+    return { kind: "sleep", label: "Sleeping in a step", inWork: true };
+  // No work runs: the state itself waits for an event, its timer or its next tick.
+  if (instance.accepts.length === 1)
+    return { kind: "event", label: `Waiting for ${instance.accepts[0]}` };
+  if (instance.accepts.length)
+    return {
+      kind: "event",
+      label: "Waiting for an event",
+      detail: `accepts ${instance.accepts.join(", ")}`,
+    };
+  return { kind: "sleep", label: instance.due != null ? "Waiting for its timer" : "Waiting" };
 }

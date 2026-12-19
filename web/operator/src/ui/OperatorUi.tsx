@@ -104,6 +104,11 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
     (runId: string, workflowId: string) => select({ kind: "run", workflowId, runId }),
     [select],
   );
+  // A hook's workflow, linked from a state machine's state: its page, as the sidebar opens it.
+  const openWorkflow = useCallback(
+    (workflowId: string) => select({ kind: "workflow", workflowId }),
+    [select],
+  );
   const explorerExpanded = explorerPinned || explorerHovered;
   const workspaceStyle = {
     "--workspace-explorer-width": `${explorerWidth}px`,
@@ -292,6 +297,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
                   selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
                   onSelectRun={selectWorkflowRun}
                   onOpenRun={openRun}
+                  onOpenWorkflow={openWorkflow}
                   selectRun={selectRun}
                   startRun={startRun}
                   cancelRun={cancelRun}

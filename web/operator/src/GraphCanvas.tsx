@@ -61,7 +61,7 @@ import {
 
 import {
   formatRemaining,
-  machineHookRows,
+  stateHooks,
   layoutMachine,
   machineArcHandles,
   machineArcPath,
@@ -193,9 +193,11 @@ interface CardData extends Record<string, unknown> {
   /** Keeps state identity visible even when task details are collapsed. */
   machineState?: boolean;
   /** A state's hooks and reactions, one row each (machines that declare reactions). */
-  hookRows?: string[];
+  hookRows?: { trigger: string; work: string; onOpenWork?: () => void }[];
   /** Absolute Unix seconds of the current state's next tick. */
   nextTick?: number;
+  /** What the current state waits for ("Waiting for approval"), when the run waits. */
+  waitLabel?: string;
   /** The run this start/call node started; opens that run's page. */
   childRun?: GraphChildRun;
   /** The integrations the step declares; absent when it declares none. */
@@ -413,6 +415,8 @@ const NODE_FOCUS_ZOOM = 1.5;
 // Keep state identity readable independently of the arc-label fit. A small
 // margin above 11 px avoids subpixel rounding below the readable screen size.
 const MIN_STATE_TEXT_PX = 11.25;
+/** A state's hook rows read smaller than its name, so the card stays light. */
+const HOOK_TEXT_PX = 8.5;
 
 export const NodeDuration = memo(
   ({
@@ -498,7 +502,8 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
   const stateColor =
     statusToneColor[
       waiting
-        ? data.waitKind === "decision"
+        ? // A machine's waiting state reads amber whatever it waits for.
+          data.waitKind === "decision" || data.machineState
           ? "warning"
           : "neutral"
         : stepTone({ status: state, errorCode: data.errorCode })
@@ -663,20 +668,61 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           </span>
         )}
       </header>
+      {data.waitLabel && (
+        <p
+          data-state-wait={data.waitKind}
+          className="node-state-wait m-0 self-stretch font-mono leading-[1.35] font-medium text-amber [overflow-wrap:anywhere]"
+          style={{ fontSize: `${Math.max(9, HOOK_TEXT_PX / zoom)}px` }}
+        >
+          {data.waitLabel}
+        </p>
+      )}
       {data.hookRows && (
-        // Part of what the state is, like its name: shown at every zoom, at a
-        // readable size, and never as arrows.
+        // Part of what the state is, like its name: shown at every zoom, smaller
+        // than the name, and never as arrows. Each row is a key (its trigger, small
+        // and muted) and a value (the work), in two aligned columns.
         <ul
-          className="node-hook-rows m-0 grid list-none gap-0.5 self-stretch p-0 font-mono leading-[1.35] text-secondary [overflow-wrap:anywhere]"
-          style={{ fontSize: `${Math.max(10, MIN_STATE_TEXT_PX / zoom)}px` }}
+          className="node-hook-rows m-0 list-none self-stretch p-0 font-mono leading-[1.35] text-secondary [overflow-wrap:anywhere]"
+          style={{
+            fontSize: `${Math.max(8, HOOK_TEXT_PX / zoom)}px`,
+            display: "grid",
+            gridTemplateColumns: "max-content minmax(0, 1fr)",
+            columnGap: "0.8em",
+            rowGap: "0.2em",
+            alignItems: "baseline",
+          }}
         >
           {data.hookRows.map((row) => (
-            <li key={row} data-hook-row>
-              {row}
+            // textContent stays "on entry: deploy" (the colon is visually hidden).
+            <li
+              key={`${row.trigger}:${row.work}`}
+              data-hook-row
+              style={{ display: "contents" }}
+            >
+              {/* Not uppercased: proofs read the trigger's innerText as declared (cron). */}
+              <span
+                className="text-muted"
+                style={{ fontSize: "0.85em", letterSpacing: "0.06em" }}
+              >
+                {row.trigger}
+                <span className="sr-only">:</span>
+              </span>{" "}
+              {row.onOpenWork ? (
+                <button
+                  type="button"
+                  className="nodrag nopan relative z-[3] min-w-0 cursor-pointer justify-self-start border-0 bg-transparent p-0 text-left font-[inherit] text-acid underline decoration-dotted underline-offset-2 hover:decoration-solid focus-visible:outline-2 focus-visible:outline-acid"
+                  title={`Open workflow ${row.work}`}
+                  onClick={row.onOpenWork}
+                >
+                  {row.work}
+                </button>
+              ) : (
+                <span className="min-w-0 text-ink">{row.work}</span>
+              )}
             </li>
           ))}
           {data.nextTick !== undefined && (
-            <li data-next-tick>
+            <li data-next-tick style={{ gridColumn: "1 / -1" }}>
               next tick
               <TimerRemaining due={data.nextTick} />
             </li>
@@ -1947,14 +1993,22 @@ function GraphCanvasView({
             isClaude: false,
             isClassifier: false,
             current,
-            status: current ? machine.status : undefined,
+            status: current ? (machine.wait ? "waiting" : machine.status) : undefined,
+            waitKind: current ? machine.wait?.kind : undefined,
+            waitLabel: current ? machine.wait?.label : undefined,
             instructionLine: [
               !rows && declaration.work ? `work ${declaration.work}` : "",
               declaration.defer.length > 0 ? `defers ${declaration.defer.join(", ")}` : "",
             ]
               .filter(Boolean)
               .join(" · "),
-            hookRows: rows ? machineHookRows(declaration) : undefined,
+            hookRows: rows
+              ? stateHooks(declaration).map(({ trigger, work }) => ({
+                  trigger,
+                  work,
+                  onOpenWork: machine.onOpenWork?.(work),
+                }))
+              : undefined,
             nextTick: current && machine.nextTick != null ? machine.nextTick : undefined,
             descriptionsExpanded,
             onOpen: () => {
