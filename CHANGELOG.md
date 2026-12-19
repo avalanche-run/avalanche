@@ -18,6 +18,9 @@
 - Fixed: the skill's state machine reference and the compatibility notes no
   longer say that Avalanche Cloud refuses a state with no entry hook, an exit
   hook or a reaction. It runs all three.
+- Fixed: the skill's state machine reference no longer says that retrying a
+  run from a state it visited is for the local operator only. On Avalanche
+  Cloud, `delta machine retry RUN_ID --from N` does the same.
 - Changed: the starter flow that `init` creates, and the docs and skill examples, use
   `openai/gpt-6.2-sol` instead of `openai/gpt-5.5`.
 - Changed: a run that arrives no longer moves the operator UI to it. A page showing a

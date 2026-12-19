@@ -424,8 +424,8 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - A machine cannot be rerun from a step. Retry an interrupted state entry; once the run failed or
   was cancelled, start its key again for a fresh run, or retry it from a state it visited with
   `ava run retry RUN_ID --from [ENTRY]` (a new run of the key entered with that state's data;
-  earlier runs stay readable by run ID, and sends by key reach the newest run). Local operator
-  only for now.
+  earlier runs stay readable by run ID, and sends by key reach the newest run). On Avalanche
+  Cloud, `delta machine retry RUN_ID --from N` does the same.
 - A step of a state's entry work that fails after its retries fails the run with that step's error
   (`ava run show` reports `failed`). `ava run retry RUN_ID --entry` refuses a failed run; it only
   retries an entry interrupted by an operator restart or code that would not load.
