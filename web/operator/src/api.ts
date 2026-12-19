@@ -1572,12 +1572,20 @@ export class GrpcWebOperatorApi implements OperatorApi {
     );
   }
 
+  /**
+   * The same page re-issued later still matches when only its cursor's retained floor
+   * differs: an operator names a re-read snapshot's pages by their as-of sequence,
+   * while the floor follows its bounded update history.
+   */
   private sameContinuation(left: ContinuationRefV2, right: ContinuationRefV2): boolean {
     if (!left.cursor || !right.cursor) return false;
     return (
       left.scopeRef?.reference === right.scopeRef?.reference &&
       left.continuationId === right.continuationId &&
-      this.sameCursor(left.cursor, right.cursor)
+      this.sameCursor(
+        { ...left.cursor, retainedFloorEventUlid: right.cursor.retainedFloorEventUlid },
+        right.cursor,
+      )
     );
   }
 
