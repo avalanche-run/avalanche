@@ -1,5 +1,6 @@
 import { capText } from "./capText";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { ArrowUpRight, Clock, Cloud, Folder, PanelLeft, Plug, Table2, X } from "lucide-react";
 
 import { integrationAccountState } from "./integrationAccounts";
@@ -176,6 +177,140 @@ const WorkflowRow = memo(function WorkflowRow({
   );
 });
 
+const TREE_LINE =
+  "before:pointer-events-none before:absolute before:-left-2 before:w-2 before:-translate-y-1/2 before:border-t before:border-line after:pointer-events-none after:absolute after:-left-2 after:top-0 after:border-l after:border-line";
+
+/** A list item; inside a tree it draws the branch line to its row. */
+function TreeItem({
+  tree,
+  small = false,
+  children,
+}: {
+  tree: boolean;
+  small?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li
+      className={`relative min-w-0 ${
+        tree
+          ? small
+            ? `${TREE_LINE} before:top-4 after:-bottom-0.5 first:after:-top-0.5 last:after:bottom-[calc(100%-16px)]`
+            : `${TREE_LINE} before:top-[18px] after:-bottom-2 first:after:-top-2 last:after:bottom-[calc(100%-18px)]`
+          : ""
+      }`}
+    >
+      {children}
+    </li>
+  );
+}
+
+/** One titled part of the sidebar: the state machines or the workflows. */
+function FlowGroup({
+  label,
+  compact,
+  tree,
+  children,
+}: {
+  label: string;
+  compact: boolean;
+  tree: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className={`flow-group min-w-0 [&+&]:mt-3 ${compact ? "[&+&]:border-t [&+&]:border-line [&+&]:pt-3" : ""}`}
+    >
+      {!compact && (
+        <h2 className="m-0 flex h-7 items-center px-2 text-[10px] font-medium tracking-wider text-secondary uppercase">
+          {label}
+        </h2>
+      )}
+      <ul className={`workflow-list flex min-w-0 flex-col gap-2 ${tree ? "ml-4 pl-2" : ""}`}>
+        {children}
+      </ul>
+    </section>
+  );
+}
+
+/** A smaller entry under a state machine for a workflow its states run. */
+const UsedWorkflowRow = memo(function UsedWorkflowRow({
+  workflow,
+  selected,
+  onSelect,
+}: {
+  workflow: FlowInfoMsg;
+  selected: boolean;
+  onSelect: (selection: OperatorUiSelection) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tree-select flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-none border-0 p-0 pl-1 text-left text-xs transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sidebar-primary ${
+        selected
+          ? "active font-medium text-sidebar-primary"
+          : "bg-transparent text-muted hover:text-ink"
+      }`}
+      aria-current={selected ? "true" : undefined}
+      title={`${workflow.displayName}\n${workflow.relativeFile}`}
+      onClick={() => onSelect({ kind: "workflow", workflowId: workflow.workflowId })}
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-6 shrink-0 place-items-center rounded border border-icon-line text-[10px] font-medium"
+      >
+        {capText(
+          workflow.displayName.slice(0, 1).toUpperCase() +
+            workflow.displayName.slice(1, 2).toLowerCase(),
+        )}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{workflow.displayName}</span>
+    </button>
+  );
+});
+
+/** A flow's Python name: hosts may send a `file::name` selector as its name. */
+function flowShortName(flow: FlowInfoMsg): string {
+  const separator = flow.name.lastIndexOf("::");
+  return separator < 0 ? flow.name : flow.name.slice(separator + 2);
+}
+
+/** The work graph names a machine's states run: entry and exit hooks and reactions. */
+function machineWorkNames(machine: FlowInfoMsg): string[] {
+  const names = new Set<string>();
+  for (const state of Object.values(machine.machineSpec?.states ?? {})) {
+    if (state.work) names.add(state.work);
+    for (const reaction of state.reactions ?? []) names.add(reaction.work);
+    if (state.exit_work) names.add(state.exit_work);
+  }
+  return [...names];
+}
+
+/**
+ * Splits the catalog into state machines, each with the catalog workflows its states
+ * run (same root, preferring the machine's own file), and every plain workflow.
+ * A hook that is a single step, not a workflow, has no catalog entry and is not listed.
+ */
+function groupFlows(all: FlowInfoMsg[]) {
+  const workflows = all.filter((flow) => !flow.machineSpec);
+  const machines = all
+    .filter((flow) => flow.machineSpec)
+    .map((machine) => {
+      const used = machineWorkNames(machine).flatMap((name) => {
+        const named = workflows.filter(
+          (flow) => flowShortName(flow) === name && flow.rootAlias === machine.rootAlias,
+        );
+        const match =
+          named.find((flow) => flow.filePath === machine.filePath) ??
+          (named.length === 1 ? named[0] : undefined);
+        return match ? [match] : [];
+      });
+      return { machine, used };
+    });
+  return { machines, workflows };
+}
+
 function diagnosticKey(catalog: CatalogSnapshotMsg): string {
   return catalog.diagnostics
     .filter((diagnostic) => diagnostic.kind !== "skipped")
@@ -216,6 +351,13 @@ function ExplorerView({
       scanTarget.alias ||
       "Scan target"
     : undefined;
+
+  const { machines, workflows } = useMemo(
+    () => groupFlows(catalog?.workflows ?? []),
+    [catalog],
+  );
+  const isSelected = (workflow: FlowInfoMsg) =>
+    !integrationsSelected && selection?.workflowId === workflow.workflowId;
 
   useEffect(() => {
     if (!currentDiagnosticKey) {
@@ -265,7 +407,10 @@ function ExplorerView({
               ))}
             </details>
           )}
-          <section className="p-2" aria-label={scanTargetLabel ?? "Workflows"}>
+          <section
+            className="p-2"
+            aria-label={scanTargetLabel ?? (machines.length ? "Flows" : "Workflows")}
+          >
             {contentVisible && scanTarget && (
               <div
                 className="flex h-8 min-w-0 items-center gap-2 px-2 text-sm text-muted"
@@ -279,31 +424,75 @@ function ExplorerView({
                 )}
               </div>
             )}
-            <ul
-              className={`workflow-list flex min-w-0 flex-col gap-2 ${
-                contentVisible && scanTarget ? "ml-4 pl-2" : ""
-              }`}
-            >
-              {catalog.workflows.map((workflow) => (
-                <li
-                  key={workflow.workflowId}
-                  className={`relative min-w-0 ${
-                    contentVisible && scanTarget
-                      ? "before:pointer-events-none before:absolute before:-left-2 before:top-[18px] before:w-2 before:-translate-y-1/2 before:border-t before:border-line after:pointer-events-none after:absolute after:-bottom-2 after:-left-2 after:top-0 after:border-l after:border-line first:after:-top-2 last:after:bottom-[calc(100%-18px)]"
-                      : ""
-                  }`}
+            {machines.length > 0 ? (
+              <>
+                <FlowGroup
+                  label="State machines"
+                  compact={!contentVisible}
+                  tree={contentVisible && !!scanTarget}
                 >
-                  <WorkflowRow
-                    workflow={workflow}
-                    compact={!contentVisible}
-                    selected={
-                      !integrationsSelected && selection?.workflowId === workflow.workflowId
-                    }
-                    onSelect={onSelect}
-                  />
-                </li>
-              ))}
-            </ul>
+                  {machines.map(({ machine, used }) => (
+                    <TreeItem key={machine.workflowId} tree={contentVisible && !!scanTarget}>
+                      <WorkflowRow
+                        workflow={machine}
+                        compact={!contentVisible}
+                        selected={isSelected(machine)}
+                        onSelect={onSelect}
+                      />
+                      {contentVisible && used.length > 0 && (
+                        <ul
+                          className="machine-workflows ml-4 flex min-w-0 flex-col gap-0.5 pl-2"
+                          aria-label={`Workflows ${machine.displayName} uses`}
+                        >
+                          {used.map((workflow) => (
+                            <TreeItem key={workflow.workflowId} tree small>
+                              <UsedWorkflowRow
+                                workflow={workflow}
+                                selected={isSelected(workflow)}
+                                onSelect={onSelect}
+                              />
+                            </TreeItem>
+                          ))}
+                        </ul>
+                      )}
+                    </TreeItem>
+                  ))}
+                </FlowGroup>
+                <FlowGroup
+                  label="Workflows"
+                  compact={!contentVisible}
+                  tree={contentVisible && !!scanTarget}
+                >
+                  {workflows.map((workflow) => (
+                    <TreeItem key={workflow.workflowId} tree={contentVisible && !!scanTarget}>
+                      <WorkflowRow
+                        workflow={workflow}
+                        compact={!contentVisible}
+                        selected={isSelected(workflow)}
+                        onSelect={onSelect}
+                      />
+                    </TreeItem>
+                  ))}
+                </FlowGroup>
+              </>
+            ) : (
+              <ul
+                className={`workflow-list flex min-w-0 flex-col gap-2 ${
+                  contentVisible && scanTarget ? "ml-4 pl-2" : ""
+                }`}
+              >
+                {catalog.workflows.map((workflow) => (
+                  <TreeItem key={workflow.workflowId} tree={contentVisible && !!scanTarget}>
+                    <WorkflowRow
+                      workflow={workflow}
+                      compact={!contentVisible}
+                      selected={isSelected(workflow)}
+                      onSelect={onSelect}
+                    />
+                  </TreeItem>
+                ))}
+              </ul>
+            )}
             {contentVisible && catalog.workflows.length === 0 && (
               <p className="workflow-list-empty px-2 py-2.5 text-sm text-muted">
                 No workflows scanned
