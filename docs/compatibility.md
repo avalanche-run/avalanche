@@ -77,6 +77,14 @@ with no entry hook and `ava.state(on_exit=work)` an exit hook;
 carries one of the new fields (`machine_feature_unavailable`) until it runs
 them.
 
+## Protocol 3.4: decision states in the machine spec
+
+The machine spec (`MachineSpec`) can describe a state that waits for a decision
+and leaves by its answer. Protocol **3.4** extends 3.3. A deployment built on
+3.3 runs unchanged on a 3.4 worker, with no redeploy. A deployment built on 3.4
+needs a 3.4 worker. A machine with no such state exports the same spec bytes as
+before. Nothing authors one yet.
+
 ## Avalanche 0.18.0
 
 Ray execution is removed: the `ray` extra, `RayExecutor` export, `--ray`

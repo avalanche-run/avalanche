@@ -28,6 +28,9 @@
   are not translated: rerunning a run stored before the rename is refused with
   `rerun_source_before_rename`. Workspaces created locally before the rename
   are not kept.
+- `ava.PROTOCOL_VERSION` is 3.4. The machine spec can describe a state that
+  waits for a decision; nothing authors one yet. A deployment built on 3.3 runs
+  unchanged on a 3.4 worker.
 
 ## 0.20.87
 
