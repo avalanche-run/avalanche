@@ -17,6 +17,7 @@ Use something simpler when you can:
 | Need | Use |
 |---|---|
 | One pause for a person | `ava.decision` in a DAG: [../orchestration/approvals.md](../orchestration/approvals.md) |
+| A person's answer that can send the work back | A machine with a [decision state](#decision-states) |
 | One pause for an outside signal or a delay | `ava.wait_for_event`, `ava.sleep`: [../orchestration/waits.md](../orchestration/waits.md) |
 | Repeat over a list, branch, call another flow | [../orchestration/control-flow.md](../orchestration/control-flow.md) |
 | Retry a failing step | [../orchestration/retries.md](../orchestration/retries.md) |
@@ -29,6 +30,8 @@ def my_machine():                                   # takes no parameters, retur
     a = ava.state(on_entry=None, *, on_exit=None, initial=False, final=False, defer=())
     a.on(name, *, payload=None) >> b                # event transition
     a.after(delay) >> b                             # timer transition
+    gate = ava.decision(Answer, prompt=..., timeout=..., route=None, on_timeout=None, show=None)
+    gate.on("approve") >> b                         # one transition per value of the route field
 ```
 
 ### `ava.machine`
@@ -47,7 +50,7 @@ The decorated name is an `ava.Machine`. It is discovered like a workflow (see [w
 | Argument | Type | Default | Meaning |
 |---|---|---|---|
 | `on_entry` | a step, an `@ava.workflow` function, or `None` | `None` | The entry hook: runs each time the state is entered. Also accepted as the first unnamed argument (`ava.state(work)`); giving both is a `TypeError`. With none, entering the state runs nothing: the instance waits at once and the data carried into the state is unchanged. |
-| `on_exit` | a step, an `@ava.workflow` function, or `None` | `None` | The exit hook: runs on the state's data once a way out is chosen, before the next state's entry hook (also when the state goes back to itself). Never for a reaction or a cancel. It cannot change the destination and declares no events; if it fails, the failure is recorded and the machine moves on. Not on a final state. Delta refuses it for now. |
+| `on_exit` | a step, an `@ava.workflow` function, or `None` | `None` | The exit hook: runs on the state's data once a way out is chosen, before the next state's entry hook (also when the state goes back to itself). Never for a reaction or a cancel. It cannot change the destination and declares no events; if it fails, the failure is recorded and the machine moves on. Not on a final state. |
 | `initial` | `bool` | `False` | The state an instance starts in. Exactly one. |
 | `final` | `bool` | `False` | Entering it runs its entry hook, then closes the instance. The hook's output is the run result (of a returned event, its `output`); with no entry hook the result is null. |
 | `defer` | `list[str] \| tuple[str, ...]` | `()` | Event names to keep in the inbox while in this state, for a later state that accepts them. |
@@ -73,6 +76,49 @@ The state's name is the local variable it is assigned to.
 The work receives the state's data. If it returns an event `s` has a transition for, the machine takes
 it. A reaction to an event that fails has used up its event. A tick that falls while the state's work is running is skipped and counted on the next run; a run
 that fails is recorded and the instance keeps going. Each run is "entry N, reaction M".
+
+### Decision states
+
+`ava.decision(...)` inside the machine function declares a decision state: a state that runs no work,
+shows a card to a person and leaves by their answer. In a workflow the same call is a step
+([../orchestration/approvals.md](../orchestration/approvals.md)).
+
+```python
+class PlanReview(ava.Event):
+    verdict: Literal["approve", "request changes"]
+    feedback: str = ""
+
+approve_plan = ava.decision(
+    PlanReview, prompt="Approve this plan?", route="verdict", timeout=timedelta(days=3),
+    on_timeout=PlanReview(verdict="request changes", feedback="No answer in 3 days."),
+)
+plan.on("planned") >> approve_plan
+approve_plan.on("approve") >> build
+approve_plan.on("request changes") >> plan
+```
+
+| Argument | Type | Default | Meaning |
+|---|---|---|---|
+| `outcome` | subclass of `ava.Event` | required | The answer's type; its fields are the form. |
+| `prompt` | `str` | required | The question on the card. |
+| `timeout` | `timedelta`, seconds, or `None` | required (no default) | How long to wait. `None` waits until answered. |
+| `route` | `str \| None` | `None` | The answer field that chooses the way out: a `Literal`, an `Enum` or a `bool`. May be left out when the answer has exactly one `Literal` field. |
+| `on_timeout` | instance of `outcome` | `None` | The answer given when the timeout passes. Required when `timeout` is not `None`. |
+| `show` | Pydantic model or JSON value | `None` | A constant shown on the card. Without it the card shows the data the state carries. |
+
+- Each value of the route field is an event of the state: `gate.on("approve") >> build`. A `bool` field
+  gives `"true"` and `"false"`. Every value needs a transition.
+- The next state gets the data the decision state carried, unchanged; its first step receives that data,
+  then the answer: `def write_plan(ticket: Ticket, previous: Plan | None = None, review: PlanReview |
+  None = None)`. A step with one data parameter receives only the data.
+- The timeout answers as the system with `on_timeout`, routed like a person's answer.
+- Other events are outside events as on any state (`gate.on("withdrawn") >> dropped`); leaving by one
+  withdraws the card and hands on no answer. An outside event named like a route value is ignored.
+- Each entry of the state asks again, with its own card: `e<entry>.<state>`.
+- Answer it by the state's name: `ava run decide RUN_ID approve_plan '{"verdict":"approve"}' --reason
+  TEXT --idempotency-key ID`, or one entry's card as `e2.approve_plan`. Refusals are those of any
+  decision ([../orchestration/approvals.md](../orchestration/approvals.md#answering)).
+- On the local operator the waiting card, its deadline and its answers survive an operator restart.
 
 An event is **external** (sent by the CLI, the API or another workflow) or **internal** (returned by the
 state's own work). For an internal event, the last step of the work declares `emits=(...)` and returns
@@ -129,7 +175,7 @@ step outputs. `idempotency_key` defaults to the sending step's `ctx.step_key`.
 | `.send(name, payload=None)` | Send an external event, then run until the machine waits or closes. |
 | `.advance_time(timedelta)` | Move fake time forward; fires due timers and runs due `every` ticks. Advance one interval at a time: a late tick runs once. |
 | `.reactions` | List of reaction runs, oldest first: `state`, `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`, `returned_event`, `result`, `error`. |
-| `.decide(node, payload, *, reason)` | Answer an `ava.decision` wait inside the current state's work. |
+| `.decide(node, payload, *, reason)` | Answer a decision state by its name (`m.decide("approve_plan", ...)`), or an `ava.decision` step inside the current state's work by its slug. |
 | `.handle.result()` / `.handle.done()` | Result of the closed instance / whether it closed. |
 | `.asend`, `.aadvance_time`, `.adecide` | Async variants, for use inside an event loop. |
 
@@ -339,13 +385,9 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - A state with no entry hook cannot have a zero-second deadline (`state <name> has no entry hook
   and a zero-second deadline`), wherever it leads; any positive delay is allowed. A state with an
   entry hook keeps `after(timedelta(0))`.
-- Delta does not run a state with no entry hook yet: `delta deploy` is refused with
-  `machine_feature_unavailable`. The local operator and `machine.test()` run it.
 - `every` takes a `timedelta` of at least 1 minute (`a reaction interval in state <name> is under 60
   seconds`) or a five-field cron expression in UTC (`reaction cron '...' in state <name> is not a valid
   five-field expression`). A final state takes none: `final state <name> has reactions`.
-- Delta does not run `every` yet: `delta deploy` is refused with `machine_feature_unavailable`. The
-  local operator and `machine.test()` run it.
 - One transition per event name per state: `duplicate event transition in state <name>`.
 - `ava.state` outside a machine function: `RuntimeError: ava.state must be used inside an @ava.machine
   builder`.
@@ -364,8 +406,19 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - Reuse the idempotency key when you resend the same event (a webhook delivery id). The duplicate is
   accepted once and reported with `"duplicate": true`.
 - The entry hook and each reaction hold at most 64 steps each, counting mapped items.
+- A decision state cannot be initial or final and takes no `on_entry`, `on_exit`, `every`, `on(...,
+  run=)` or `after`: `decision state <name> cannot be the initial or a final state`, `a decision state
+  runs no work, so it takes no reaction (run=)`, `a decision state takes no after(): give the decision a
+  timeout and on_timeout`. It takes no `slug` and no step result as `show`.
+- Every route value needs a transition: `decision state <name> has no transition for the answer
+  verdict='approve'`. A timeout needs `on_timeout`: `decision state <name> has a timeout and no timeout
+  answer: declare on_timeout`. `route` must name a `Literal`, `Enum` or `bool` field: `route 'feedback' of
+  PlanReview must be a Literal, an Enum or a bool`.
+- `route=` in a workflow is a `TypeError`; `ava.decision.map` in a machine function is a `TypeError`.
 - A state's work may contain `ava.sleep` and `ava.decision`. Keep it short: no transition happens
-  until the work ends.
+  until the work ends. A local operator restart interrupts a state entry whose work is waiting on a
+  decision; a decision state keeps waiting. Prefer the decision state when the answer chooses the
+  next state.
 - `machine.send` and `ava.start_run` inside a workflow need the operator. `Workflow.run()` raises
   `RuntimeError: Declared RUN/MACHINE nodes require a scheduler host`; use `workflow.test()`.
 - A machine cannot be rerun from a step. Retry an interrupted state entry; once the run failed or
@@ -389,6 +442,9 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
 - The steps of a state's work show name, docstring line and output like any step
   ([python-steps.md](python-steps.md)).
 - A waiting instance has status `waiting`; `ava run list` notes `waiting on event`.
+- A decision state is a gate on the graph: a pill with the prompt, and arcs labelled with the answers
+  (the timeout's with its delay). While a run waits there the gate has a Decide button; it opens the
+  time left, the shown data and a form built from the answer's fields. Name the fields for the reader.
 
 ## See also
 

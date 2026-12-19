@@ -226,6 +226,8 @@ ava.wait_for_event(model: type[BaseModel], *, key: str, timeout: timedelta | flo
 ava.decision(outcome: type[ava.Event], *, prompt: str, timeout: timedelta | float | None,
              show: NodeFuture | JsonValue | BaseModel = None, on_timeout: ava.Event | None = None,
              slug: str | None = None) -> NodeFuture
+ava.decision(outcome, *, prompt, timeout, route: str | None = None,       # in an @ava.machine function
+             show: JsonValue | BaseModel = None, on_timeout=None) -> State
 ava.decision.map(outcome: type[ava.Event], items: NodeFuture | list, *, prompt: str,
                  timeout: timedelta | float | None, on_timeout: ava.Event | None = None,
                  max_items: int = 8, slug: str | None = None,
@@ -240,7 +242,7 @@ Waits are declared in the workflow body, like steps. No worker is held while a r
 | --- | --- | --- |
 | `ava.sleep` | function | Pause for `duration` (seconds or `timedelta`) or until `until` (a timezone-aware `datetime`). Exactly one of the two, else `ValueError: sleep requires exactly one of duration or until`. |
 | `ava.wait_for_event` | function | Pause until an event with `key` is delivered to the run. Its output is an instance of `model`, or `None` on timeout. `timeout` is required; pass `None` to wait without limit. Event keys are unique per workflow. |
-| `ava.decision` | callable | Pause until a person answers. `outcome` is an `ava.Event` subclass whose own fields are the form; the step's output is an instance of it. `prompt` is the question. `show` is the data shown to the reviewer: a step output, a model or JSON. `timeout` is required (`None` waits without limit). On timeout the output is `on_timeout` (an instance of `outcome`); without `on_timeout` the step fails with `decision_timeout`. Anyone with `run:decide` on the run may answer; the receipt records who did. |
+| `ava.decision` | callable | Pause until a person answers. `outcome` is an `ava.Event` subclass whose own fields are the form; the step's output is an instance of it. `prompt` is the question. `show` is the data shown to the reviewer: a step output, a model or JSON. `timeout` is required (`None` waits without limit). On timeout the output is `on_timeout` (an instance of `outcome`); without `on_timeout` the step fails with `decision_timeout`. Anyone with `run:decide` on the run may answer; the receipt records who did. Called in an `@ava.machine` function it declares a decision state instead: no work, and the value of the answer's `route` field (a `Literal`, `Enum` or `bool`) is the event that leaves it. See [state-machines.md](../building-blocks/state-machines.md#decision-states). |
 | `ava.decision.map` | method | One decision per item of `items`, at most `max_items`. `show` is a function from one item to a pydantic model shown for that item. Output: the list of answers. |
 | `ava.Event` | generic pydantic model, frozen | Two uses. Subclass it with your own fields for a decision's outcome. Or return `ava.event(name, output)` from a step to emit a named event that drives a state machine. |
 | `ava.event` | function | Builds a named event: `ava.event("approved", order)`. The step must list the name in `emits=`; an undeclared name fails with `NonRetryableError: undeclared event 'x'; declares (...)`. |
@@ -318,7 +320,7 @@ machine.spec
 | --- | --- | --- |
 | `ava.machine` | decorator, options required | Turns a builder function into an `ava.Machine`: a long-lived run that moves between states. `input` (an `ava.BaseInput` subclass) and `key` (input field names; one machine run per key) are required. `cron` and `webhook` as for workflows. |
 | `ava.state` | function, machine builder only | Declares a state. `on_entry` (or the first unnamed argument, not both) is the entry hook: an `ava.step` or an `ava.workflow` that runs each time the state is entered. With no entry hook, entering runs nothing and the machine waits at once. Exactly one state has `initial=True`; a `final=True` state ends the run when its entry hook is done, with the hook's return as the run result (null with no entry hook). `defer` lists event names to keep for a later state instead of dropping. Each state must be assigned to its own local variable; the variable name is the state name. Outside a builder: `RuntimeError: ava.state must be used inside an @ava.machine builder`. |
-| `ava.state(..., on_exit=work)` | exit hook | `work` (an `ava.step` or an `ava.workflow`) runs on the state's data once a way out is chosen (deadline, returned event, outside event), before the next state's entry hook, also when the state goes back to itself; never for a reaction or a cancel. It cannot change the destination, so it declares no events; a failure is recorded and the machine moves on. A final state takes none. Local operator and `machine.test()`; Delta refuses it for now. |
+| `ava.state(..., on_exit=work)` | exit hook | `work` (an `ava.step` or an `ava.workflow`) runs on the state's data once a way out is chosen (deadline, returned event, outside event), before the next state's entry hook, also when the state goes back to itself; never for a reaction or a cancel. It cannot change the destination, so it declares no events; a failure is recorded and the machine moves on. A final state takes none. |
 | `state.on(name, payload=Model) >> target` | transition | On event `name`, go to `target`. `payload` is the model the event's data must fit. The event comes from outside (`ava machine send`, `machine.send`) or from the state's own work returning `ava.event(name, output)`. |
 | `state.after(delay) >> target` | timer | Go to `target` when `delay` has passed in this state. |
 | `state.every(interval, run=work)` | reaction | While the machine stays in the state, run `work` (an `ava.step` or an `ava.workflow`) once per `interval` (a `timedelta` of at least 1 minute, first one interval after entry; or a five-field cron expression in UTC such as `"0 9 * * 1-5"`, first at its next matching time). The state is not re-entered: the entry hook is not rerun and timers keep their time. A returned event with a transition moves the machine. Local operator and `machine.test()` only for now. |
@@ -341,7 +343,7 @@ Test driver (`MachineTest`, and `WorkflowTest` from `Workflow.test`):
 | `history` | list of `(state, event, source)` transitions (machines) |
 | `handle` | an `ava.RunHandle`; `handle.done()`, `handle.result()` |
 | `send(name, payload=None)` / `await asend(...)` | deliver an event, then run until the next wait |
-| `decide(node, payload, *, reason)` / `await adecide(...)` | answer a decision |
+| `decide(node, payload, *, reason)` / `await adecide(...)` | answer a decision; for a decision state of a machine, `node` is the state's name |
 | `advance_time(duration)` / `await aadvance_time(...)` | move fake time forward; fires sleeps, timeouts and timers |
 
 Inside a running event loop use the `test_async`, `asend`, `adecide`, `aadvance_time` forms; the sync forms raise `RuntimeError`.

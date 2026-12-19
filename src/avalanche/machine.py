@@ -278,51 +278,25 @@ def _decision_route(outcome: type[Event], route: str | None) -> tuple[str, tuple
     return route, routes
 
 
-def _decision_state(
-    outcome: type[Event],
-    *,
-    prompt: str,
-    timeout: timedelta | float | None,
-    route: str | None = None,
-    show: JsonValue | BaseModel = None,
-    on_timeout: Event | None = None,
-) -> _DecisionState:
-    """Declare a decision state: a state that asks for a typed answer and runs no work.
+def in_machine_builder() -> bool:
+    """Whether an ``@ava.machine`` builder is declaring states right now."""
+    return _capture.get() is not None and _workflow_context.get() is None
 
-    Entering it shows the card (``prompt``, and ``show`` or else the data the state
-    carries) and waits. The answer is an ``outcome``; the value of its ``route``
-    field, a Literal, an Enum or a bool, names the way out: ``gate.on(value) >>
-    target``, one for every value. ``route`` may be left out when the answer has
-    exactly one Literal field. The next state is handed the data the decision state
-    carried, and its first steps receive the answer after it.
 
-    ``timeout`` is required; None waits until answered. A decision state with a
-    timeout must declare ``on_timeout``, the answer given then, routed like any other.
+def decision_state(
+    outcome: type[Event], wait: WaitSpec, route: str | None, builder: FrameType
+) -> State:
+    """The decision state ``ava.decision`` declares inside an ``@ava.machine`` builder.
+
+    ``wait`` is the decision's card and timeout; ``builder`` is the builder's frame,
+    whose local names are the states' names.
     """
-    from .waits import _decision_node
-
     capture = _capture.get()
-    if capture is None:
-        raise RuntimeError("a decision state must be declared inside an @ava.machine builder")
-    if isinstance(show, NodeFuture):
-        raise TypeError("a decision state shows a constant, or by default its own data")
-    node, _ = _decision_node(
-        outcome, prompt=prompt, timeout=timeout, show=show, on_timeout=on_timeout
-    )
+    assert capture is not None
     field_name, routes = _decision_route(outcome, route)
-    frame = inspect.currentframe()
-    assert frame is not None
-    capture.frame = frame.f_back
-    del frame
+    capture.frame = builder
     result = _DecisionState(
-        None,
-        False,
-        False,
-        (),
-        wait=node.spec,
-        route=field_name,
-        routes=routes,
-        outcome=outcome,
+        None, False, False, (), wait=wait, route=field_name, routes=routes, outcome=outcome
     )
     capture.states.append(result)
     return result
@@ -455,6 +429,9 @@ class Machine:
             return self._definition
         capture = _Capture()
         token = _capture.set(capture)
+        # A machine first built while a workflow is being declared still declares
+        # states, not steps of that workflow.
+        outer = _workflow_context.set(None)
         try:
             self.builder()
             if capture.frame is None:
@@ -466,6 +443,7 @@ class Machine:
             }
         finally:
             capture.frame = None
+            _workflow_context.reset(outer)
             _capture.reset(token)
         if set(names) != set(capture.states):
             raise ValueError("each state must be assigned a unique builder-local name")

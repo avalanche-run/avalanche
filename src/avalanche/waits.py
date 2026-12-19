@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, overload
 
 from pydantic import BaseModel, JsonValue, TypeAdapter
 
@@ -13,6 +15,9 @@ from runtime._async import call_sync_or_async
 from .dag import Node, NodeFuture, NodeType
 from .policies import Event, StepPolicy, WaitSpec
 from .step_interface import resolve_step_signature
+
+if TYPE_CHECKING:
+    from .machine import State
 
 _JSON = TypeAdapter(JsonValue)
 
@@ -142,6 +147,7 @@ class _DecisionShowNode(Node):
 
 
 class DecisionFactory:
+    @overload
     def __call__(
         self,
         outcome: type[Event],
@@ -151,7 +157,68 @@ class DecisionFactory:
         show: NodeFuture | JsonValue | BaseModel = None,
         on_timeout: Event | None = None,
         slug: str | None = None,
-    ) -> NodeFuture:
+    ) -> NodeFuture: ...
+
+    @overload
+    def __call__(
+        self,
+        outcome: type[Event],
+        *,
+        prompt: str,
+        timeout: timedelta | float | None,
+        route: str,
+        show: JsonValue | BaseModel = None,
+        on_timeout: Event | None = None,
+    ) -> State: ...
+
+    def __call__(
+        self,
+        outcome: type[Event],
+        *,
+        prompt: str,
+        timeout: timedelta | float | None,
+        show: NodeFuture | JsonValue | BaseModel = None,
+        on_timeout: Event | None = None,
+        slug: str | None = None,
+        route: str | None = None,
+    ) -> NodeFuture | State:
+        """Ask a person for a typed answer: a step in a workflow, a state in a machine.
+
+        In a workflow it is a step whose result is the answer, an ``outcome``.
+
+        In an ``@ava.machine`` builder it declares a decision state, which runs no
+        work. Entering it shows the card (``prompt``, and ``show`` or else the data
+        the state carries) and waits. The value of the answer's ``route`` field, a
+        Literal, an Enum or a bool, names the way out: ``gate.on(value) >> target``,
+        one for every value. ``route`` may be left out when the answer has exactly
+        one Literal field. The next state is handed the data the decision state
+        carried, and its first steps receive the answer after it.
+
+        ``timeout`` is required; None waits until answered. A decision state with a
+        timeout must declare ``on_timeout``, the answer given then, routed like any
+        other. A decision state is named by its variable and takes no ``slug``.
+        """
+        # The machine module reaches this one through its spec, so it is imported here.
+        from .machine import decision_state, in_machine_builder
+
+        if in_machine_builder():
+            if slug is not None:
+                raise TypeError("a decision state is named by its variable: it takes no slug")
+            if isinstance(show, NodeFuture):
+                raise TypeError("a decision state shows a constant, or by default its own data")
+            node, _ = _decision_node(
+                outcome, prompt=prompt, timeout=timeout, show=show, on_timeout=on_timeout
+            )
+            frame = inspect.currentframe()
+            assert frame is not None and frame.f_back is not None
+            builder = frame.f_back
+            del frame
+            return decision_state(outcome, node.spec, route, builder)
+        if route is not None:
+            raise TypeError(
+                "route= names the way out of a decision state in an @ava.machine builder; "
+                "in a workflow the next steps read the answer"
+            )
         node, show_ref = _decision_node(
             outcome,
             prompt=prompt,
@@ -174,6 +241,13 @@ class DecisionFactory:
         slug: str | None = None,
         show: Callable[[Item], BaseModel] | None = None,
     ) -> NodeFuture:
+        from .machine import in_machine_builder
+
+        if in_machine_builder():
+            raise TypeError(
+                "ava.decision.map asks one question per item, in a workflow; a decision "
+                "state asks one question: use ava.decision"
+            )
         if show is not None and not callable(show):
             raise TypeError("decision.map show must be a callable receiving one item")
         node, _ = _decision_node(

@@ -269,6 +269,107 @@ the state.
 
 The local operator, `machine.test()` and Delta run the exit hook.
 
+## A decision as a state
+
+Inside a machine builder, `ava.decision(...)` declares a decision state: a state
+that runs no work. Entering it shows a card to a person and waits; the answer
+chooses the way out.
+
+```python
+class PlanReview(ava.Event):
+    verdict: Literal["approve", "request changes"]
+    feedback: str = ""
+
+@ava.machine(input=Ticket, key=("ticket",))
+def plan_review():
+    plan = ava.state(on_entry=write_plan, initial=True)
+    approve_plan = ava.decision(
+        PlanReview,
+        prompt="Approve this plan?",
+        route="verdict",
+        timeout=timedelta(days=3),
+        on_timeout=PlanReview(verdict="request changes", feedback="No answer in 3 days."),
+    )
+    build = ava.state(on_entry=build_plan, final=True)
+    dropped = ava.state(final=True)
+    plan.on("planned") >> approve_plan
+    approve_plan.on("approve") >> build
+    approve_plan.on("request changes") >> plan
+    approve_plan.on("withdrawn") >> dropped
+```
+
+The [plan review example](../examples/plan_review.py) is this machine.
+
+- **One call, two places.** In a workflow, `ava.decision` is a step whose result
+  is the answer ([waits](retries-and-waits.md#three-other-graph-level-waits)). In
+  a machine builder the same call is a state. `outcome`, `prompt`, `timeout` and
+  `on_timeout` mean the same in both. `route=` belongs to a machine only. `slug=`
+  and a step's result as `show=` belong to a workflow only: the state is named by
+  its variable. `ava.decision.map` stays a workflow call.
+- **The way out.** `route=` names one field of the answer: a `Literal`, an `Enum`
+  or a `bool`. Each of its values is an event of the state, taken by
+  `approve_plan.on("approve") >> build`; a `bool` gives `"true"` and `"false"`.
+  Every value needs a transition, or the machine is refused when it is loaded
+  (`decision state NAME has no transition for the answer verdict='approve'`).
+  `route=` may be left out when the answer has exactly one `Literal` field.
+- **The card.** It shows the `prompt` and the data the state carries: what the
+  transition into it carried (the plan above), or the machine input until a
+  transition has carried data. `show=` takes a constant, a JSON value or a model,
+  to show in its place.
+- **What the next state receives.** The data the decision state carried,
+  unchanged, then the answer:
+  `def write_plan(ticket: Ticket, previous: Plan | None = None, review: PlanReview | None = None)`.
+  This is how a reaction receives an event's data: a step that declares one data
+  input receives only the state's data.
+- **Timeout.** `timeout` is required; `None` waits until answered. A decision
+  state with a timeout must declare `on_timeout`, or the machine is refused when
+  it is loaded (`decision state NAME has a timeout and no timeout answer: declare
+  on_timeout`). This is stricter than in a workflow, where a missing `on_timeout`
+  fails the run: a machine may live for months, and one unanswered card should
+  not fail it. When the timeout passes, the system answers with `on_timeout`,
+  and that answer is routed like a person's. A zero-second timeout and `after()`
+  on the state are refused; the timeout is the state's only deadline.
+- **Outside events.** A decision state takes outside events like any state
+  (`withdrawn` above). Leaving by one withdraws the card, and the next state
+  receives no answer. An outside event named like a route value (`approve`) is
+  ignored: only deciding takes those ways out.
+- **Every entry asks again.** Each entry of the state has its own card and its
+  own answer. A plan sent back twice leaves two answered cards and a third one
+  waiting.
+- **Limits.** A decision state cannot be the initial or a final state, and
+  takes no entry hook, exit hook, reaction or `every()`. Any principal with
+  `run:decide` on the run may answer; a decision names no approvers.
+
+Answer it by the state's name:
+
+```sh
+ava run decide RUN_ID approve_plan '{"verdict":"request changes","feedback":"add tests"}' \
+  --reason "too thin" --idempotency-key review-1
+```
+
+The name addresses the entry the machine is in now. One entry's card is
+`e{entry}.{state}` (`e2.approve_plan`), the name the waits listing
+(`GET /api/v1/runs/RUN_ID/waits`) and the receipts use; an entry that was left
+refuses with `already_resolved_or_withdrawn`. Over REST it is `POST
+/api/v1/runs/RUN_ID/decisions/approve_plan`, as for a workflow's decision, with
+the same refusals. Repeating a request with the same idempotency key returns the
+same receipt.
+
+A machine waiting in a decision state is waiting, not running: on the local
+operator the card, its deadline and its answers survive a restart, and nothing
+needs a retry afterwards. A timeout that passed while the operator was stopped
+answers once it is back. Under `ava dev`, `timers:fire-next` fires the timeout.
+A [retry from a state](#retry-a-failed-or-cancelled-run-from-a-state) that an
+answer led to hands that state its data and the answer again.
+
+On Avalanche Cloud the card's address is `e{entry}._machine_decision`:
+`delta runs decide RUN_ID e2._machine_decision --outcome '{"verdict":"approve"}'
+--reason "good"`.
+
+The local operator, `machine.test()` (`m.decide("approve_plan", answer,
+reason=...)`, and `m.advance_time(...)` for the timeout) and Delta run decision
+states.
+
 ## Keys are a run feature
 
 Ordinary workflows can opt into the same run identity:
@@ -320,7 +421,9 @@ base was renamed without an alias. `OutcomeUnknownError` is different: an
 external effect may have succeeded even though its reply was lost, so its name
 and uncertainty policy are unchanged. Local state entries reuse the existing decision
 and reconcile controls; `m.decide(node, answer, reason=...)` resumes a parked
-local decision without replaying verified work.
+local decision without replaying verified work. When the answer chooses the next
+state, declare [a decision as a state](#a-decision-as-a-state) instead of a
+decision inside a state's work.
 
 ## Run-to-completion and external events
 
@@ -443,6 +546,9 @@ A depleted stub fails rather than silently calling the real effect.
   `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`
   (`succeeded` or `failed`), `returned_event`, `result` and, for a failed
   run, `error`.
+- `m.decide(name, answer, reason=...)`: answer the decision state the machine
+  waits in, by its name, or a decision inside the current state's work, by its
+  slug. `m.waits.snapshot()` lists the cards.
 - `m.exits`: every exit hook run so far, oldest first, each with `state`,
   `entry`, `work`, `target` and `event` (where the machine went, and why),
   `outcome` (`succeeded` or `failed`), `result` and, for a failed run, `error`.
@@ -681,7 +787,8 @@ not supported; cancel the run, then start its key again for a fresh run, or retr
 it from a state with `ava run retry RUN_ID --from [ENTRY]`.
 Ordinary unfinished flow runs still fail on restart rather than resume (P10).
 Finished decision cards and receipts remain readable after restart, including
-cards from earlier machine state entries. Stored records have no automatic expiry;
+cards from earlier machine state entries. The waiting card of a
+[decision state](#a-decision-as-a-state) survives too, with its deadline. Stored records have no automatic expiry;
 normal state pruning/deletion removes retained data but keeps the key-to-run
 link, and history reads explicitly report `expired`. Removing the database
 itself is a destructive identity reset.
@@ -770,6 +877,12 @@ with its outcome, duration, skipped ticks and returned event. A state entry's
 step view has a selector: the entry hook, or one of its reaction runs; clicking
 a reaction's line selects it.
 
+A [decision state](#a-decision-as-a-state) is drawn as a gate: a pill with its
+prompt, and arcs labelled with the answers (the timeout's answer with its
+delay). While a run waits there the gate has a Decide button, and the Timeline
+pins the waiting decision on top. Decide, or a click on the gate, opens the
+decision in the side panel: the time left, the reviewed data and the form.
+
 Hover an entry to light up its state and arc on the graph; click a state on
 the graph to show only its entries. A state-entry row's Steps action opens that
 state entry's steps; Logs shows its step logs, which the Logs tab also lists for the
@@ -799,7 +912,10 @@ routes, not a separate machine start or list product. A run snapshot includes
   event facts. An empty page can still have a continuation.
 - `POST /runs/{run}/machine/entries:retry`: explicit interrupted-state-entry repair.
 - `POST /runs/{run}/machine/timers:fire-next`: dev-only timer control; fires the
-  next deadline or tick.
+  next deadline or tick, or a decision state's timeout.
+- `POST /runs/{run}/decisions/{state}`: answer the decision state the machine
+  waits in (`e{entry}.{state}` for one entry's card); `GET /runs/{run}/waits`
+  lists the cards.
 - `GET /runs/{run}/machine/entries/{entry}/reactions?limit=20&cursor=...`: the
   entry's reaction runs, newest first.
 - `GET /runs/{run}/machine/entries/{entry}/reactions/{reaction}`: one reaction

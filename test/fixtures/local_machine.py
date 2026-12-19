@@ -11,7 +11,6 @@ from uuid import UUID
 from pydantic import BaseModel, JsonValue
 
 import avalanche as ava
-from avalanche.machine import _decision_state
 
 
 class Ticket(ava.BaseInput):
@@ -128,7 +127,7 @@ def build_order(order: Order, review: PlanReview, ticket: Ticket) -> str:
 def order_approval():
     """A decision state between planning and building: no work, one answer, a timeout."""
     plan = ava.state(plan_order, initial=True)
-    approve_plan = _decision_state(
+    approve_plan = ava.decision(
         PlanReview,
         prompt="Approve this plan?",
         timeout=timedelta(days=3),

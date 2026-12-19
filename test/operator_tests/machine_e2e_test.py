@@ -1175,7 +1175,6 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
     # A decision state runs no work: its card waits on the same local waits, the
     # answer chooses the way out, and the next entry's first steps receive the
     # data the state carried, then the answer.
-    from avalanche.machine import _decision_state
 
     class Order(BaseModel):
         round: int
@@ -1203,7 +1202,7 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
         @ava.machine(input=Input, key=("id",))
         def gated():
             plan = ava.state(plan_work, initial=True)
-            approve_plan = _decision_state(
+            approve_plan = ava.decision(
                 PlanReview, prompt="Approve this plan?", **decision
             )
             build = ava.state(build_work, final=True)

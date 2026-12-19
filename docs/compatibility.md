@@ -72,10 +72,8 @@ deployment built on 3.3 needs a 3.3 worker. A machine that uses none of the new
 fields exports the same spec bytes as before. `ava.state()` can author a state
 with no entry hook and `ava.state(on_exit=work)` an exit hook;
 `state.every(interval, run=work)` authors a timed reaction and
-`state.on(event, run=work)` a reaction to an event. The local operator and
-`machine.test()` run all of them. Delta refuses a deployment whose machine
-carries one of the new fields (`machine_feature_unavailable`) until it runs
-them.
+`state.on(event, run=work)` a reaction to an event. The local operator,
+`machine.test()` and Delta run all of them.
 
 ## Protocol 3.4: decision states in the machine spec
 

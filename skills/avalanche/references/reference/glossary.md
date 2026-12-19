@@ -41,6 +41,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Context | Optional run-level data, validated against the workflow's `context=` model and injected into steps that annotate a parameter with it. | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
 | Cron | The schedule expression of `@ava.workflow(cron=...)`. | [triggers.md](../connect/triggers.md) |
 | Decision | A wait for a person's typed answer, declared with `ava.decision`. The answer is an instance of an `ava.Event` subclass. | [approvals.md](../orchestration/approvals.md) |
+| Decision state | A state of a machine declared with `ava.decision`: it runs no work, shows a card and leaves by the answer. | [state-machines.md](../building-blocks/state-machines.md#decision-states) |
 | Deployment | On Avalanche Cloud, one uploaded build of a project (`delta deploy`). Each flow has a current deployment; `promote` and `rollback` change it. | [cloud.md](../run/cloud.md) |
 | Destination (dest) | A step declared with `@ava.dest`: sends data out. Shown as the end of a flow. | [python-steps.md](../building-blocks/python-steps.md) |
 | Discovery | How the operator finds workflows: it imports the scanned files and collects every `@ava.workflow` and `@ava.machine`. | [local.md](../run/local.md) |

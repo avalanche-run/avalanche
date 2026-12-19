@@ -133,7 +133,9 @@ def contract_flow():
   `None`. `on_timeout` must be an instance of the declared Event; when omitted,
   expiry fails with `decision_timeout`. A timeout is audited as a **system**
   resolution, not as a human rejection. Escalation can use an explicit typed
-  timeout outcome that a downstream step interprets.
+  timeout outcome that a downstream step interprets. In an `@ava.machine`
+  builder the same call declares a state, not a step: see
+  [a decision as a state](state-machines.md#a-decision-as-a-state).
 
 A decision pins its schema, prompt and shown artifact. `show` accepts a JSON
 value, Pydantic model, or an upstream node reference (including a selected tuple

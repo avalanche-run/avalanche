@@ -12,7 +12,9 @@ next steps receive, so the code decides what each answer does.
   the person could not read a long list anyway.
 - Waiting for a system, not a person: `ava.wait_for_event`, see [waits](waits.md).
 - A person resolving a step whose outcome is unknown: `on_uncertain="hold"`, see [retries](retries.md).
-- Long back-and-forth with several rounds: a [state machine](../building-blocks/state-machines.md).
+- An answer that can send the work back for another round ("request changes"): a
+  [state machine](../building-blocks/state-machines.md#decision-states) with a decision state.
+  There `ava.decision` is a state, and each value of the answer leads to a state.
 
 ## Interface
 
@@ -24,6 +26,10 @@ ava.decision.map(outcome, items, *, prompt, timeout, on_timeout=None, max_items=
 ```
 
 Called in the workflow function. The result is the answer, an instance of `outcome`.
+
+Called in an `@ava.machine` function, `ava.decision` declares a decision state instead, with
+`route=` and no `slug`: see [state machines](../building-blocks/state-machines.md#decision-states).
+`route=` in a workflow is a `TypeError`.
 
 | Argument | Type | Default | Meaning |
 |---|---|---|---|
@@ -210,6 +216,7 @@ def review_each():
   identity the operator read when it started: `git config user.email`, else the OS user.
 - A decision is a wait: it is never retried, it is skipped if a step it depends on was skipped,
   and on a local operator it does not survive an operator restart (see [waits](waits.md#operator-restarts)).
+  A machine's decision state does survive one.
 - An operator cannot fast-forward a decision's timeout. To check `on_timeout` on the operator,
   make the timeout a value you can set to a few seconds for the check; in process use
   `advance_time` (below).

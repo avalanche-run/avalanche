@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Added: a decision can be a state of a machine. Inside an `@ava.machine`
+  builder, `ava.decision(Answer, prompt=..., timeout=..., route="verdict")`
+  declares a decision state: it runs no work, shows a card and waits, and each
+  value of the answer's `route` field (a `Literal`, an `Enum` or a `bool`) is a
+  way out, `gate.on("approve") >> build`. The next state receives the data the
+  decision state carried, then the answer. A decision state with a timeout must
+  declare `on_timeout`, which answers as the system. Answer it by the state's
+  name: `ava run decide RUN_ID approve_plan '{...}'`. On the local operator the
+  waiting card, its deadline and its answers survive a restart, and the
+  operator UI draws the state as a gate with a Decide button. The local
+  operator, `machine.test()` and Avalanche Cloud run it. In a workflow
+  `ava.decision` is unchanged. See "A decision as a state" in
+  `docs/state-machines.md` and the new `examples/plan_review.py`.
+- Fixed: the skill's state machine reference and the compatibility notes no
+  longer say that Avalanche Cloud refuses a state with no entry hook, an exit
+  hook or a reaction. It runs all three.
 - Changed: the starter flow that `init` creates, and the docs and skill examples, use
   `openai/gpt-6.2-sol` instead of `openai/gpt-5.5`.
 - Changed: a run that arrives no longer moves the operator UI to it. A page showing a
