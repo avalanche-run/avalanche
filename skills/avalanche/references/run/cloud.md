@@ -218,7 +218,7 @@ uv run delta runs download "$RUN" --out ./out
 | `delta runs get RUN`, `history RUN`, `events RUN` | Snapshot, machine transitions, event stream. |
 | `delta runs result RUN [--node NODE_ID] [--entry N]`, `outputs RUN`, `artifacts RUN`, `download RUN` | Results and files. |
 | `delta runs cancel RUN` | Cancel. |
-| `delta runs send-event RUN KEY --data JSON\|@file`, `delta runs decide RUN INVOCATION --outcome JSON --reason TEXT` | Answer waits and approvals. |
+| `delta runs send-event RUN KEY --data JSON\|@file`, `delta runs decide RUN INVOCATION --outcome JSON` | Answer waits and approvals. |
 | `delta runs links RUN`, `children RUN`, `parent RUN` | Child and parent runs. |
 | `delta machine send [MACHINE] EVENT (--run RUN \| --key FIELD=VALUE) [--data JSON]` | Send an event to a state machine run. |
 | `delta schedules list\|get\|disable`, `delta webhooks list\|get` | Inspect triggers declared in code. |

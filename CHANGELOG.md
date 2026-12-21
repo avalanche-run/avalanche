@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Changed (breaking): on Avalanche Cloud a decision is answered with its outcome
+  alone. The decide request, the receipt and the run history no longer carry a
+  reason, and `delta runs decide` no longer takes `--reason`. A `delta` CLI
+  released earlier records the decision but fails printing its receipt; upgrade
+  the CLI. There, the answer to a hold on an uncertain step accepts an optional
+  `note`.
 - Changed: `ava init` writes the flow paths to `avalanche.toml`
   (`flows = ["src"]`) instead of `[tool.avalanche].flow_targets` in
   `pyproject.toml`. Projects made earlier keep working as they are.

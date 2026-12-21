@@ -658,7 +658,7 @@ delta runs send-event RUN_ID shipment --data '{"carrier": "UPS"}'
 
 ### `delta runs decide RUN_ID INVOCATION`
 
-Answer a run waiting on `ava.decision(...)`. `INVOCATION` is the decision's node ID; `--index` picks one item of a mapped decision. `--outcome` and `--reason` are required.
+Answer a run waiting on `ava.decision(...)`. `INVOCATION` is the decision's node ID; `--index` picks one item of a mapped decision. `--outcome` is required.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -667,13 +667,12 @@ Answer a run waiting on `ava.decision(...)`. `INVOCATION` is the decision's node
 | `INVOCATION` | required | Decision node ID. |
 | `--index INDEX` | none | Item index of a mapped decision. |
 | `--outcome OUTCOME` | required | JSON or @file. |
-| `--reason REASON` | required | Why this answer was given; stored with it. |
 | `--idempotency-key IDEMPOTENCY_KEY` | none | Retry-stable ID; default: a new UUID. |
 
 Common options: `--org`, `--project`, `--api-url`, `--token`.
 
 ```bash
-delta runs decide RUN_ID decision_1 --outcome '{"approved": true}' --reason 'Checked the invoice'
+delta runs decide RUN_ID decision_1 --outcome '{"approved": true}'
 ```
 
 ### `delta machine send [MACHINE] EVENT`

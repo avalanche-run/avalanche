@@ -363,8 +363,7 @@ A [retry from a state](#retry-a-failed-or-cancelled-run-from-a-state) that an
 answer led to hands that state its data and the answer again.
 
 On Avalanche Cloud the card's address is `e{entry}._machine_decision`:
-`delta runs decide RUN_ID e2._machine_decision --outcome '{"verdict":"approve"}'
---reason "good"`.
+`delta runs decide RUN_ID e2._machine_decision --outcome '{"verdict":"approve"}'`.
 
 The local operator, `machine.test()` (`m.decide("approve_plan", answer,
 reason=...)`, and `m.advance_time(...)` for the timeout) and Delta run decision
