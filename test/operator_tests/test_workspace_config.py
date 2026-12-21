@@ -14,6 +14,16 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
     selection = select_workflow_targets([], working_directory=nested)
     assert selection.paths == (str(flows),)
 
+    # A project file in the same folder wins over the older pyproject setting, and a
+    # nearer pyproject.toml that sets no targets does not hide it.
+    project = tmp_path / "avalanche.toml"
+    project.write_text('name = "orders"\nflows = ["./src/nested"]\n')
+    (flows / "pyproject.toml").write_text('[project]\nname = "inner"\n')
+    selection = select_workflow_targets([], working_directory=nested)
+    assert (selection.paths, selection.config_path) == ((str(nested),), project)
+    project.unlink()
+    assert select_workflow_targets([], working_directory=nested).paths == (str(flows),)
+
     config.write_text("invalid TOML")
     explicit = select_workflow_targets([str(flows)], working_directory=nested)
     assert explicit.paths == (str(flows),)
@@ -21,8 +31,19 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
         select_workflow_targets([], working_directory=nested)
 
 
-@pytest.mark.parametrize("targets", ["[]", '["missing.py"]'])
-def test_workspace_never_silently_scans_an_unconfigured_target(tmp_path, targets):
-    (tmp_path / "pyproject.toml").write_text(f"[tool.avalanche]\nflow_targets = {targets}\n")
+@pytest.mark.parametrize(
+    ("config_name", "config"),
+    [
+        ("pyproject.toml", "[tool.avalanche]\nflow_targets = []\n"),
+        ("pyproject.toml", '[tool.avalanche]\nflow_targets = ["missing.py"]\n'),
+        ("avalanche.toml", 'name = "orders"\n'),
+        ("avalanche.toml", "flows = []\n"),
+        ("avalanche.toml", 'flows = ["missing.py"]\n'),
+        ("avalanche.toml", 'flows = ["../outside"]\n'),
+    ],
+)
+def test_workspace_never_silently_scans_an_unconfigured_target(tmp_path, config_name, config):
+    (tmp_path.parent / "outside").mkdir(exist_ok=True)
+    (tmp_path / config_name).write_text(config)
     with pytest.raises(ValueError):
         select_workflow_targets([], working_directory=tmp_path)

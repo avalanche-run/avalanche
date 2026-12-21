@@ -252,6 +252,7 @@ paths, never live workflow callables.
 Discovery imports arbitrary configured source. Workflow modules and builders
 must be import-safe and side-effect-light. `ava operator` and `ava dev` use
 explicit existing file or directory targets when supplied. Otherwise they read
+`flows` from the nearest `avalanche.toml`, or
 `[tool.avalanche].flow_targets` from the nearest `pyproject.toml`; each relative
 path is resolved from that file's directory. Do not configure a repository root
 unless it is deliberately a flow-only tree:

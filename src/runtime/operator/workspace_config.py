@@ -8,7 +8,14 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
 
+from avalanche.project_file import PROJECT_FILE_NAME, load_project_file
+
 from .discovery import ConfiguredRoot, configure_roots
+
+_NO_TARGETS = (
+    "No workflow targets configured. Pass FLOW [FLOW ...], or add an "
+    f'{PROJECT_FILE_NAME} with a flows list, for example: flows = ["src"]'
+)
 
 
 class _AvalancheToolConfig(BaseModel):
@@ -57,47 +64,49 @@ def format_scan_targets(selection: WorkflowTargetSelection) -> tuple[str, ...]:
 def select_workflow_targets(
     explicit_paths: list[str], *, working_directory: Path | None = None
 ) -> WorkflowTargetSelection:
-    """Resolve explicit targets or safe workspace defaults without a CWD fallback."""
+    """Resolve explicit targets or safe workspace defaults without a CWD fallback.
+
+    Without explicit targets, the nearest folder that configures some wins, searching
+    upward: its ``avalanche.toml``, else ``[tool.avalanche].flow_targets`` in its
+    ``pyproject.toml``, which older projects still use.
+    """
     if explicit_paths:
         roots = configure_roots(explicit_paths)
         return WorkflowTargetSelection(paths=tuple(explicit_paths), roots=roots)
 
     directory = (working_directory or Path.cwd()).resolve()
-    config_path = _nearest_pyproject(directory)
-    if config_path is None:
-        raise ValueError(
-            "No workflow targets configured. Pass FLOW [FLOW ...], or set "
-            "[tool.avalanche].flow_targets in pyproject.toml."
+    for candidate_directory in (directory, *directory.parents):
+        project_path = candidate_directory / PROJECT_FILE_NAME
+        if project_path.is_file():
+            project = load_project_file(project_path)
+            return _selection(
+                tuple(str(path) for path in project.flow_paths), project_path, "flows"
+            )
+        pyproject_path = candidate_directory / "pyproject.toml"
+        if not pyproject_path.is_file():
+            continue
+        flow_targets = _load_flow_targets(pyproject_path)
+        if flow_targets is None:
+            continue
+        if not flow_targets:
+            raise ValueError(_NO_TARGETS)
+        return _selection(
+            tuple(_workspace_target_path(value, candidate_directory) for value in flow_targets),
+            pyproject_path,
+            "[tool.avalanche].flow_targets",
         )
+    raise ValueError(_NO_TARGETS)
 
-    config = _load_workspace_config(config_path)
-    if config is None or not config.flow_targets:
-        raise ValueError(
-            "No workflow targets configured. Pass FLOW [FLOW ...], or set "
-            "[tool.avalanche].flow_targets in pyproject.toml."
-        )
 
-    paths = tuple(
-        _workspace_target_path(value, config_path.parent) for value in config.flow_targets
-    )
+def _selection(paths: tuple[str, ...], config_path: Path, key: str) -> WorkflowTargetSelection:
     try:
         roots = configure_roots(list(paths))
     except ValueError as exc:
-        raise ValueError(
-            f"Invalid [tool.avalanche].flow_targets in {config_path}: {exc}"
-        ) from exc
+        raise ValueError(f"Invalid {key} in {config_path}: {exc}") from exc
     return WorkflowTargetSelection(paths=paths, roots=roots, config_path=config_path)
 
 
-def _nearest_pyproject(directory: Path) -> Path | None:
-    for candidate_directory in (directory, *directory.parents):
-        candidate = candidate_directory / "pyproject.toml"
-        if candidate.is_file():
-            return candidate
-    return None
-
-
-def _load_workspace_config(config_path: Path) -> _AvalancheToolConfig | None:
+def _load_flow_targets(config_path: Path) -> list[str] | None:
     try:
         with config_path.open("rb") as config_file:
             document = tomllib.load(config_file)
@@ -115,9 +124,9 @@ def _load_workspace_config(config_path: Path) -> _AvalancheToolConfig | None:
         raise ValueError(
             f"Invalid [tool.avalanche] configuration in {config_path}: {exc}"
         ) from exc
-    if config.tool is None:
+    if config.tool is None or config.tool.avalanche is None:
         return None
-    return config.tool.avalanche
+    return config.tool.avalanche.flow_targets
 
 
 def _workspace_target_path(value: str, workspace_root: Path) -> str:

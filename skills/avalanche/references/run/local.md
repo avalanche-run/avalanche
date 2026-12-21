@@ -128,8 +128,9 @@ Runs survive a restart. Start the operator from the same directory (or pass the 
 
 ## Discovery and reload
 
-- Without `FLOW` arguments, the operator reads `flow_targets` from `[tool.avalanche]` in the
-  nearest `pyproject.toml` (current directory, then its parents). Paths are relative to that file.
+- Without `FLOW` arguments, the operator reads `flows` from the nearest `avalanche.toml`
+  (current directory, then its parents), or `flow_targets` from `[tool.avalanche]` in the
+  nearest `pyproject.toml` that sets it. Paths are relative to that file.
 - A target is a `.py` file or a directory. Directories are scanned recursively, skipping
   directories that start with `.` and `__pycache__`, `build`, `dist`, `node_modules`, `venv`.
 - Each `@ava.workflow` and `@ava.machine` in a scanned file becomes one definition with the

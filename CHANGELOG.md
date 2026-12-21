@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added: a project file, `avalanche.toml`. `ava dev` and `ava operator` started
+  without `FLOW` arguments use the nearest one and scan the paths in its `flows`
+  list, written relative to the file: `flows = ["src"]`. `flows` is required: a
+  file without it stops the command and names the line to add, and no folder is
+  scanned whole unless you list it. `[tool.avalanche].flow_targets` in
+  `pyproject.toml` still works; in one folder, `avalanche.toml` wins. With no
+  targets at all, the message now names `avalanche.toml`. `ava init` still
+  writes `flow_targets`.
 - Added: a decision can be a state of a machine. Inside an `@ava.machine`
   builder, `ava.decision(Answer, prompt=..., timeout=..., route="verdict")`
   declares a decision state: it runs no work, shows a card and waits, and each

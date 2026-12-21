@@ -79,15 +79,34 @@ exclude-dependencies = ["litellm"]
 
 Add `.avalanche/` to `.gitignore`; `ava init` does not. One operator may use a database at a time; a second one stops with `StateStoreLockedError`. Runs that were unfinished when an operator stopped are marked failed at the next start and are not resumed. `--state-db :memory:` keeps nothing. Inspect and clear with `ava state` ([ava-cli.md](ava-cli.md#stored-state)).
 
+## `avalanche.toml`
+
+The project file. It marks the folder that holds it as an Avalanche project.
+
+```toml
+flows = ["src"]
+```
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `flows` | list of strings | required | files and directories `ava dev` and `ava operator` scan when started without `FLOW` arguments |
+
+- The nearest `avalanche.toml`, searching from the current directory upward, is used. A `pyproject.toml` without `[tool.avalanche].flow_targets` on the way up is skipped.
+- A path is relative to the file, written with `/`, and stays inside the project folder: no absolute path, `~`, `..` or `alias=path`. `"."` names the whole folder; nothing scans it unless you write it.
+- `flows` is required. A file without it, or with an empty list, stops startup with `PATH has no flows list. Add a line that lists the files or folders holding your flows, relative to this file, for example: flows = ["src"]`.
+- Any other mistake stops startup with `Invalid PATH: KEY: ...`, an unknown key included.
+- Arguments on the command line replace `flows` entirely; they are not merged.
+- `ava init` does not write this file yet; it writes `flow_targets`, below.
+
 ## `[tool.avalanche]` in `pyproject.toml`
 
-The code reads one key. Other keys are ignored.
+The older place for the flow paths, still read. When one folder holds both, `avalanche.toml` wins. The code reads one key. Other keys are ignored.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `flow_targets` | list of strings | none | files and directories `ava dev` and `ava operator` scan when started without `FLOW` arguments |
 
-- The nearest `pyproject.toml`, searching from the current directory upward, is used.
+- The nearest `pyproject.toml` that sets `flow_targets`, searching from the current directory upward, is used, unless an `avalanche.toml` is found first.
 - A relative path is relative to that `pyproject.toml`; `~` is expanded.
 - A target is a `.py` file or a directory (scanned for workflow files). A missing target stops startup with `Workflow target does not exist: PATH`.
 - A target may be written `alias=path`. The alias replaces the target's own name in webhook paths.

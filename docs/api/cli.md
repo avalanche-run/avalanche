@@ -41,8 +41,16 @@ default serve the browser UI and REST API.
 ### Target configuration
 
 Explicit positional targets take precedence. With none, the nearest
-`pyproject.toml` in the working directory or its parents must contain a nonempty
-list of strings:
+`avalanche.toml` in the working directory or its parents supplies them through
+its required `flows` list, whose paths are relative to the file and stay inside
+its folder:
+
+```toml
+flows = ["src/workflows", "src/report.py"]
+```
+
+Older projects keep the list in the nearest `pyproject.toml` that sets it. In
+one folder, `avalanche.toml` wins:
 
 ```toml
 [tool.avalanche]

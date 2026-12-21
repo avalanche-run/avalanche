@@ -21,7 +21,7 @@ PYTHONUNBUFFERED=1 uv run ava operator [FLOW ...] \
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `FLOW ...` | `[tool.avalanche].flow_targets` | Workflow files or directories. Without them, the nearest `pyproject.toml` is read from the current directory upward. |
+| `FLOW ...` | `[tool.avalanche].flow_targets` | Workflow files or directories. Without them, the nearest `avalanche.toml` (`flows`) or `pyproject.toml` is read from the current directory upward. |
 | `--host` | `127.0.0.1` | gRPC listen host. Any other host logs a warning: the operator has no authentication. |
 | `--port` | `7433` | gRPC port, used by `ava run`, `ava result`, `ava tui`, `ava web`. |
 | `--web-port` | `7435` | Web UI and REST API. Always bound to `127.0.0.1`, whatever `--host` is. |

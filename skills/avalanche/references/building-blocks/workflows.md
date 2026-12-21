@@ -220,8 +220,8 @@ flow_targets = ["flows"]             # relative to this file's folder
   `orders.py::order_report`. With several targets it is `<alias>/<file>::<function>`.
 - The bare function name works wherever a selector is asked, while it is unique. Otherwise:
   `Ambiguous workflow '<name>'; candidates: ...`.
-- Neither explicit targets nor `flow_targets`: `No workflow targets configured. Pass FLOW [FLOW ...],
-  or set [tool.avalanche].flow_targets in pyproject.toml.`
+- No explicit targets, no `avalanche.toml` and no `flow_targets`: `No workflow targets configured.
+  Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]`
 - Two targets with the same folder name need aliases: `Configured root basename '<name>' is ambiguous;
   provide explicit stable aliases`.
 - A file that fails to import, a builder that raises, or an invalid cron expression is a discovery

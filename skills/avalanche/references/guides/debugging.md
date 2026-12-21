@@ -89,7 +89,7 @@ test ([../run/testing.md](../run/testing.md)).
 | Operator exits with code 1: `error: Avalanche operator discovery failed` then `<path>: import_error: <exception>` | A scanned file failed to import at startup. A broken file is not skipped. | Fix the import. Check with `uv run python path/to/file.py`. |
 | Edited a file, the flow did not change, no error in the terminal | The reload failed; the previous catalog stays in use. | `curl -s http://127.0.0.1:7435/api/v1/flows` and read `diagnostics` (`kind`: `import_error`, `invalid_schedule`, ...). |
 | Flow missing from `ava flow list` | Not defined in a scanned file, file or folder starts with `_` or `.`, name starts with `_`, or the builder raised. | Check the targets and `diagnostics`. A workflow is registered only in the file that defines it. |
-| `No workflow targets configured. Pass FLOW [FLOW ...], or set [tool.avalanche].flow_targets in pyproject.toml.` | No targets on the command line or in the nearest `pyproject.toml`. | Pass a file or folder, or set `flow_targets`. |
+| `No workflow targets configured. Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]` | No targets on the command line, and no `avalanche.toml` or `flow_targets` in the current folder or its parents. | Pass a file or folder, or add `avalanche.toml`. |
 | `Ambiguous workflow '<name>'; candidates: ...` | Two files define the same function name. | Use the full selector `file.py::name`. |
 | `NOT_FOUND: Unknown workflow: <name>` | Wrong name, or the file is not scanned, or discovery failed. | `ava flow list`. |
 | `Configured root basename '<name>' is ambiguous` | Two targets with the same folder name. | Give aliases: `a=path1 b=path2`. |
