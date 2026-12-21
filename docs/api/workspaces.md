@@ -47,6 +47,46 @@ version. Changes from a failed attempt are discarded. Two steps that change
 the same workspace at the same time are merged path by path. When both changed
 the same path, the second publish fails.
 
+## Keyed workspaces
+
+The name is an ordinary string, so it can be computed while the run executes:
+from a run input, a previous step's output or any logic in the step. With
+`create=True`, the first load of a new name creates it, so one flow keeps a
+separate workspace per customer, user or ticket without creating them ahead of
+time.
+
+```python
+import re
+
+import avalanche as ava
+
+
+def customer_slug(customer_id: str) -> str:
+    # Workspace names allow lowercase letters, digits, "-" and "_" only.
+    return "customer-" + re.sub(r"[^a-z0-9_-]+", "-", customer_id.lower())[:55]
+
+
+@ava.step
+def answer(customer_id: str, question: str) -> str:
+    memory = ava.Workspace.load(customer_slug(customer_id), create=True)
+    notes = memory.path / "notes.md"
+    history = notes.read_text() if notes.exists() else ""
+    notes.write_text(history + f"- {question}\n")
+    return f"{memory.slug} v{memory.version}"
+```
+
+- A computed name follows the same rule as a literal one. An invalid name
+  raises `ValueError` before anything is loaded, so normalize the key first
+  (the `customer-` prefix also makes the name start with a letter).
+  Normalizing can map two keys to one name (`ACME Corp` and `acme-corp`), so
+  key on a stable id where you have one.
+- Names are one namespace per organization: two flows that load
+  `customer-acme` share the same workspace.
+- Runs for the same key at the same time merge as usual: changes to
+  different files merge into the next version; changes to the same file fail
+  the later step with `workspace_conflict`; a publish that loses 8 attempts
+  fails with `workspace_contended`, which a retry can resolve.
+
 ## Errors
 
 | Error | `code` | When |
