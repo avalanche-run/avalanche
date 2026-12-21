@@ -288,7 +288,9 @@ exclude-dependencies = ["litellm"]
   lock and retry.` means the lock is missing or stale.
 - The deploy freezes the working folder as it is, committed or not. It leaves out `.git`,
   `.venv`, `venv`, caches, root-level `build`/`dist`, every `.env*` file, and paths matched
-  by the project's `.gitignore` files.
+  by the project's `.gitignore` files. It also leaves out symbolic links under a dot folder
+  at the project root (`.claude`, `.agents`) and names them; a link anywhere else stops the
+  deploy.
 - Never put a secret in code, in `delta.toml` or on a command line. Use `delta env set NAME
   --secret` with stdin.
 - Declare every variable a flow reads in `[tool.delta.env]`. A value that is set but not

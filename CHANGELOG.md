@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: `delta deploy` works in a project where `npx skills add` linked the
+  Avalanche skill into `.claude/skills`. Links under a dot folder at the project
+  root are left out of the deployed source and named. A link anywhere else still
+  stops the deploy.
 - Changed: the starter flow that `ava init` creates is three plain Python steps,
   `create_topic >> write_greeting >> print_greeting`, so a new project runs without
   a model or an API key. The generated `README.md` shows how to add an agent step
