@@ -84,7 +84,7 @@ from .workspace import (
     workspace_host,
 )
 
-__version__ = "0.0.0.dev0"
+__version__ = "0.20.96"
 
 from .references import (
     LocalReferenceBinder,
