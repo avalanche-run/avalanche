@@ -550,6 +550,7 @@ def test_native_calls():
         "calls_fixture", SDK / "test/fixtures/local_machine.py"
     )
     fixture = importlib.util.module_from_spec(spec)
+    sys.modules["calls_fixture"] = fixture  # as `import` does; see load_example
     spec.loader.exec_module(fixture)
     nested = fixture.call_machine.test(fixture.CallInput(id=1, depth=2))
     assert nested.handle.result(timeout=1).id == 1
@@ -1071,6 +1072,7 @@ async def test_machine_run_control_early_events_payloads_and_defer(tmp_path):
         "artifact_machine_fixture", SDK / "test" / "fixtures" / "local_machine.py"
     )
     fixture = importlib.util.module_from_spec(spec)
+    sys.modules["artifact_machine_fixture"] = fixture  # as `import` does; see load_example
     spec.loader.exec_module(fixture)
     source = tmp_path / "portable"
     source.mkdir()
