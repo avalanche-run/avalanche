@@ -878,15 +878,15 @@ def test_review_loop():
 
     expected = ("['approve', 'reject'] e1 None", None)
     driver = review_and_sign().test()
-    assert driver.decide("verdict[0]", {"kind": "approve"}, reason="ok").reason == "ok"
-    assert driver.send("signed", {"envelope_id": "e1"}).reason == ""
-    driver.decide("verdict[1]", Verdict(kind="reject"), reason="no")
+    assert driver.decide("verdict[0]", {"kind": "approve"}).reason is None
+    assert driver.send("signed", {"envelope_id": "e1"}).reason is None
+    driver.decide("verdict[1]", Verdict(kind="reject"))
     assert driver.handle.result(timeout=1) == expected
     handle = review_and_sign().run()
     assert items_waiting(handle)
-    handle.decide("verdict[0]", {"kind": "approve"}, idempotency_key="d0", reason="ok")
+    handle.decide("verdict[0]", {"kind": "approve"}, idempotency_key="d0")
     handle.send_event("signed", {"envelope_id": "e1"}, idempotency_key="e1")
-    handle.decide("verdict[1]", {"kind": "reject"}, idempotency_key="d1", reason="no")
+    handle.decide("verdict[1]", {"kind": "reject"}, idempotency_key="d1")
     assert handle.result(timeout=5) == expected
 
     # A mapped decision's timeout gives every item its on_timeout answer, in a list.
@@ -1142,7 +1142,6 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
                 "output": {"message": "verified"},
             },
         },
-        reason="checked the external effect",
     )
     assert m.state == "closed"
     assert m.handle.done()
@@ -1169,7 +1168,7 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
 
     mapped_run = mapped_machine.test(Input(id=2))
     assert not mapped_run.handle.done()
-    mapped_run.decide("mapped[0]", {"kind": "done", "output": 10}, reason="verified")
+    mapped_run.decide("mapped[0]", {"kind": "done", "output": 10})
     assert mapped_run.handle.result(timeout=1) == [10, 20]
     assert calls == ["effect", "mapped:1", "mapped:2"]
     assert len(child_keys) == 2
@@ -1237,12 +1236,12 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
     assert gate.send("approve").reason == "ignored"
     assert gate.state == "approve_plan" and card()["state"] == "waiting"
     with pytest.raises(ValidationError):
-        gate.decide("approve_plan", {"verdict": "maybe"}, reason="not a verdict")
+        gate.decide("approve_plan", {"verdict": "maybe"})
     assert gate.state == "approve_plan" and card()["state"] == "waiting"
     sent_back = gate.decide(
-        "approve_plan", {"verdict": "request changes", "feedback": "smaller"}, reason="too big"
+        "approve_plan", {"verdict": "request changes", "feedback": "smaller"}
     )
-    assert sent_back.reason == "too big"
+    assert sent_back.reason is None
     # Back through plan, which got the order and the answer, to a new card.
     assert planned[1] == (
         Order(round=1),
@@ -1253,9 +1252,7 @@ def test_machine_state_entry_reconciliation_reuses_local_waits():
     gate.advance_time(timedelta(days=3))
     assert planned[2] == (Order(round=2), late)
     assert gate.state == "approve_plan" and card()["show"] == {"round": 3}
-    gate.decide(
-        "approve_plan", PlanReview(verdict="approve", feedback="ship it"), reason="good"
-    )
+    gate.decide("approve_plan", PlanReview(verdict="approve", feedback="ship it"))
     assert gate.handle.result(timeout=1) == "3:approve:ship it"
     assert [(item.state, item.event, item.source) for item in gate.history] == [
         ("plan", "planned", "internal"),

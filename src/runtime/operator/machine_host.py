@@ -84,7 +84,7 @@ from .state.machines import (
 from .state.results import RunResultTable
 from .state.run_calls import RunCallsTable
 from .state.runs import RunRequest, RunsTable
-from .state.waits import request_wire
+from .state.waits import request_wire, same_request
 from .wait_control import WaitControlRequest, WaitControlResponse
 
 logger = logging.getLogger(__name__)
@@ -762,7 +762,6 @@ class MachineHost:
         answer: JsonObject,
         *,
         principal: str,
-        reason: str,
         submitted: JsonValue,
         request: WaitControlRequest | None = None,
     ) -> WaitControlResponse:
@@ -783,7 +782,6 @@ class MachineHost:
             address=f"decision:e{record.entry}.{record.state}",
             principal=principal,
             accepted_at=datetime.fromtimestamp(now, UTC),
-            reason=reason,
             reviewed=card["show"],
             schema_digest=_digest(decision.wait.schema_),
             payload_digest=_digest(submitted),
@@ -830,8 +828,6 @@ class MachineHost:
 
     def _decide(self, command: Decide) -> WaitControlResponse:
         request = command.request
-        if not request.reason.strip():
-            raise WaitRefusalError("reason_required", 422)
         if not request.idempotency_key:
             raise WaitRefusalError("idempotency_key_required", 422)
         record = self._load(command.run_id)
@@ -842,7 +838,7 @@ class MachineHost:
                 (record.run_id, request.address, request.idempotency_key),
             ).fetchone()
         if replay is not None:
-            if replay["request_json"] != request_wire(request):
+            if not same_request(replay["request_json"], request):
                 raise WaitRefusalError("idempotency_conflict", 409)
             self._drive(record)
             return WaitControlResponse.model_validate_json(replay["response_json"])
@@ -891,8 +887,7 @@ class MachineHost:
             spec.states[name].decision,
             answer,
             principal=self.op._principal_name,
-            reason=request.reason,
-            submitted={"outcome": request.payload, "reason": request.reason},
+            submitted=request.payload,
             request=request,
         )
         self._drive(record)
@@ -1451,7 +1446,6 @@ class MachineHost:
                 decision,
                 answer,
                 principal="system",
-                reason="decision_timeout",
                 submitted=answer,
             )
         answered = decision is not None and record.internal_event is not None

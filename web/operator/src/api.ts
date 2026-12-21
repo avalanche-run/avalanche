@@ -407,7 +407,6 @@ export interface OperatorApi {
     runId: string,
     nodeId: string,
     outcome: Record<string, unknown>,
-    reason: string,
     idempotencyKey: string,
   ): Promise<void>;
   /** Enable or disable a cron schedule; the operator keeps this only in memory. */
@@ -1050,7 +1049,6 @@ export class GrpcWebOperatorApi implements OperatorApi {
         address: "",
         payloadJson: "{}",
         idempotencyKey: "",
-        reason: "",
         offset,
         limit: 64,
       }).response;
@@ -1083,6 +1081,17 @@ export class GrpcWebOperatorApi implements OperatorApi {
         schema,
         show: parseJsonValue(card.show, "reviewed artifact"),
         ...(card.audit != null ? { audit: mapWaitAudit(card.audit) } : {}),
+        ...(card.timed_out === true ? { timedOut: true } : {}),
+        ...(isUnknownRecord(card.hold_answer) && typeof card.hold_answer.kind === "string"
+          ? {
+              holdAnswer: {
+                kind: card.hold_answer.kind,
+                ...(typeof card.hold_answer.note === "string"
+                  ? { note: card.hold_answer.note }
+                  : {}),
+              },
+            }
+          : {}),
         ...(typeof card.remaining_seconds === "number"
           ? { remainingSeconds: card.remaining_seconds }
           : {}),
@@ -1100,7 +1109,6 @@ export class GrpcWebOperatorApi implements OperatorApi {
     runId: string,
     nodeId: string,
     outcome: Record<string, unknown>,
-    reason: string,
     idempotencyKey: string,
   ): Promise<void> {
     await this.client.controlWait({
@@ -1110,7 +1118,6 @@ export class GrpcWebOperatorApi implements OperatorApi {
       address: nodeId,
       payloadJson: JSON.stringify(outcome),
       idempotencyKey,
-      reason,
     }).response;
   }
 
@@ -2160,7 +2167,8 @@ function mapWaitAudit(audit: unknown): NonNullable<WaitCard["audit"]> {
     throw new Error("Invalid wait audit");
   return {
     outcome: { payload_digest: audit.payload_digest },
-    reason: typeof audit.reason === "string" ? audit.reason : "",
+    // Only a record written while an answer still carried a reason has one.
+    ...(typeof audit.reason === "string" && audit.reason ? { reason: audit.reason } : {}),
     at: Date.parse(audit.accepted_at) / 1000,
     ...(typeof audit.principal === "string" ? { principal: audit.principal } : {}),
   };

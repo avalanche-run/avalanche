@@ -381,7 +381,7 @@ def send_campaign():
 ```bash
 ava run send_campaign --input '{"audience": "beta users", "topic": "the new export"}'   # RUN_ID
 ava run list --flow send_campaign          # waiting   waiting on decision
-ava run decide RUN_ID review_draft '{"kind": "approve"}' --idempotency-key d1 --reason "reads well"
+ava run decide RUN_ID review_draft '{"kind": "approve"}' --idempotency-key d1
 ava result RUN_ID --wait --json            # "sent 'The New Export' to beta users"
 ```
 

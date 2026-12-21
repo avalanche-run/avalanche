@@ -1256,9 +1256,7 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
             waits = op.wait_control(run, WaitControlRequest(kind="list")).waits
             return {card["node_id"]: card for card in waits}
 
-        def decide(
-            address: str, answer: dict, key: str, reason: str = "reviewed", run: str = run_id
-        ):
+        def decide(address: str, answer: dict, key: str, run: str = run_id):
             return op.wait_control(
                 run,
                 WaitControlRequest(
@@ -1266,7 +1264,6 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
                     address=address,
                     payload=answer,
                     idempotency_key=key,
-                    reason=reason,
                 ),
             ).receipt
 
@@ -1310,11 +1307,11 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
             decide("approve_plan", {"verdict": "maybe"}, "invalid")
         assert cards()["e2.approve_plan"]["state"] == "waiting"
         smaller = {"verdict": "request changes", "feedback": "smaller"}
-        sent_back = decide("approve_plan", smaller, "round-1", "too big")
+        sent_back = decide("approve_plan", smaller, "round-1")
         assert (sent_back.address, sent_back.principal, sent_back.reason) == (
             "decision:e2.approve_plan",
             op._principal_name,
-            "too big",
+            None,
         )
         # Back through plan, which got the order and the answer, to a new card.
         asked(4)
@@ -1327,7 +1324,7 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
         assert answered["e4.approve_plan"]["show"] == {"round": 2}
         # The same answer sent again is the same receipt and moves nothing; the key
         # cannot carry another answer, and the entry it left takes none.
-        assert decide("approve_plan", smaller, "round-1", "too big") == sent_back
+        assert decide("approve_plan", smaller, "round-1") == sent_back
         approve = {"verdict": "approve", "feedback": "ship it"}
         assert refused("approve_plan", {**approve, "feedback": "x"}, "round-1") == (
             "idempotency_conflict"
@@ -1337,7 +1334,7 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
         op = restart()
         asked(4)
         assert cards()["e4.approve_plan"]["state"] == "waiting"
-        assert decide("approve_plan", smaller, "round-1", "too big") == sent_back
+        assert decide("approve_plan", smaller, "round-1") == sent_back
         # The timeout answers as the system, routed like a person's answer.
         op._machine_host.fire_next(run_id)
         asked(6)
@@ -1348,9 +1345,9 @@ def test_machine_timer_and_interrupted_state_entry_survive_sigkill(tmp_path):
             "resolved",
             True,
         )
-        assert (timed_out["audit"]["principal"], timed_out["audit"]["reason"]) == (
+        assert (timed_out["audit"]["principal"], timed_out["audit"].get("reason")) == (
             "system",
-            "decision_timeout",
+            None,
         )
         # The next state gets the order and the answer that let it through.
         decide("e6.approve_plan", approve, "round-3")

@@ -28,7 +28,6 @@ class WaitControlRequest(BaseModel):
     address: str = ""
     payload: dict[str, JsonValue] = Field(default_factory=dict)
     idempotency_key: str = ""
-    reason: str = Field(default="", max_length=4096)
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=64, ge=1, le=64)
 
@@ -230,7 +229,6 @@ def serve_wait_controls(
                             request.address,
                             request.payload,
                             idempotency_key=request.idempotency_key,
-                            reason=request.reason,
                             principal=principal,
                         )
                     )

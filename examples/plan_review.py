@@ -6,9 +6,9 @@ plan back once, then approve it:
 
     ava run decide RUN_ID approve_plan \
       '{"verdict":"request changes","feedback":"add tests"}' \
-      --reason "too thin" --idempotency-key review-1
+      --idempotency-key review-1
     ava run decide RUN_ID approve_plan '{"verdict":"approve"}' \
-      --reason "good" --idempotency-key review-2
+      --idempotency-key review-2
     ava result RUN_ID --wait --json
 """
 
@@ -77,12 +77,10 @@ def plan_review():
 def test_plan_review() -> None:
     m = plan_review.test(Ticket(ticket=1))
     assert m.state == "approve_plan"
-    m.decide(
-        "approve_plan", {"verdict": "request changes", "feedback": "add tests"}, reason="thin"
-    )
+    m.decide("approve_plan", {"verdict": "request changes", "feedback": "add tests"})
     assert m.state == "approve_plan"  # planned again, asked again
     m.advance_time(timedelta(days=3))  # no answer: the timeout sends it back too
-    m.decide("approve_plan", PlanReview(verdict="approve"), reason="good")
+    m.decide("approve_plan", PlanReview(verdict="approve"))
     assert m.handle.result(timeout=5) == (
         "ticket 1: built plan 3 with ['add tests', 'No answer in 3 days.'] (approve)"
     )

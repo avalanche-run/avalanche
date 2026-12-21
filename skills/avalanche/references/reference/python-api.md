@@ -73,7 +73,7 @@ def build_report():
 
 
 test = build_report().test({"names": ["Ada", "Lin"]})
-test.decide("decision", {"approved": True}, reason="ok")
+test.decide("decision", {"approved": True})
 print(test.handle.result())  # 2: Hello Ada, Hello Lin approved=True
 ```
 
@@ -292,7 +292,7 @@ class ava.Rerun(BaseModel)      # run_id: str, start: tuple[str, ...],
 | `running()`, `done()`, `cancelled()`, `cancel_requested()` | state |
 | `cancel() -> bool` | request cooperative cancellation |
 | `send_event(key, payload, *, idempotency_key, principal=...)` | deliver an event to a `wait_for_event` |
-| `decide(node, payload, *, idempotency_key, reason, principal=...)` | answer a decision; `node` is its slug or node ID |
+| `decide(node, payload, *, idempotency_key, principal=...)` | answer a decision; `node` is its slug or node ID |
 | `advance_time(duration: timedelta)` | test helper: move wait deadlines forward |
 | `wait_until_waiting(timeout: float = 5.0) -> bool` | block until the run is parked on a wait |
 | `canonical_node(node)`, `execution_receipts(timeout=None)` | node ID for a slug; host bookkeeping |
@@ -343,7 +343,7 @@ Test driver (`MachineTest`, and `WorkflowTest` from `Workflow.test`):
 | `history` | list of `(state, event, source)` transitions (machines) |
 | `handle` | an `ava.RunHandle`; `handle.done()`, `handle.result()` |
 | `send(name, payload=None)` / `await asend(...)` | deliver an event, then run until the next wait |
-| `decide(node, payload, *, reason)` / `await adecide(...)` | answer a decision; for a decision state of a machine, `node` is the state's name |
+| `decide(node, payload)` / `await adecide(...)` | answer a decision; for a decision state of a machine, `node` is the state's name |
 | `advance_time(duration)` / `await aadvance_time(...)` | move fake time forward; fires sleeps, timeouts and timers |
 
 Inside a running event loop use the `test_async`, `asend`, `adecide`, `aadvance_time` forms; the sync forms raise `RuntimeError`.

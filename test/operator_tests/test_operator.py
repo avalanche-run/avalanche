@@ -450,8 +450,6 @@ def test_machine_instance_is_one_run_with_state_entries_events_and_real_timer(tm
                     ordered,
                     "approve_plan",
                     '{"verdict": "approve", "feedback": "as planned"}',
-                    "--reason",
-                    "fits the budget",
                     "--idempotency-key",
                     "cli-decide",
                 )
@@ -797,7 +795,7 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path, monkeypatc
         http.request(
             "POST",
             f"/api/v1/runs/{run_id}/decisions/decision_1",
-            body=json.dumps({"outcome": {"kind": "invalid"}, "reason": "invalid"}),
+            body=json.dumps({"outcome": {"kind": "invalid"}}),
             headers={"Content-Type": "application/json", "Idempotency-Key": "invalid"},
         )
         refused = http.getresponse()
@@ -809,7 +807,6 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path, monkeypatc
             address="decision_1",
             payload={"kind": "approve"},
             idempotency_key="approval",
-            reason="checked pinned draft",
         )
         decided = subprocess.run(
             [
@@ -825,8 +822,6 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path, monkeypatc
                 address,
                 "--idempotency-key",
                 "approval",
-                "--reason",
-                "checked pinned draft",
             ],
             capture_output=True,
             text=True,
@@ -836,7 +831,7 @@ def test_spawned_run_accepts_early_event_and_typed_decision(tmp_path, monkeypatc
         audit = client.wait_control(run_id, decision).receipt
         assert audit is not None
         assert audit.principal == "reviewer@example.com"
-        assert audit.reason == "checked pinned draft"
+        assert audit.reason is None
         assert wait_terminal(op, run_id).status == RunStatus.SUCCESS
         assert op.wait_control(run_id, event).receipt == receipt
         assert client.wait_control(run_id, decision).receipt == audit
@@ -926,7 +921,6 @@ def test_large_review_artifact_preserves_lists_and_acceptance_receipts(
         kind="decision",
         address="decision_1",
         payload={"kind": "approve"},
-        reason="checked artifact",
         idempotency_key="approval",
     )
     accepted = op.wait_control(run_id, decision)
@@ -938,7 +932,6 @@ def test_large_review_artifact_preserves_lists_and_acceptance_receipts(
 
 
 def test_oversized_control_response_does_not_poison_channel(wait_review_operator):
-    from avalanche.local_waits import WaitRefusalError
     from runtime.operator.wait_control import WaitControlRequest
 
     op = wait_review_operator
@@ -953,28 +946,12 @@ def test_oversized_control_response_does_not_poison_channel(wait_review_operator
         time.sleep(0.03)
     else:
         pytest.fail("decision did not start after oversized response refusal")
-    with pytest.raises(WaitRefusalError) as oversized_audit:
-        op.wait_control(
-            run_id,
-            WaitControlRequest(
-                kind="decision",
-                address="decision_1",
-                payload={"kind": "approve"},
-                # Individually valid fields can exceed the final card's aggregate
-                # budget once JSON escaping and both reviewed copies are included.
-                reason="\x00" * 4096,
-                idempotency_key="approval",
-            ),
-        )
-    assert oversized_audit.value.code == "wait_card_too_large"
-    assert oversized_audit.value.status == 413
     accepted = op.wait_control(
         run_id,
         WaitControlRequest(
             kind="decision",
             address="decision_1",
             payload={"kind": "approve"},
-            reason="checked metadata refusal",
             idempotency_key="approval",
         ),
     )
@@ -1001,12 +978,11 @@ def test_terminal_wait_history_retains_system_audit_and_withdrawn_cards(
             kind="decision",
             address="decision_1",
             payload={"kind": "approve"},
-            reason="🙂" * 3000,
             idempotency_key="unicode-approval",
         )
         accepted = op.wait_control(run_id, decision)
         assert accepted.receipt is not None
-        assert accepted.receipt.reason == decision.reason
+        assert accepted.receipt.reason is None
     if name == "pending":
         assert wait_for_review(op, run_id)[0]["state"] == "waiting"
         op.cancel_run(run_id)
@@ -1024,7 +1000,7 @@ def test_terminal_wait_history_retains_system_audit_and_withdrawn_cards(
     if name == "unicode_approval":
         assert card["state"] == "resolved"
         assert card["audit"] == accepted.receipt.model_dump(mode="json")
-        assert card["audit"]["reason"] == "🙂" * 3000
+        assert "reason" not in card["audit"]
         assert op.wait_control(run_id, decision) == accepted
     elif name == "pending":
         assert card["state"] == "withdrawn"
@@ -1032,7 +1008,7 @@ def test_terminal_wait_history_retains_system_audit_and_withdrawn_cards(
     else:
         assert card["state"] == "resolved"
         assert card["audit"]["principal"] == "system"
-        assert card["audit"]["reason"] == "decision_timeout"
+        assert card["timed_out"] is True
         assert card["audit"]["address"] == "decision:decision_1"
     first.waits.clear()
     assert len(op.wait_control(run_id, WaitControlRequest(kind="list")).waits) == 1
@@ -1043,7 +1019,6 @@ def test_terminal_wait_history_retains_system_audit_and_withdrawn_cards(
                 kind="decision",
                 address="decision_1",
                 payload={"kind": "approve"},
-                reason="late",
                 idempotency_key="late",
             ),
         )
@@ -1060,7 +1035,6 @@ def test_mapped_large_artifact_receipts_and_terminal_cards(wait_review_operator,
     run_id = op.start_run(info.selector)
     cards = wait_for_review(op, run_id)
     assert [card["node_id"] for card in cards] == ["decision_1[0]", "decision_1[1]"]
-    assert cards[0]["show"]["truncated"] is True
     if shown:
         deadline = time.monotonic() + 10
         while any(card["state"] != "waiting" for card in cards):
@@ -1070,6 +1044,7 @@ def test_mapped_large_artifact_receipts_and_terminal_cards(wait_review_operator,
         assert cards[1]["show"] == {"body": "small", "policy": "Publication policy v1"}
     else:
         assert cards[1]["show"] == "small"
+    assert cards[0]["show"]["truncated"] is True
     accepted = []
     for index in range(2):
         response = op.wait_control(
@@ -1078,7 +1053,6 @@ def test_mapped_large_artifact_receipts_and_terminal_cards(wait_review_operator,
                 kind="decision",
                 address=f"decision_1[{index}]",
                 payload={"kind": "approve"},
-                reason="checked item",
                 idempotency_key=f"item-{index}",
             ),
         )

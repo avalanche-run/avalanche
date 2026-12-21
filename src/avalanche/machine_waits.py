@@ -107,7 +107,7 @@ class MachineWaits(LocalWaits):
                 value = deepcopy(wire) if key in self.defer else None
             schema = model.model_json_schema() if model is not None else {}
             reason = "accepted" if accepted else "ignored"
-            receipt = self._receipt(address, wire, schema, principal, reason)
+            receipt = self._receipt(address, wire, schema, principal, reason=reason)
             size = len(json.dumps(wire, allow_nan=False).encode())
             if accepted:
                 if (

@@ -87,7 +87,7 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 | `ava run history RUN_ID`, `ava run retry RUN_ID --entry`, `ava run retry RUN_ID --from [ENTRY]` | State machine runs only: transitions, retry of an interrupted state entry, retry of a failed or cancelled run from a state. |
 | `ava run links RUN_ID` | Child and parent runs of any run (flow or machine). |
 | `ava machine send [MACHINE] EVENT (--run RUN_ID \| --key FIELD=JSON) [--data JSON\|@file]` | Sends an event to a machine run. See [state-machines.md](../building-blocks/state-machines.md). |
-| `ava event send RUN_ID KEY JSON --idempotency-key K`, `ava run decide RUN_ID NODE JSON --idempotency-key K --reason TEXT` | Answer a wait. See [waits.md](../orchestration/waits.md) and [approvals.md](../orchestration/approvals.md). |
+| `ava event send RUN_ID KEY JSON --idempotency-key K`, `ava run decide RUN_ID NODE JSON --idempotency-key K` | Answer a wait. See [waits.md](../orchestration/waits.md) and [approvals.md](../orchestration/approvals.md). |
 | `ava schedule list\|enable\|disable`, `ava webhooks list\|get` | Print JSON. See [triggers.md](../connect/triggers.md). |
 | `ava connect`, `ava disconnect` | Accounts for integrations. See [integrations.md](../connect/integrations.md). |
 

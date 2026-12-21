@@ -225,7 +225,7 @@ Response `200`: `{"waits_json": ["...", ...], "receipt_json": ""}`. Each `waits_
 
 Delivers the event `ava.wait_for_event(Model, key="{key}")` waits for. Header `Idempotency-Key` required. Body: the event payload, a JSON object that fits the model.
 
-Response `200`: `{"receipt_json": "...", "waits_json": [...]}`. The receipt, a JSON string, has `receipt_id`, `run_id`, `address` (`event:shipment`), `principal`, `accepted_at`, `reason`, `reviewed`, `schema_digest`, `payload_digest`. Errors: `404 unknown_key`, `422 invalid_wait_submission`, `409 run_closed`.
+Response `200`: `{"receipt_json": "...", "waits_json": [...]}`. The receipt, a JSON string, has `receipt_id`, `run_id`, `address` (`event:shipment`), `principal`, `accepted_at`, `reviewed`, `schema_digest`, `payload_digest`. Errors: `404 unknown_key`, `422 invalid_wait_submission`, `409 run_closed`.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7435/api/v1/runs/$RUN_ID/events/shipment \
@@ -239,14 +239,13 @@ Answers an `ava.decision(...)`. `{node}` is the decision's slug (`decision`) or 
 | Body field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `outcome` | object | yes | the fields of the decision's `ava.Event` subclass |
-| `reason` | string | yes, non-empty | why; stored on the receipt |
 
 Response `200`: as for events; the receipt's `address` is `decision:decision_1` and `reviewed` holds what the decision showed. Errors: `409 already_resolved_or_withdrawn`, `404 unknown_decision`, `422 invalid_wait_submission`.
 
 ```bash
 curl -s -X POST http://127.0.0.1:7435/api/v1/runs/$RUN_ID/decisions/decision \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: approve-A1' \
-  -d '{"outcome": {"approved": true}, "reason": "Checked the invoice"}'
+  -d '{"outcome": {"approved": true}}'
 ```
 
 ### Results and activity

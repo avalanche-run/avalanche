@@ -30,7 +30,7 @@ export function DecisionInspector({
   card?: WaitCard;
   run?: DecisionRun;
   /** Present while the decision waits and this page may answer it. */
-  submit?: (outcome: Record<string, unknown>, reason: string, key: string) => Promise<void>;
+  submit?: (outcome: Record<string, unknown>, key: string) => Promise<void>;
   onClose: () => void;
 }) {
   const schema: JsonSchema = spec?.schema ?? card?.schema ?? {};

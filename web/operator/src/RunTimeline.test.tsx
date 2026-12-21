@@ -539,14 +539,12 @@ describe("run timeline in the bottom pane", () => {
     expect(artifact).toHaveTextContent('"diff": "+ fix lint"');
     expect(artifact).toHaveTextContent('"files": 2');
     fireEvent.change(screen.getByLabelText("kind"), { target: { value: '"approve"' } });
-    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "ship it" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit decision" }));
     await waitFor(() =>
       expect(submitDecision).toHaveBeenCalledWith(
         "run-m",
         "e3.approve_1",
         { kind: "approve" },
-        "ship it",
         expect.any(String),
       ),
     );

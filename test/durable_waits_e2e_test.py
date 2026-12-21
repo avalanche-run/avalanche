@@ -62,7 +62,6 @@ def test_buffered_event_decision_and_slot_free_sleep():
             {"kind": "approve"},
             idempotency_key="denied",
             principal=SENDER,
-            reason="event:send only",
         )
     assert denied.value.code == "unauthorized"
     with pytest.raises(ValidationError):
@@ -71,14 +70,12 @@ def test_buffered_event_decision_and_slot_free_sleep():
             {"kind": "other"},
             idempotency_key="invalid",
             principal=REVIEWER,
-            reason="invalid",
         )
     decision = run.decide(
         "review",
         {"kind": "approve"},
         idempotency_key="approved",
         principal=REVIEWER,
-        reason="checked draft",
     )
     assert run.result(timeout=5) == "buffered:produce_1/a"
     assert (
@@ -93,12 +90,11 @@ def test_buffered_event_decision_and_slot_free_sleep():
             {"kind": "approve"},
             idempotency_key="approved",
             principal=REVIEWER,
-            reason="checked draft",
         )
         == decision
     )
     assert decision.principal == "reviewer"
-    assert decision.reason == "checked draft"
+    assert decision.reason is None
     assert decision.reviewed == "buffered:produce_1"
     with pytest.raises(WaitRefusalError) as conflict:
         run.send_event(
@@ -147,7 +143,6 @@ def test_controlled_deadlines_preloads_and_cancellation():
             {"kind": "approve"},
             idempotency_key="late",
             principal=REVIEWER,
-            reason="too late",
         )
 
     @ava.workflow
@@ -193,7 +188,6 @@ def test_mapped_decisions_are_independent_bounded_and_fan_in():
         "reviews[0]",
         {"kind": "reject"},
         principal=REVIEWER,
-        reason="reject only this item",
         idempotency_key="item-0",
     )
     assert first.reviewed == "article-a"
@@ -202,7 +196,6 @@ def test_mapped_decisions_are_independent_bounded_and_fan_in():
         "reviews[1]",
         {"kind": "approve"},
         principal=REVIEWER,
-        reason="checked second article",
         idempotency_key="item-1",
     )
     assert second.reviewed == "article-b"
@@ -304,14 +297,27 @@ def test_shared_retry_budget_terminal_errors_and_reconciliation():
 
     run = hold().run(run_id="hold")
     assert run.wait_until_waiting(timeout=5)
-    run.decide(
+    with pytest.raises(ValueError, match="at most 2048 characters"):
+        run.decide(
+            "held_1",
+            {"kind": "done", "output": "receipt", "note": "x" * 2049},
+            idempotency_key="long-note",
+            principal=REVIEWER,
+        )
+    assert "hold_answer" not in run.waits.snapshot()[0]
+    reconciled = run.decide(
         "held_1",
-        {"kind": "done", "output": "receipt"},
+        {"kind": "done", "output": "receipt", "note": "found in the provider ledger"},
         idempotency_key="reconcile",
         principal=REVIEWER,
-        reason="authoritative recipient lookup",
     )
+    assert reconciled.reason is None
     assert run.result(timeout=5) == "receipt"
+    # The answer reaches no step, so the hold's own card shows the choice and the note.
+    assert run.waits.snapshot()[0]["hold_answer"] == {
+        "kind": "done",
+        "note": "found in the provider ledger",
+    }
     assert keys[-1] == "hold:held_1"
 
 
@@ -379,7 +385,6 @@ def test_operator_shared_run_status(tmp_path):
                 address=address,
                 payload_json=json.dumps(payload),
                 idempotency_key=f"{kind}:{address}",
-                reason="checked by local proof",
             )
         )
 

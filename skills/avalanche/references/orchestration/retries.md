@@ -56,6 +56,10 @@ like any decision (see [approvals](approvals.md)) at the step's node id, with on
 | `{"kind": "retry"}` | One more attempt. |
 | `{"kind": "fail"}` | The step fails. |
 
+An answer may carry an optional `note`, a string of at most 2,048 characters:
+`{"kind": "retry", "note": "refund not found in the ledger"}`. The web UI shows the choice and
+the note on the answered hold.
+
 Errors that are already non-retryable: a missing or expired integration account
 (`IntegrationNotConnectedError`, `IntegrationReconnectError`, `IntegrationError`), a decision
 that timed out with no `on_timeout`, a failed child run, and invalid run input.

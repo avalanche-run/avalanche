@@ -8,8 +8,18 @@ export interface WaitCard {
   schema: JsonSchema;
   prompt: string | null;
   show: JsonValue;
-  /** Retained terminal decision evidence, supplied by the host. */
-  audit?: { outcome: JsonValue; reason: string; at: number; principal?: string };
+  /**
+   * Retained terminal decision evidence, supplied by the host. `reason` is on old
+   * records only: an answer no longer carries one.
+   */
+  audit?: { outcome: JsonValue; reason?: string; at: number; principal?: string };
+  /** The timeout closed this decision, not a person. */
+  timedOut?: boolean;
+  /**
+   * An answered hold's choice and note. A hold's answer reaches no step, so the
+   * host keeps these on the card; a decision's answer shows on the step that takes it.
+   */
+  holdAnswer?: { kind: string; note?: string };
   /** While waiting with a timeout: the seconds left, when the host reports them. */
   remainingSeconds?: number;
   /** A machine decision state's card: its entry and, once answered, how it left. */
@@ -51,10 +61,9 @@ export function DecisionForm({
   submit,
 }: {
   card: WaitCard;
-  submit: (outcome: Record<string, unknown>, reason: string, key: string) => Promise<void>;
+  submit: (outcome: Record<string, unknown>, key: string) => Promise<void>;
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
-  const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [key] = useState(() =>
@@ -75,13 +84,15 @@ export function DecisionForm({
     try {
       const outcome: Record<string, unknown> = {};
       for (const [name, raw] of Object.entries(values)) {
+        // An optional field left empty is not part of the answer.
+        if (raw === "") continue;
         const schema: Schema = properties[name];
         outcome[name] =
           typeof schema !== "boolean" && schema.type === "string" && !schema.enum
             ? raw
             : JSON.parse(raw);
       }
-      await submit(outcome, reason, key);
+      await submit(outcome, key);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Decision could not be accepted");
     } finally {
@@ -126,20 +137,10 @@ export function DecisionForm({
           </label>
         );
       })}
-      <label className="grid gap-1 text-[10px] font-medium text-ink">
-        Reason
-        <input
-          className="h-8 min-w-0 rounded border border-line bg-panel px-2 text-[10px] font-normal text-ink outline-acid placeholder:text-input-muted"
-          value={reason}
-          placeholder="Why this decision (recorded in the audit)"
-          required
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </label>
       <button
         type="submit"
         className="cursor-pointer justify-self-start rounded border border-acid bg-acid px-3 py-1.5 text-[10px] font-medium text-panel hover:bg-acid-hover disabled:cursor-not-allowed disabled:opacity-50"
-        disabled={busy || !reason.trim()}
+        disabled={busy || required.some((name) => !values[name])}
       >
         {busy ? "Submitting…" : "Submit decision"}
       </button>

@@ -149,7 +149,7 @@ Refusals of an event, a decision or a machine event. In Python (`RunHandle.send_
 | `inbox_full` | 409 | too many undelivered events are buffered for the run (more than 64 events or 1 MiB) |
 | `invalid_wait_submission` | 422 | the payload does not fit the wait's schema, or the address is not a decision of the run |
 | `event_payload_must_be_object`, `event_payload_must_be_empty` | 422 | the event payload must be a JSON object; an event declared without payload takes none |
-| `not_a_decision`, `reason_required`, `idempotency_key_required`, `map_requires_item_identity` | 422 | wrong target or a missing field |
+| `not_a_decision`, `idempotency_key_required`, `map_requires_item_identity` | 422 | wrong target or a missing field |
 | `unauthorized` | 403 | the caller may not decide on this run (no `run:decide`) |
 | `request_too_large`, `wait_card_too_large` | 413 | payload or shown data over the size limit |
 | `coordinator_unavailable` | 503 | the run's process cannot be reached right now; retry |

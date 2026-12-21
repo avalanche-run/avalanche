@@ -79,7 +79,6 @@ def _run_wait_command(argv: list[str]) -> int:
     parser.add_argument("json", help="typed JSON payload")
     parser.add_argument("--connect", default="localhost:7433")
     parser.add_argument("--idempotency-key", required=True)
-    parser.add_argument("--reason", required=kind == "decision", default="")
     args = parser.parse_args(argv[2:])
     provider = _make_provider(args.connect)
     try:
@@ -93,7 +92,6 @@ def _run_wait_command(argv: list[str]) -> int:
                 address=args.address,
                 payload=payload,
                 idempotency_key=args.idempotency_key,
-                reason=args.reason,
             ),
         )
         print(response.receipt.model_dump_json())

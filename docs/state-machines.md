@@ -344,7 +344,7 @@ Answer it by the state's name:
 
 ```sh
 ava run decide RUN_ID approve_plan '{"verdict":"request changes","feedback":"add tests"}' \
-  --reason "too thin" --idempotency-key review-1
+  --idempotency-key review-1
 ```
 
 The name addresses the entry the machine is in now. One entry's card is
@@ -365,9 +365,8 @@ answer led to hands that state its data and the answer again.
 On Avalanche Cloud the card's address is `e{entry}._machine_decision`:
 `delta runs decide RUN_ID e2._machine_decision --outcome '{"verdict":"approve"}'`.
 
-The local operator, `machine.test()` (`m.decide("approve_plan", answer,
-reason=...)`, and `m.advance_time(...)` for the timeout) and Delta run decision
-states.
+The local operator, `machine.test()` (`m.decide("approve_plan", answer)`, and
+`m.advance_time(...)` for the timeout) and Delta run decision states.
 
 ## Keys are a run feature
 
@@ -419,7 +418,7 @@ workflow output (the event's data for an event-returning workflow).
 base was renamed without an alias. `OutcomeUnknownError` is different: an
 external effect may have succeeded even though its reply was lost, so its name
 and uncertainty policy are unchanged. Local state entries reuse the existing decision
-and reconcile controls; `m.decide(node, answer, reason=...)` resumes a parked
+and reconcile controls; `m.decide(node, answer)` resumes a parked
 local decision without replaying verified work. When the answer chooses the next
 state, declare [a decision as a state](#a-decision-as-a-state) instead of a
 decision inside a state's work.
@@ -545,7 +544,7 @@ A depleted stub fails rather than silently calling the real effect.
   `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`
   (`succeeded` or `failed`), `returned_event`, `result` and, for a failed
   run, `error`.
-- `m.decide(name, answer, reason=...)`: answer the decision state the machine
+- `m.decide(name, answer)`: answer the decision state the machine
   waits in, by its name, or a decision inside the current state's work, by its
   slug. `m.waits.snapshot()` lists the cards.
 - `m.exits`: every exit hook run so far, oldest first, each with `state`,

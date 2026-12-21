@@ -171,7 +171,6 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
                     request.payload_json or "{}"
                 ),
                 idempotency_key=request.idempotency_key,
-                reason=request.reason,
                 offset=request.offset,
                 limit=request.limit if request.HasField("limit") else 64,
             )

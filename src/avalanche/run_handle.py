@@ -88,7 +88,6 @@ class RunHandle(Generic[T]):
         payload: BaseModel | dict[str, JsonValue],
         *,
         idempotency_key: str,
-        reason: str,
         principal: LocalPrincipal = LocalPrincipal(),
     ) -> WaitReceipt:
         return self.waits.decide(
@@ -96,7 +95,6 @@ class RunHandle(Generic[T]):
             payload,
             idempotency_key=idempotency_key,
             principal=principal,
-            reason=reason,
         )
 
     def advance_time(self, duration: timedelta) -> None:

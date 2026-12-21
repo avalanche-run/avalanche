@@ -1280,8 +1280,8 @@ export function WorkflowWorkspaceSurface({
       item.card && item.card.kind === "decision" && displayedRunId ? (
         <DecisionForm
           card={item.card}
-          submit={async (outcome, reason, key) => {
-            await api.submitDecision!(displayedRunId, item.card!.nodeId, outcome, reason, key);
+          submit={async (outcome, key) => {
+            await api.submitDecision!(displayedRunId, item.card!.nodeId, outcome, key);
             refreshWaits();
           }}
         />
@@ -2067,12 +2067,11 @@ export function WorkflowWorkspaceSurface({
                     decisionsEnabled &&
                     displayedRunId &&
                     shownDecision.card?.state === "waiting"
-                      ? async (outcome, reason, key) => {
+                      ? async (outcome, key) => {
                           await api.submitDecision!(
                             displayedRunId,
                             shownDecision.card!.nodeId,
                             outcome,
-                            reason,
                             key,
                           );
                           refreshWaits();

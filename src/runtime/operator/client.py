@@ -2218,7 +2218,6 @@ class GrpcStateProvider:
                 address=command.address,
                 payload_json=json.dumps(command.payload, allow_nan=False),
                 idempotency_key=command.idempotency_key,
-                reason=command.reason,
                 offset=command.offset,
                 limit=command.limit,
             ),

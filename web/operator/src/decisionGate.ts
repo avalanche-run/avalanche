@@ -120,14 +120,19 @@ export function decisionRun(
         ? "withdrawn"
         : card.state === "pending"
           ? "pending"
-          : card.machineDecision?.timedOut ||
+          : card.timedOut ||
+              card.machineDecision?.timedOut ||
+              // A record written before the card said so itself.
               (card.audit?.reason === "decision_timeout" && card.audit.principal === "system")
             ? "timed out"
             : "decided";
-  // A machine decision state's card keeps its answer; a workflow's only its digest.
+  // A machine decision state's card keeps its answer, and an answered hold's card its
+  // choice and note; any other workflow card keeps only the answer's digest.
   const answer = card.machineDecision?.answer;
   const shown =
-    outcome ?? (isRecord(answer) ? (answer as Record<string, JsonValue>) : undefined);
+    outcome ??
+    (isRecord(answer) ? (answer as Record<string, JsonValue>) : undefined) ??
+    card.holdAnswer;
   return {
     status,
     ...(card.audit

@@ -160,7 +160,7 @@ def test_workflow_failure_in_process():
 | `cancel()` | Request cancellation; the active step finishes first. |
 | `wait_until_waiting(timeout=5.0)` | `True` once the run is parked on a wait. |
 | `send_event(key, payload, *, idempotency_key, principal=...)` | Deliver an event to `ava.wait_for_event`. |
-| `decide(node, payload, *, idempotency_key, reason, principal=...)` | Answer an `ava.decision` by its slug. |
+| `decide(node, payload, *, idempotency_key, principal=...)` | Answer an `ava.decision` by its slug. |
 | `advance_time(timedelta)` | Move wait deadlines forward. |
 
 A handle is also awaitable: `await handle` in async code.
@@ -181,7 +181,7 @@ the run finished or parked on a wait. `await workflow().test_async(...)` is the 
 | --- | --- |
 | `.handle` | A `RunHandle`: `.handle.result(timeout=1)`, `.handle.done()`. |
 | `.send(name, payload=None)` | Deliver an event to the flow's `ava.wait_for_event` with key `name`, as `handle.send_event` does on `run()`. A key no wait declares raises `WaitRefusalError: unknown_key`. |
-| `.decide(node, payload, *, reason)` | Answer a decision by its slug; one item of an `ava.decision.map` by `"slug[i]"`. |
+| `.decide(node, payload)` | Answer a decision by its slug; one item of an `ava.decision.map` by `"slug[i]"`. |
 | `.advance_time(timedelta)` | Move fake time forward; sleeps and timeouts that are due fire. |
 | `.host` | The in-memory host: `.host.flow_runs`, `.host.instances` (started child runs and machines). |
 
@@ -237,14 +237,14 @@ def test_waits_with_fake_time():
     assert not driver.handle.done()
     driver.advance_time(timedelta(days=1))
     assert not driver.handle.done()
-    driver.decide("review", Approval(kind="approve"), reason="checked")
+    driver.decide("review", Approval(kind="approve"))
     assert driver.handle.result(timeout=1) == "refund A1: sent"
 
 
 def test_waits_in_process():
     run = refund_order().run(input={"order_id": "A1", "quantity": 1}, fast_timers=True)
     assert run.wait_until_waiting(timeout=5)
-    run.decide("review", {"kind": "reject"}, idempotency_key="d1", reason="no")
+    run.decide("review", {"kind": "reject"}, idempotency_key="d1")
     assert run.result(timeout=5) == "refund A1: dropped"
 ```
 

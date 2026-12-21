@@ -64,19 +64,22 @@ class RefundReview(ava.Event):
 ### What the person sees and answers
 
 A pending decision is a card with: the `prompt`, the `show` value (labelled as the reviewed
-artifact), one input per field of `outcome`, a required free-text reason, and the time left.
-Submitting needs every required field and a non-empty reason.
+artifact), one input per field of `outcome`, and the time left. Submitting needs every required
+field.
+
+The answer is exactly the `outcome` type: nothing else is asked. To collect a reason or a comment,
+add a field for it to that type (required, or optional with a default).
 
 ### Answering
 
 | From | How |
 |---|---|
-| Web UI | Open the run, select the decision, fill the form, give a reason, submit. |
-| CLI | `ava run decide RUN_ID ADDRESS 'JSON' --idempotency-key ID --reason TEXT [--connect HOST:PORT]` |
-| REST | `POST /api/v1/runs/{run_id}/decisions/{address}` with header `Idempotency-Key: ID` and body `{"outcome": {...}, "reason": "..."}` |
+| Web UI | Open the run, select the decision, fill the form, submit. |
+| CLI | `ava run decide RUN_ID ADDRESS 'JSON' --idempotency-key ID [--connect HOST:PORT]` |
+| REST | `POST /api/v1/runs/{run_id}/decisions/{address}` with header `Idempotency-Key: ID` and body `{"outcome": {...}}` |
 
 `ADDRESS` is the decision's `slug`, or its node id (`decision_1`). For a mapped decision it is
-`reviews[0]`, `reviews[1]`, ... The JSON is the `outcome` fields. `--reason` is required.
+`reviews[0]`, `reviews[1]`, ... The JSON is the `outcome` fields.
 
 List what a run is waiting for, with each decision's schema, prompt and shown value:
 `GET /api/v1/runs/{run_id}/waits`. The listing and the receipts name a decision by its node id
@@ -91,7 +94,6 @@ The codes below are the REST answers. The CLI prints the same code after a gRPC 
 | Refusal | Cause |
 |---|---|
 | `invalid_wait_submission` (422) | The answer does not validate against `outcome`, or the address is not a decision of this run. |
-| `reason_required` (422) | Empty reason. |
 | `unauthorized` (403) | The caller may not decide on this run (no `run:decide`). The owner of a local operator always may. |
 | `not_armed` (409) | The decision has not started yet (the steps before it are still running). |
 | `already_resolved_or_withdrawn` (409) | Already answered or timed out. |
@@ -103,7 +105,8 @@ The codes below are the REST answers. The CLI prints the same code after a gRPC 
 - The decision's result is the validated `outcome` instance. Pass it to the steps that act on it.
 - A decision does not stop the run on "reject". Rejection is data: the next step reads
   `review.kind` and returns, skips, or raises.
-- Each answer is recorded with who answered, when, the reason and the value that was shown.
+- Each answer is recorded with who answered, when and the value that was shown. A decision
+  answered before the separate reason was removed still shows the reason it was given.
 
 ## Example
 
@@ -165,7 +168,7 @@ def approve_refund():
 ava run approve_refund --input '{"order_id": "A-17", "amount": 42.5}'   # run_3e458caf
 ava run list --flow approve_refund         # waiting   waiting on decision
 ava run decide run_3e458caf review_refund '{"kind": "approve", "note": "ok"}' \
-  --idempotency-key review-1 --reason "checked the photos"
+  --idempotency-key review-1
 ava result run_3e458caf --wait --json      # "refunded 42.5 for A-17"
 ```
 
@@ -174,7 +177,7 @@ The same answer over REST:
 ```bash
 curl -X POST http://127.0.0.1:7435/api/v1/runs/run_3e458caf/decisions/review_refund \
   -H 'Content-Type: application/json' -H 'Idempotency-Key: review-1' \
-  -d '{"outcome": {"kind": "reject", "note": "too old"}, "reason": "policy"}'
+  -d '{"outcome": {"kind": "reject", "note": "too old"}}'
 ```
 
 One decision per item, then a step that applies its own rule:
@@ -243,7 +246,7 @@ ones. Use `.run()` for them: `workflow().test()` does not support `ava.decision.
   status is `waiting` with the note `waiting on decision`.
 - The person reads `prompt` and the `show` value, then a form built from the `outcome` fields:
   field names are the labels, so name them for the reader (`kind`, `note`, `refund_amount`).
-- After the answer the node shows the recorded outcome and reason.
+- After the answer the node shows the recorded outcome.
 
 ## See also
 

@@ -111,7 +111,6 @@ def test_show_closure_is_a_journaled_per_item_step_and_replays_identical_cards(
                 receipt = run.decide(
                     f"reviews[{index}]",
                     {"kind": "approve"},
-                    reason="reviewed",
                     idempotency_key=f"approve-{index}",
                 )
                 assert receipt.reviewed == shown[index]

@@ -26,6 +26,17 @@
   same files. `[flows] paths` in `delta.toml` and `[tool.delta.env]` and
   `[tool.delta.timeouts]` in `pyproject.toml` still work; a setting that
   `avalanche.toml` holds wins, and the deploy says which older place it ignored.
+- Changed (breaking): a decision is answered with its answer alone; the separate
+  reason is gone. `decide()`, `m.decide()` and `m.adecide()` no longer take
+  `reason=`, `ava run decide` no longer takes `--reason`, the local operator's
+  `POST /v1/runs/{run}/decisions/{node}` takes only `{"outcome": {...}}`, and the
+  `reason_required` error no longer exists. The decide form in the web UI shows
+  the reviewed artifact and one input per field of the answer type, nothing
+  else. A decision that needs a reason declares it as a field of its answer
+  type. Decisions answered before this change keep showing their reason.
+- Added: the answer to a hold on an uncertain step accepts an optional `note`
+  (up to 2,048 characters), next to `kind` and `output`. An answered hold now
+  shows its choice and its note in the web UI.
 - Added: a project file, `avalanche.toml`. `ava dev` and `ava operator` started
   without `FLOW` arguments use the nearest one and scan the paths in its `flows`
   list, written relative to the file: `flows = ["src"]`. `flows` is required: a

@@ -398,10 +398,8 @@ class MachineTest:
         self,
         node: str,
         payload: BaseModel | dict[str, JsonValue],
-        *,
-        reason: str,
     ) -> WaitReceipt:
-        receipt = self.handle.decide(node, payload, reason=reason, idempotency_key=uuid4().hex)
+        receipt = self.handle.decide(node, payload, idempotency_key=uuid4().hex)
         if not self._busy:
             self._sync(self._drive_and_wake())
         return receipt
@@ -410,10 +408,8 @@ class MachineTest:
         self,
         node: str,
         payload: BaseModel | dict[str, JsonValue],
-        *,
-        reason: str,
     ) -> WaitReceipt:
-        receipt = self.handle.decide(node, payload, reason=reason, idempotency_key=uuid4().hex)
+        receipt = self.handle.decide(node, payload, idempotency_key=uuid4().hex)
         if not self._busy:
             await self._drive_and_wake()
         return receipt

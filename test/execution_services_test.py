@@ -183,7 +183,6 @@ def test_waits_preserve_service_receipt_frontiers(shape):
             accepted = handle.decide(
                 "ambiguous_1",
                 {"kind": "done", "output": "confirmed"},
-                reason="confirmed external result",
                 idempotency_key="reconcile",
             )
             assert accepted.address == "decision:ambiguous_1"

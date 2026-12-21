@@ -71,7 +71,6 @@ class _CreateRun(BaseModel):
 class _DecisionSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     outcome: dict[str, JsonValue]
-    reason: str = Field(min_length=1)
 
 
 class _SetSchedule(BaseModel):
@@ -465,7 +464,6 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
                 address=node,
                 payload_json=json.dumps(payload.outcome, allow_nan=False),
                 idempotency_key=idempotency_key,
-                reason=payload.reason,
             )
         )
 

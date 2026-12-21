@@ -375,9 +375,8 @@ Deliver a JSON payload to a run waiting on `ava.wait_for_event(..., key=KEY)`. T
 | `JSON` | required | Typed JSON payload. |
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--idempotency-key IDEMPOTENCY_KEY` | required | Required; a repeat with the same key is not applied twice. |
-| `--reason REASON` | empty | Optional note stored on the receipt. |
 
-Output: stdout: the receipt as JSON (`receipt_id`, `run_id`, `address`, `principal`, `accepted_at`, `reason`, `reviewed`, `schema_digest`, `payload_digest`). Exit 1 with `STATUS: code`, for example `NOT_FOUND: unknown_key`, `INVALID_ARGUMENT: ...`, `ALREADY_EXISTS: run_closed`.
+Output: stdout: the receipt as JSON (`receipt_id`, `run_id`, `address`, `principal`, `accepted_at`, `reviewed`, `schema_digest`, `payload_digest`). Exit 1 with `STATUS: code`, for example `NOT_FOUND: unknown_key`, `INVALID_ARGUMENT: ...`, `ALREADY_EXISTS: run_closed`.
 
 ```bash
 uv run ava event send RUN_ID shipment '{"carrier": "UPS"}' --idempotency-key ship-A1
@@ -385,7 +384,7 @@ uv run ava event send RUN_ID shipment '{"carrier": "UPS"}' --idempotency-key shi
 
 ### `ava run decide RUN_ID NODE JSON`
 
-Answer a run waiting on `ava.decision(...)`. `NODE` is the decision's step slug or node ID (for example `decision` or `decision_1`). The payload is the outcome model's own fields. `--reason` is required and recorded with the answer.
+Answer a run waiting on `ava.decision(...)`. `NODE` is the decision's step slug or node ID (for example `decision` or `decision_1`). The payload is the outcome model's own fields. The answer is recorded with who answered, when and what was shown.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -394,12 +393,11 @@ Answer a run waiting on `ava.decision(...)`. `NODE` is the decision's step slug 
 | `JSON` | required | Typed JSON payload. |
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--idempotency-key IDEMPOTENCY_KEY` | required | Required; a repeat with the same key is not applied twice. |
-| `--reason REASON` | required | Required; why this answer was given, stored with it. |
 
 Output: stdout: the receipt as JSON, as for `ava event send`. Exit 1 with `ALREADY_EXISTS: already_resolved_or_withdrawn` when the decision was already answered.
 
 ```bash
-uv run ava run decide RUN_ID decision '{"approved": true}' --reason 'Checked the invoice' --idempotency-key approve-A1
+uv run ava run decide RUN_ID decision '{"approved": true}' --idempotency-key approve-A1
 ```
 
 ### `ava machine send [MACHINE] EVENT`

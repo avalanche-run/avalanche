@@ -58,6 +58,7 @@ checks the recipient, then submits one of:
 {"kind": "done", "output": {"receipt_id": "confirmed"}}
 {"kind": "retry"}
 {"kind": "fail"}
+{"kind": "retry", "note": "refund not found in the ledger"}
 ```
 
 `done` requires output validated against the step's return annotation. `retry`
@@ -65,7 +66,9 @@ authorizes **one** new attempt, preserving the key, without resetting the automa
 budget or exceeding generation 8. Require authoritative reconciliation or valid
 recipient deduplication, including protection against an earlier request still
 finishing. A missing lookup is not proof that no effect occurred. The submission
-requires `run:decide`, an identity and a reason.
+requires `run:decide` and an identity. A hold answer may carry an optional `note`:
+a string of at most 2,048 characters. Once answered, the hold's card keeps the
+choice and the note (`hold_answer`), and the web UI shows both.
 
 ## Native child-run waits
 
@@ -139,7 +142,7 @@ def contract_flow():
 
 A decision pins its schema, prompt and shown artifact. `show` accepts a JSON
 value, Pydantic model, or an upstream node reference (including a selected tuple
-item). Audit identity, time, reason and reviewed schema/artifact are outside
+item). Audit identity, time and reviewed schema/artifact are outside
 author-controlled Event fields. Any principal with `run:decide` on the run may
 answer, and the receipt records who did. Event permission cannot
 resolve a decision. A second different decision conflicts; it cannot overwrite
@@ -206,7 +209,7 @@ reviewer = LocalPrincipal(name="reviewer", permissions=frozenset({"run:decide"})
 run = contract_flow().run()
 assert run.wait_until_waiting(timeout=5)
 run.decide("review", {"kind": "approve"}, principal=reviewer,
-           reason="checked pinned draft", idempotency_key="review-1")
+           idempotency_key="review-1")
 run.advance_time(timedelta(days=15))  # controlled deadline advancement, not a virtual clock
 run.cancel()  # withdraw pending waits; an accepted receipt remains replayable
 ```
@@ -219,12 +222,12 @@ With `ava dev examples/durable_waits.py`, use the running operator:
 
 ```sh
 ava event send RUN_ID docusign.signed '{"envelope_id":"synthetic"}' --idempotency-key event-1
-ava run decide RUN_ID decision_1 '{"kind":"approve"}' --reason 'checked draft' --idempotency-key review-1
+ava run decide RUN_ID decision_1 '{"kind":"approve"}' --idempotency-key review-1
 ```
 
 `--connect HOST:PORT` selects the gRPC listener. The corresponding local REST API
 is mounted at `/api`: `GET /v1/runs/{run}/waits` returns pinned schemas/cards;
-`POST /v1/runs/{run}/decisions/{node}` accepts `{"outcome": {...}, "reason": "..."}`
+`POST /v1/runs/{run}/decisions/{node}` accepts `{"outcome": {...}}`
 with `Idempotency-Key`. CLI and UI use these same validators. The local
 operator's owner may answer every decision of its runs. Receipts record the
 identity the operator read when it started: `git config user.email`, else the
@@ -240,7 +243,7 @@ Wait lists are paged: `GET /v1/runs/{run}/waits?offset=0&limit=64` returns
 follows every page. The default and maximum page size are 64. Control frames stay
 within 2 MiB: an oversized response is refused as `response_too_large` without
 breaking subsequent decisions. Reduce the page size for oversized aggregate
-metadata. Decision reasons are limited to 4,096 characters.
+metadata.
 
 Before a coordinator exits normally, the operator retains an immutable final
 wait snapshot with bounded display previews, including system timeout audits and

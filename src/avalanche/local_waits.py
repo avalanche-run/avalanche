@@ -16,10 +16,20 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from threading import Condition
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    TypeAdapter,
+    WithJsonSchema,
+    model_serializer,
+    model_validator,
+)
 
 from .policies import DecisionTimeoutError, Event, WaitSpec
 
@@ -49,15 +59,32 @@ class WaitReceipt(BaseModel):
     address: str
     principal: str
     accepted_at: datetime
-    reason: str = ""
+    # How a machine event sent through the test driver was taken (`accepted` or
+    # `ignored`). A decision has none; a record of one answered while decisions
+    # still took a reason keeps it.
+    reason: str | None = None
     reviewed: JsonValue = None
     schema_digest: str
     payload_digest: str
+
+    @model_serializer(mode="wrap")
+    def _without_absent_reason(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, JsonValue]:
+        data = handler(self)
+        if data["reason"] is None:
+            del data["reason"]
+        return data
 
 
 class Reconcile(Event):
     kind: Literal["done", "retry", "fail"]
     output: JsonValue = None
+    # Why this resolution. A hold's answer type is built in, so its note is too; the
+    # card shows it as an optional text field, the shape Delta's hold card uses.
+    note: Annotated[
+        str | None, WithJsonSchema({"type": "string", "maxLength": 2048, "title": "Note"})
+    ] = Field(default=None, max_length=2048)
 
     @model_validator(mode="after")
     def done_requires_output(self) -> Reconcile:
@@ -68,6 +95,17 @@ class Reconcile(Event):
         return self
 
 
+def _hold_answer(value: BaseModel | None) -> dict[str, JsonValue] | None:
+    """What an answered hold's card keeps: the choice and the note, never the output.
+
+    A decision's answer reaches the step that takes it, and shows there. A hold's
+    answer reaches no step, so its card is the only place a reader can see it.
+    """
+    if not isinstance(value, Reconcile):
+        return None
+    return {"kind": value.kind, **({"note": value.note} if value.note is not None else {})}
+
+
 @dataclass
 class _Wait:
     spec: WaitSpec
@@ -75,6 +113,7 @@ class _Wait:
     deadline: float | None = None
     armed: bool = False
     resolved: bool = False
+    timed_out: bool = False
     value: BaseModel | None = None
     failure: Exception | None = None
     reviewed: JsonValue = None
@@ -313,7 +352,6 @@ class LocalWaits:
                     value,
                     idempotency_key=f"preload:{node}",
                     principal=principal,
-                    reason="preloaded local decision",
                 )
             self._expire()
             self.condition.notify_all()
@@ -337,6 +375,7 @@ class LocalWaits:
             slot.resolved = True
             self._emit_resolved(node)
             if slot.spec.kind == "decision":
+                slot.timed_out = True
                 if slot.spec.on_timeout is None:
                     slot.failure = DecisionTimeoutError("decision_timeout")
                 else:
@@ -347,7 +386,6 @@ class LocalWaits:
                     slot.spec.on_timeout,
                     slot.spec.schema_,
                     LocalPrincipal(name="system"),
-                    "decision_timeout",
                     slot.reviewed,
                 )
 
@@ -370,8 +408,9 @@ class LocalWaits:
         payload: JsonValue,
         schema: dict[str, JsonValue],
         principal: LocalPrincipal,
-        reason: str = "",
         reviewed: JsonValue = None,
+        *,
+        reason: str | None = None,
     ) -> WaitReceipt:
         return WaitReceipt(
             receipt_id=uuid4().hex,
@@ -440,23 +479,15 @@ class LocalWaits:
         *,
         idempotency_key: str,
         principal: LocalPrincipal,
-        reason: str,
     ) -> WaitReceipt:
         with self.condition:
             slot = self._waits[node]
             if slot.spec.kind != "decision" or slot.spec.map_max_items is not None:
                 raise WaitRefusalError("not_a_decision", 422)
             self._authorize(slot, principal, "run:decide")
-            if not reason.strip():
-                raise WaitRefusalError("reason_required", 422)
-            wire = {
-                "outcome": (
-                    payload.model_dump(mode="json")
-                    if isinstance(payload, BaseModel)
-                    else payload
-                ),
-                "reason": reason,
-            }
+            wire = (
+                payload.model_dump(mode="json") if isinstance(payload, BaseModel) else payload
+            )
             address = f"decision:{node}"
             replay = self._replay(address, idempotency_key, wire)
             if replay is not None:
@@ -470,11 +501,11 @@ class LocalWaits:
             if isinstance(value, Reconcile) and value.kind == "done":
                 assert slot.output_adapter is not None
                 slot.output_adapter.validate_python(value.output)
-            receipt = self._receipt(
-                address, wire, slot.spec.schema_, principal, reason, slot.reviewed
-            )
+            receipt = self._receipt(address, wire, slot.spec.schema_, principal, slot.reviewed)
             final_card = self._card(node, slot)
             final_card.update(state="resolved", audit=receipt.model_dump(mode="json"))
+            if (hold_answer := _hold_answer(value)) is not None:
+                final_card["hold_answer"] = hold_answer
             encode_final_wait_card(final_card)
             self._receipts[(address, idempotency_key)] = receipt
             slot.value = value
@@ -510,7 +541,9 @@ class LocalWaits:
         return slot.value
 
     def _card(self, node: str, slot: _Wait) -> dict[str, JsonValue]:
+        hold_answer = _hold_answer(slot.value) if slot.resolved else None
         return {
+            **({"hold_answer": hold_answer} if hold_answer is not None else {}),
             "node_id": node,
             "kind": slot.spec.kind,
             "state": (
@@ -524,6 +557,7 @@ class LocalWaits:
             ),
             "schema": deepcopy(slot.spec.schema_),
             "audit": slot.audit.model_dump(mode="json") if slot.audit is not None else None,
+            "timed_out": slot.timed_out,
             "prompt": slot.spec.prompt,
             "show": deepcopy(slot.reviewed),
             "key": slot.spec.key,

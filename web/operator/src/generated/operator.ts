@@ -182,10 +182,6 @@ export interface ControlWaitRequestV2 {
      */
     idempotencyKey: string;
     /**
-     * @generated from protobuf field: string reason = 6
-     */
-    reason: string;
-    /**
      * @generated from protobuf field: uint32 offset = 7
      */
     offset: number;
@@ -3616,7 +3612,6 @@ class ControlWaitRequestV2$Type extends MessageType<ControlWaitRequestV2> {
             { no: 3, name: "address", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "payload_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "idempotency_key", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "reason", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "offset", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 8, name: "limit", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
         ]);
@@ -3628,7 +3623,6 @@ class ControlWaitRequestV2$Type extends MessageType<ControlWaitRequestV2> {
         message.address = "";
         message.payloadJson = "";
         message.idempotencyKey = "";
-        message.reason = "";
         message.offset = 0;
         if (value !== undefined)
             reflectionMergePartial<ControlWaitRequestV2>(this, message, value);
@@ -3653,9 +3647,6 @@ class ControlWaitRequestV2$Type extends MessageType<ControlWaitRequestV2> {
                     break;
                 case /* string idempotency_key */ 5:
                     message.idempotencyKey = reader.string();
-                    break;
-                case /* string reason */ 6:
-                    message.reason = reader.string();
                     break;
                 case /* uint32 offset */ 7:
                     message.offset = reader.uint32();
@@ -3690,9 +3681,6 @@ class ControlWaitRequestV2$Type extends MessageType<ControlWaitRequestV2> {
         /* string idempotency_key = 5; */
         if (message.idempotencyKey !== "")
             writer.tag(5, WireType.LengthDelimited).string(message.idempotencyKey);
-        /* string reason = 6; */
-        if (message.reason !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.reason);
         /* uint32 offset = 7; */
         if (message.offset !== 0)
             writer.tag(7, WireType.Varint).uint32(message.offset);

@@ -115,9 +115,9 @@ approve_plan.on("request changes") >> plan
 - Other events are outside events as on any state (`gate.on("withdrawn") >> dropped`); leaving by one
   withdraws the card and hands on no answer. An outside event named like a route value is ignored.
 - Each entry of the state asks again, with its own card: `e<entry>.<state>`.
-- Answer it by the state's name: `ava run decide RUN_ID approve_plan '{"verdict":"approve"}' --reason
-  TEXT --idempotency-key ID`, or one entry's card as `e2.approve_plan`. Refusals are those of any
-  decision ([../orchestration/approvals.md](../orchestration/approvals.md#answering)).
+- Answer it by the state's name: `ava run decide RUN_ID approve_plan '{"verdict":"approve"}'
+  --idempotency-key ID`, or one entry's card as `e2.approve_plan`. Refusals are those of any decision
+  ([../orchestration/approvals.md](../orchestration/approvals.md#answering)).
 - On the local operator the waiting card, its deadline and its answers survive an operator restart.
 
 An event is **external** (sent by the CLI, the API or another workflow) or **internal** (returned by the
@@ -175,7 +175,7 @@ step outputs. `idempotency_key` defaults to the sending step's `ctx.step_key`.
 | `.send(name, payload=None)` | Send an external event, then run until the machine waits or closes. |
 | `.advance_time(timedelta)` | Move fake time forward; fires due timers and runs due `every` ticks. Advance one interval at a time: a late tick runs once. |
 | `.reactions` | List of reaction runs, oldest first: `state`, `entry`, `number`, `work`, `tick_at`, `skipped_ticks`, `outcome`, `returned_event`, `result`, `error`. |
-| `.decide(node, payload, *, reason)` | Answer a decision state by its name (`m.decide("approve_plan", ...)`), or an `ava.decision` step inside the current state's work by its slug. |
+| `.decide(node, payload)` | Answer a decision state by its name (`m.decide("approve_plan", ...)`), or an `ava.decision` step inside the current state's work by its slug. |
 | `.handle.result()` / `.handle.done()` | Result of the closed instance / whether it closed. |
 | `.asend`, `.aadvance_time`, `.adecide` | Async variants, for use inside an event loop. |
 

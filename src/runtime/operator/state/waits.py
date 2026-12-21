@@ -17,6 +17,17 @@ def request_wire(request: WaitControlRequest) -> str:
     )
 
 
+def same_request(stored: str, request: WaitControlRequest) -> bool:
+    """Whether a retry repeats the stored submission.
+
+    A row written while a submission still carried a reason holds one; the retry
+    cannot send it, so it is left out of the comparison.
+    """
+    wire = json.loads(stored)
+    wire.pop("reason", None)
+    return wire == request.model_dump(mode="json")
+
+
 class WaitsTable:
     @staticmethod
     def finish(
@@ -83,6 +94,6 @@ class WaitsTable:
         ).fetchone()
         if row is None:
             raise WaitRefusalError("run_closed", 409)
-        if row["request_json"] != request_wire(request):
+        if not same_request(row["request_json"], request):
             raise WaitRefusalError("idempotency_conflict", 409)
         return WaitControlResponse.model_validate_json(row["response_json"])
