@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { RefreshCcwDot, Workflow as WorkflowIcon } from "lucide-react";
+import { ArrowLeft, RefreshCcwDot, Workflow as WorkflowIcon } from "lucide-react";
 
 import type { OperatorApi } from "./api";
 import {
@@ -230,6 +230,8 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
    * whose flow or machine may differ. Omitted: only runs of this workflow open.
    */
   onOpenRun?: (runId: string, workflowId: string) => void;
+  /** The way back to the page a hook's workflow link was followed from, in the flow header. */
+  returnTo?: { label: string; onReturn: () => void };
 }
 
 /** Both hosts share selection policy, graph, run controls, and the inspector column. */
@@ -316,6 +318,7 @@ export function WorkflowWorkspaceSurface({
   layoutStorageKey,
   onOpenRun,
   onOpenWorkflow,
+  returnTo,
 }: WorkflowWorkspaceSurfaceProps) {
   const [inspectedNode, setInspectedNode] = useState(initialNodeId);
   const [rerunStep, setRerunStep] = useState<{ runId: string; nodeId: string; slug: string }>();
@@ -1175,6 +1178,23 @@ export function WorkflowWorkspaceSurface({
     },
     [selectStateEntry],
   );
+  // A hook run's steps on the graph (opened from a state's History, the timeline or the
+  // logs): the way back to the machine graph, with that state's panel open.
+  const hookStepsState =
+    machineRunId && selectedStateEntry !== undefined
+      ? (stateEntry?.state ?? panelState)
+      : undefined;
+  const backToMachineState = useCallback(
+    (state: string) => {
+      selectStateEntry(undefined);
+      openStateFromPanel(state);
+    },
+    [openStateFromPanel, selectStateEntry],
+  );
+  const showMachineGraph = useCallback(() => {
+    selectStateEntry(undefined);
+    clearGraphSelection();
+  }, [clearGraphSelection, selectStateEntry]);
   const openEntryLogs = useCallback(
     (entry: TimelineEntry) => {
       setRunPaneTab("logs");
@@ -1420,6 +1440,60 @@ export function WorkflowWorkspaceSurface({
         )}
       </nav>
     ) : undefined;
+  // Above the side panel while a hook run's steps are on the graph: back to the machine
+  // graph with the state's panel open, and where this step sits in the machine.
+  const hookStepsNav =
+    hookStepsState !== undefined && selectedStateEntry !== undefined ? (
+      <nav
+        aria-label="Hook run"
+        className="hook-steps-nav grid min-w-0 gap-1.5 border-b border-line bg-panel px-5 py-2.5 font-mono text-[10px] text-secondary"
+      >
+        <button
+          type="button"
+          className="flex w-fit cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-[11px] text-acid hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid"
+          onClick={() => backToMachineState(hookStepsState)}
+        >
+          <ArrowLeft aria-hidden="true" className="size-3.5" />
+          Back to {hookStepsState}
+        </button>
+        <ol
+          aria-label="Breadcrumb"
+          className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-1.5 p-0 [&_button]:cursor-pointer [&_button]:border-0 [&_button]:bg-transparent [&_button]:p-0 [&_button]:text-secondary [&_button]:underline [&_button]:underline-offset-2 [&_button:hover]:text-ink"
+        >
+          <li>
+            <button type="button" onClick={showMachineGraph}>
+              {workflow?.displayName ?? "State machine"}
+            </button>
+          </li>
+          <li aria-hidden="true">›</li>
+          <li>
+            <button type="button" onClick={() => backToMachineState(hookStepsState)}>
+              {hookStepsState} · entry {selectedStateEntry}
+            </button>
+          </li>
+          <li aria-hidden="true">›</li>
+          <li>
+            {nodeInspectorOpen ? (
+              <button type="button" onClick={() => openStateFromPanel(hookStepsState)}>
+                {hookRunLabel(selectedHookRun)}
+              </button>
+            ) : (
+              <span className="text-ink" aria-current="page">
+                {hookRunLabel(selectedHookRun)}
+              </span>
+            )}
+          </li>
+          {nodeInspectorOpen && inspectedNode && (
+            <>
+              <li aria-hidden="true">›</li>
+              <li className="min-w-0 truncate text-ink" aria-current="page">
+                {shownTopologyNames?.[inspectedNode] || inspectedNode}
+              </li>
+            </>
+          )}
+        </ol>
+      </nav>
+    ) : undefined;
   const timelineHeader =
     machineRunId && hiddenStateEntries > 0 ? (
       <>
@@ -1587,6 +1661,15 @@ export function WorkflowWorkspaceSurface({
     relatedRuns,
     workflowName,
   ]);
+  // Picking the shown machine run again returns to its machine graph, out of any hook
+  // run's steps or step.
+  const pickListedRun = useCallback(
+    (runId: string | undefined) => {
+      if (runId !== undefined && runId === machineRunId) showMachineGraph();
+      selectWorkflowRun(runId);
+    },
+    [machineRunId, selectWorkflowRun, showMachineGraph],
+  );
   const runListPanel = workflowId ? (
     <RunListPanel
       key={workflowId}
@@ -1595,7 +1678,7 @@ export function WorkflowWorkspaceSurface({
       runs={state.runs}
       selectedRunId={selectedRunId}
       selectedRunWaitKind={selectedRunWaitKind}
-      onSelectRun={selectWorkflowRun}
+      onSelectRun={pickListedRun}
       onViewAll={openAllRuns}
       onClose={closeAllRuns}
       onCollapse={historical ? () => setRunsCollapsed(true) : undefined}
@@ -1675,6 +1758,16 @@ export function WorkflowWorkspaceSurface({
     >
       {workflow && showFlowHeader && (
         <header className="workspace-flow-header flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 font-mono text-xs text-ink">
+          {returnTo && (
+            <button
+              type="button"
+              className="workspace-return flex cursor-pointer items-center gap-1 border-0 border-r border-line bg-transparent py-0 pr-3 pl-0 font-mono text-xs text-acid hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid"
+              onClick={returnTo.onReturn}
+            >
+              <ArrowLeft aria-hidden="true" className="size-3.5" />
+              Back to {returnTo.label}
+            </button>
+          )}
           <h2 className="m-0 text-xs font-semibold">{workflow.displayName || workflow.name}</h2>
           <span className="workspace-flow-kind inline-flex items-center gap-1.5 font-medium">
             {capText(
@@ -1960,8 +2053,9 @@ export function WorkflowWorkspaceSurface({
             />
             <div
               id={`${workspaceId}-inspector`}
-              className="workspace-inspector-pane col-start-3 grid min-h-0 min-w-0 overflow-hidden bg-panel max-[1000px]:absolute max-[1000px]:inset-y-0 max-[1000px]:right-0 max-[1000px]:z-30 max-[1000px]:w-[var(--workspace-inspector-width)] max-[1000px]:max-w-full max-[700px]:w-full"
+              className={`workspace-inspector-pane col-start-3 grid min-h-0 min-w-0 overflow-hidden bg-panel max-[1000px]:absolute max-[1000px]:inset-y-0 max-[1000px]:right-0 max-[1000px]:z-30 max-[1000px]:w-[var(--workspace-inspector-width)] max-[1000px]:max-w-full max-[700px]:w-full ${hookStepsNav ? "grid-rows-[auto_minmax(0,1fr)]" : ""}`}
             >
+              {hookStepsNav}
               {shownDecision && (nodeInspectorOpen || decisionStateOpen) ? (
                 <DecisionInspector
                   key={`${displayedRunId}:${inspectedNode ?? panelDecisionState}`}
@@ -2214,6 +2308,12 @@ export function WorkflowWorkspace({
       />
     </IntegrationsProvider>
   );
+}
+
+/** Which of a state entry's hook runs a hook run selection names. */
+function hookRunLabel(hook: HookRun | undefined): string {
+  if (hook === undefined) return "entry hook";
+  return hook === "exit" ? "exit hook" : `reaction ${hook}`;
 }
 
 /** Whether the host kept the data a state entry was entered with, so it can be retried from. */
