@@ -84,16 +84,26 @@ The project file. It marks the folder that holds it as an Avalanche project.
 
 ```toml
 flows = ["src"]
+
+[env]
+price-orders = ["OPENAI_API_KEY", "MODEL_NAME"]
+
+[timeouts.price-orders]
+default_s = 300
+steps = { format_receipt_1 = 900 }
 ```
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `flows` | list of strings | required | files and directories `ava dev` and `ava operator` scan when started without `FLOW` arguments |
+| `flows` | list of strings | required | files and directories `ava dev` and `ava operator` scan when started without `FLOW` arguments, and the ones `delta deploy` searches |
+| `[env]` | flow name = list of names | none | the variables each flow declares. Read by `delta deploy`: on Avalanche Cloud a step receives only these ([cloud](../run/cloud.md#variables-and-secrets)). The local operator does not use it: a local step sees the operator's whole environment |
+| `[timeouts.<flow>]` | `default_s`, `steps` | none | time budgets in seconds, for the flow's steps and for one step by node ID. Read by `delta deploy` ([cloud](../run/cloud.md#step-timeouts)). The local operator does not use it |
 
 - The nearest `avalanche.toml`, searching from the current directory upward, is used. A `pyproject.toml` without `[tool.avalanche].flow_targets` on the way up is skipped.
 - A path is relative to the file, written with `/`, and stays inside the project folder: no absolute path, `~`, `..` or `alias=path`. `"."` names the whole folder; nothing scans it unless you write it.
 - `flows` is required. A file without it, or with an empty list, stops startup with `PATH has no flows list.` and the line to add. The line names what imports Avalanche in the folder, found by reading the Python files without running them: a file at the root by name, and for each top-level folder the deepest folder holding all its matching files. With no such file it shows `flows = ["src"]` as an example.
 - Any other mistake stops startup with `Invalid PATH: KEY: ...`, an unknown key included.
+- A flow name in `[env]` and `[timeouts]` is the workflow's name in lower case with `-` between words: `price_orders` is `price-orders`.
 - Arguments on the command line replace `flows` entirely; they are not merged.
 - `ava init` writes this file with `flows = ["src"]`.
 

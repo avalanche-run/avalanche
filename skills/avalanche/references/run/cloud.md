@@ -69,7 +69,28 @@ paths = []
 | `org`, `project`, `api_url` | The binding. Overridden by `--org` / `--project` / `--api-url`, then by `DELTA_ORG` / `DELTA_PROJECT` / `DELTA_API_URL`. |
 | `python` | Project interpreter used to discover flows (default `.venv/bin/python`; also `DELTA_PROJECT_PYTHON`). |
 | `execution_env` | Default execution environment name (also `--execution-env`, `DELTA_EXECUTION_ENV`). |
-| `[flows] paths` | Project-relative folders to search for flows. |
+| `[flows] paths` | Project-relative folders to search for flows. The older place: `flows` in `avalanche.toml` replaces it. |
+
+`avalanche.toml`, the [project file](../reference/project-layout.md#avalanchetoml), at the
+project root. `delta deploy` and `delta build` take three settings from it: the flow paths
+(`flows`), the variables each flow declares (`[env]`) and the step time budgets (`[timeouts]`).
+`ava dev` reads the same `flows` list, so both scan the same files. Commit it.
+
+```toml
+flows = ["src"]
+
+[env]
+price-orders = ["OPENAI_API_KEY", "MODEL_NAME"]
+
+[timeouts.price-orders]
+default_s = 300
+```
+
+The older places still work: `[flows] paths` in `delta.toml`, and `[tool.delta.env]` and
+`[tool.delta.timeouts]` in `pyproject.toml`. Each setting is decided on its own: when
+`avalanche.toml` holds it, that wins and the deploy prints `Note: ... is ignored` for the older
+place; when `avalanche.toml` leaves it out, the older place is used. The binding (`org`,
+`project`, `api_url`) is still read from `delta.toml`.
 
 ### Deploy
 
@@ -119,13 +140,16 @@ A deployment is immutable: to change a flow, deploy again.
 
 ### Variables and secrets
 
-A deployed step sees only the variables its flow declares. Declare names in `pyproject.toml`,
+A deployed step sees only the variables its flow declares. Declare names in `avalanche.toml`,
 then set values with the CLI.
 
 ```toml
-[tool.delta.env]
+[env]
 price-orders = ["OPENAI_API_KEY", "MODEL_NAME"]   # flow slug = names it receives
 ```
+
+`[tool.delta.env]` in `pyproject.toml`, with the same content, is the older place and still
+works.
 
 ```bash
 uv run delta env set OPENAI_API_KEY --secret < key.txt        # project scope (default)
@@ -143,7 +167,7 @@ uv run delta deploy --env-file .env.production                # set every name, 
 | `--secret` | Encrypts the value; `env list` never returns it. |
 | Names | `[A-Z][A-Z0-9_]{0,127}`, not starting with `DELTA_`. At most 64 names per flow. |
 | `--env-file` | A UTF-8 dotenv file: at most 128 variables, 128 KiB, 8 KiB per value, no `$` interpolation. Each name is stored as a project-scoped secret; names no flow declares are stored but not injected, with a warning. |
-| `[tool.delta.env]` as a list | Allowed only when the project has exactly one flow. |
+| `[tool.delta.env]` as a list | Allowed only when the project has exactly one flow. `[env]` in `avalanche.toml` always names the flow. |
 
 Accounts for integrations are separate: `delta connect` lists the integrations the flows
 declare, `delta connect NAME` stores an account. See [integrations.md](../connect/integrations.md).
@@ -151,10 +175,12 @@ declare, `delta connect NAME` stores an account. See [integrations.md](../connec
 ### Step timeouts
 
 ```toml
-[tool.delta.timeouts.price-orders]     # flow slug
+[timeouts.price-orders]                # in avalanche.toml; the key is the flow slug
 default_s = 300                        # every ordinary step of this flow
 steps = { format_receipt_1 = 900 }     # one step, by node ID
 ```
+
+`[tool.delta.timeouts.price-orders]` in `pyproject.toml` is the older place and still works.
 
 | Step kind | Default budget |
 | --- | --- |

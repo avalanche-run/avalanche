@@ -9,6 +9,12 @@
   `ava operator` with the exact line to add. The line names what imports
   Avalanche in the folder, found by reading the Python files without running
   them.
+- Added: `delta deploy` and `delta build` read `avalanche.toml`. `flows` gives
+  the paths to search, `[env]` the variable names each flow declares and
+  `[timeouts.<flow>]` the step time budgets, so `ava dev` and a deploy scan the
+  same files. `[flows] paths` in `delta.toml` and `[tool.delta.env]` and
+  `[tool.delta.timeouts]` in `pyproject.toml` still work; a setting that
+  `avalanche.toml` holds wins, and the deploy says which older place it ignored.
 - Added: a project file, `avalanche.toml`. `ava dev` and `ava operator` started
   without `FLOW` arguments use the nearest one and scan the paths in its `flows`
   list, written relative to the file: `flows = ["src"]`. `flows` is required: a
