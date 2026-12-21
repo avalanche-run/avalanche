@@ -79,7 +79,7 @@ write_starter_flow() {
   local flow_path="$staging_root/src/$STARTER_WORKFLOW_NAME/flow.py"
   mkdir -p "$(dirname "$flow_path")"
   cat >"$flow_path" <<'EOF'
-"""Starter Avalanche flow: a source, a plain step, an agent step and a dest."""
+"""Starter Avalanche flow: a source, a step and a dest, all plain Python."""
 
 import avalanche as ava
 
@@ -91,23 +91,9 @@ def create_topic() -> str:
 
 
 @ava.step
-def prepare_request(topic: str) -> str:
-    """Step node: plain Python that turns the topic into a request for the agent."""
-    return f"Write a greeting about {topic}."
-
-
-@ava.agent_step(
-    ava.Signature(
-        "request: str -> greeting: str",
-        "Agent step: answer the request with one friendly sentence.",
-    ),
-    runtime=ava.runtimes.PredictRLM(
-        lm="openai/gpt-6.2-sol", sub_lm="openai/gpt-6.2-sol", max_iterations=5
-    ),
-)
-async def write_greeting(request: str, *, agent: ava.Agent) -> str:
-    """Agent step: asks the model to write a greeting that answers the request."""
-    return (await agent(request=request)).outputs.greeting
+def write_greeting(topic: str) -> str:
+    """Step node: plain Python that turns the topic into a greeting."""
+    return f"{topic.capitalize()} from Avalanche!"
 
 
 @ava.dest
@@ -119,8 +105,8 @@ def print_greeting(greeting: str) -> str:
 
 @ava.workflow
 def start_flow():
-    """Prepare a request, have an agent write a greeting, then print it."""
-    return create_topic() >> prepare_request() >> write_greeting() >> print_greeting()
+    """Create a topic, write a greeting about it, then print the greeting."""
+    return create_topic() >> write_greeting() >> print_greeting()
 EOF
 }
 
@@ -130,36 +116,64 @@ write_workspace_readme() {
 
 This project holds your [Avalanche](https://github.com/Trampoline-AI/avalanche)
 workflows. Each folder under `src/` is one workflow. It comes with `start_flow`, a
-starter flow with a plain Python step and an agent step.
+starter flow of three plain Python steps. It needs no API key.
 
 ## Run start_flow
 
-`start_flow` calls a real model. Its agent step uses `openai/gpt-6.2-sol` by default, so if
-you have an OpenAI key you can run it as is:
+```bash
+uv run ava dev
+```
+
+Open the browser UI at the address the command prints, select `start_flow` and click
+**Run**. The run ends with the greeting `Hello world from Avalanche!`.
+
+You can also run it from another terminal while `ava dev` is running:
+
+```bash
+RUN=$(uv run ava run start_flow)
+uv run ava result "$RUN" --wait --json
+```
+
+Zoom in on the graph until the node cards show their details. Each card then says what
+kind of node it is and what it does. That text is the first line of the function's
+docstring.
+
+| Node | Type | What it does |
+| --- | --- | --- |
+| `create_topic` | Source: starts a flow | Creates the topic `hello world` |
+| `write_greeting` | Step: runs plain Python | Turns the topic into a greeting |
+| `print_greeting` | Dest: ends a flow | Prints the greeting and returns it |
+
+`>>` connects the nodes in `src/start_flow/flow.py`: each node receives the previous
+node's output as its first argument.
+
+## Add an agent step
+
+An agent step gives a task to a model, so it needs that model's API key. To have a model
+write the greeting, replace `write_greeting` in `src/start_flow/flow.py` with:
+
+```python
+@ava.agent_step(
+    ava.Signature(
+        "topic: str -> greeting: str",
+        "Agent step: write one friendly sentence of greeting about the topic.",
+    ),
+    runtime=ava.runtimes.PredictRLM(
+        lm="openai/gpt-6.2-sol", sub_lm="openai/gpt-6.2-sol", max_iterations=5
+    ),
+)
+async def write_greeting(topic: str, *, agent: ava.Agent) -> str:
+    """Agent step: asks the model to write a greeting about the topic."""
+    return (await agent(topic=topic)).outputs.greeting
+```
+
+The rest of the flow stays the same. On an agent step, the graph card shows the first
+line of the signature's instructions. Set the key, then start `ava dev` again:
 
 ```bash
 export OPENAI_API_KEY=...
 uv run ava dev
 ```
-
-`OPENAI_API_KEY` is only needed because of that default. To use another provider, open
-`src/start_flow/flow.py`, find `runtime=` on `write_greeting`, and change the provider
-and model in `lm` and `sub_lm`:
-
-```python
-runtime=ava.runtimes.PredictRLM(
-    lm="anthropic/claude-sonnet-5", sub_lm="anthropic/claude-sonnet-5", max_iterations=5
-),
-```
-
-Then set that provider's key instead, and run it the same way:
-
-```bash
-export ANTHROPIC_API_KEY=...
-uv run ava dev
-```
-
-[PredictRLM](#predictrlm) lists the other providers and their keys.
 
 To keep a key in a file, put it in `.env`, which Git ignores, and pass that file to
 `uv run`. A plain `uv run ava dev` does not read `.env` for agent steps.
@@ -168,28 +182,10 @@ To keep a key in a file, put it in `.env`, which Git ignores, and pass that file
 uv run --env-file .env ava dev
 ```
 
-Open the browser UI at the address the command prints, select `start_flow` and click
-**Run**. You can look at the flow without a key, but a run stops at the agent step.
-
-Zoom in on the graph until the node cards show their details. Each card then says what
-kind of node it is and what it does. That text is the first line of the function's
-docstring; on an agent step, it is the first line of the signature's instructions.
-
-| Node | Type | What it does |
-| --- | --- | --- |
-| `create_topic` | Source: starts a flow | Creates the topic `hello world` |
-| `prepare_request` | Step: runs plain Python | Turns the topic into a request |
-| `write_greeting` | Agent step: gives a task to a model | Writes a greeting |
-| `print_greeting` | Dest: ends a flow | Prints the greeting and returns it |
-
-`>>` connects the nodes in `src/start_flow/flow.py`: each node receives the previous
-node's output as its first argument.
-
 ## Choose a runtime and model
 
-An agent step runs on one of three runtimes. To change what `start_flow` uses, edit
-`runtime=` on `write_greeting` in `src/start_flow/flow.py` and set the credentials that
-runtime needs.
+An agent step runs on one of three runtimes. Pick one with `runtime=` on the step, and
+set the credentials it needs.
 
 | Runtime | Install | Models | Credentials |
 | --- | --- | --- | --- |
@@ -275,8 +271,8 @@ write_workspace_guidance() {
 ## Purpose
 
 This repository is one UV workspace for a collection of Avalanche workflows.
-The `start_flow` starter has a source, a plain step, an agent step and a dest.
-`README.md` explains the key it needs, how to run it and how to choose a runtime.
+The `start_flow` starter has a source, a step and a dest, all plain Python, and needs
+no API key. `README.md` explains how to run it and how to add an agent step.
 
 ```text
 src/
@@ -481,11 +477,9 @@ report_success() {
   else
     printf 'Avalanche dependency: published avalanche-ai\n'
   fi
-  printf '\nThe starter flow uses openai/gpt-6.2-sol by default. With an OpenAI key, run it as is, then select start_flow in the browser UI:\n'
-  printf '  export OPENAI_API_KEY=...\n'
+  printf '\nRun the starter flow, then select start_flow in the browser UI. It needs no API key:\n'
   printf '  uv run ava dev\n'
-  printf "To use another provider, change lm and sub_lm in src/start_flow/flow.py and set that provider's key.\n"
-  printf 'README.md explains how, and how to choose another runtime.\n'
+  printf 'README.md explains how to add an agent step and choose its model.\n'
 }
 
 main() {

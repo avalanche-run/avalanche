@@ -24,12 +24,12 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 ├── .gitignore                 # uv's Python ignores, plus .env
 ├── .venv/                     # created by `uv sync`
 ├── AGENTS.md                  # conventions for coding agents working in the project
-├── README.md                  # how to run start_flow and choose a runtime and model
+├── README.md                  # how to run start_flow and add an agent step
 ├── avalanche.toml             # the project file: flows = ["src"]
 ├── pyproject.toml             # dependencies
 ├── src/
 │   └── start_flow/
-│       └── flow.py            # starter flow: source, step, agent step, dest
+│       └── flow.py            # starter flow: source, step, dest
 └── uv.lock
 ```
 
@@ -38,9 +38,9 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 | `avalanche.toml` | the project file. `flows = ["src"]` names the folder `ava dev` scans |
 | `pyproject.toml` | one uv project for all workflows. Declares the dependencies |
 | `src/<workflow>/flow.py` | one folder per workflow, directly under `src/`. Do not add a wrapper package or a per-workflow `pyproject.toml` |
-| `src/start_flow/flow.py` | `create_topic >> prepare_request >> write_greeting >> print_greeting`. Its agent step uses `ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol", ...)`, so a run needs `OPENAI_API_KEY`; the flow can be viewed without a key |
+| `src/start_flow/flow.py` | `create_topic >> write_greeting >> print_greeting`, all plain Python: a run needs no key and returns `Hello world from Avalanche!` |
 | `.gitignore` | ignores `.venv`, build output and `.env` |
-| `AGENTS.md`, `README.md` | project conventions; run and model instructions |
+| `AGENTS.md`, `README.md` | project conventions; how to run the starter and add an agent step |
 | `.agent/skills/avalanche/` | the authoring skill |
 
 `ava init --editable-deps` also clones Avalanche and PredictRLM into `.trampoline-ai/` (ignored by git) and points `[tool.uv.sources]` at the clones as editable dependencies.

@@ -35,9 +35,9 @@ What it creates:
 |---|---|
 | `avalanche.toml` | The project file: `flows = ["src"]` names the folder `ava dev` scans |
 | `pyproject.toml` | Depends on `avalanche-ai[agents]` |
-| `src/start_flow/flow.py` | A starter workflow: a source, a plain step, an agent step, a destination |
+| `src/start_flow/flow.py` | A starter workflow of three plain Python steps: a source, a step, a destination. Needs no key |
 | `.agent/skills/avalanche/` | This skill |
-| `AGENTS.md`, `README.md` | Project conventions for coding agents; how to run and choose a model |
+| `AGENTS.md`, `README.md` | Project conventions for coding agents; how to run the starter and add an agent step |
 | `.venv/`, `uv.lock`, `.git/`, `.gitignore` | Environment, lock file, a new repository with nothing committed |
 
 It also adds the `delta` command (Avalanche Cloud) as a development dependency.
@@ -45,7 +45,6 @@ It also adds the `delta` command (Avalanche Cloud) as a development dependency.
 Run the starter:
 
 ```bash
-export OPENAI_API_KEY=...          # the starter's agent step uses openai/gpt-6.2-sol
 PYTHONUNBUFFERED=1 uv run ava dev  # operator and UI; leave it running
 ```
 
@@ -55,11 +54,12 @@ In another terminal:
 uv run ava flow list               # start_flow/flow.py::start_flow
 RUN=$(uv run ava run start_flow)
 uv run ava result "$RUN" --wait --json
+# {"run_id":"run_...","entry":null,"node_id":null,"version":1,"value":{"kind":"scalar","value":"Hello world from Avalanche!"}}
 ```
 
-Without a model key the operator starts and lists `start_flow`, but the run fails at the
-agent step. To use another provider or runtime, change `lm` and `sub_lm` in
-`src/start_flow/flow.py`: see [runtimes.md](building-blocks/runtimes.md).
+No model key is needed. An agent step added later needs one, set in the environment of
+`ava dev`; the project already installs the `agents` extra. The generated `README.md` has
+a small example, and [runtimes.md](building-blocks/runtimes.md) covers the choices.
 
 New workflows go beside the starter, one directory each under `src/`
 (`src/review_invoices/flow.py`). `ava dev` scans all of `src/`.

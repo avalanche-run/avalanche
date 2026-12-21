@@ -20,6 +20,6 @@ Add only the features your project uses; combine names, for example
 | `gemini` | Gemini Decision classifier. |
 | `claude` | Claude agent runtime; includes `agents`. |
 
-Starter projects select `agents` for their included agent step. Other projects
-must declare their own extras. Missing feature dependencies report the matching
-`uv add 'avalanche-ai[<extra>]'` command on first use.
+Starter projects select `agents`, so you can add an agent step without installing
+anything. Other projects must declare their own extras. Missing feature dependencies
+report the matching `uv add 'avalanche-ai[<extra>]'` command on first use.

@@ -47,18 +47,15 @@ project with the Avalanche skill installed and an example workflow:
 uvx avalanche-ai@latest init
 ```
 
-The starter workflow's agent step uses `openai/gpt-6.2-sol` by default, so if you have an
-OpenAI key you can run the demo as is:
+The starter workflow is three plain Python steps and needs no API key. Run it:
 
 ```bash
-export OPENAI_API_KEY=...
 uv run ava dev
 ```
 
-To use another provider, change `lm` and `sub_lm` in `src/start_flow/flow.py` and set
-that provider's key instead. The starter project's `README.md` explains how.
-
-This starts the operator and opens the browser UI at `http://127.0.0.1:7435`.
+This starts the operator and opens the browser UI at `http://127.0.0.1:7435`. Select
+`start_flow` and click **Run**. The starter project's `README.md` then shows how to add
+an agent step.
 
 You can then use the provided avalanche skill to create your own workflow by describing your wanted outcome to your agent:
 
@@ -92,9 +89,9 @@ Add only the features your project uses; combine names, for example
 | `gemini` | Gemini Decision classifier. |
 | `claude` | Claude agent runtime; includes `agents`. |
 
-Starter projects select `agents` for their included agent step. Other projects
-must declare their own extras. Missing feature dependencies report the matching
-`uv add 'avalanche-ai[<extra>]'` command on first use. See
+Starter projects select `agents`, so you can add an agent step without installing
+anything. Other projects must declare their own extras. Missing feature dependencies
+report the matching `uv add 'avalanche-ai[<extra>]'` command on first use. See
 [installation](docs/installation.md) for details.
 
 ### Option A — Starter project (recommended)
@@ -106,8 +103,8 @@ uvx avalanche-ai@latest init
 ```
 
 This installs a ready-to-run starter project with its dependencies, the Avalanche
-authoring skill, and `start_flow`, a starter workflow with a plain step and an agent
-step. Its key structure is:
+authoring skill, and `start_flow`, a starter workflow of three plain Python steps. Its
+key structure is:
 
 ```text
 .
@@ -118,15 +115,13 @@ step. Its key structure is:
 │   └── start_flow/
 │       └── flow.py                   # included example workflow
 ├── AGENTS.md
-├── README.md                         # running start_flow, runtimes and model choices
+├── README.md                         # running start_flow, adding an agent step
 ├── pyproject.toml
 └── uv.lock
 ```
 
-Its agent step uses `openai/gpt-6.2-sol` by default, so to run it as is, set
-`OPENAI_API_KEY`, then run `uv run ava dev`. To use another provider, change `lm` and
-`sub_lm` in `src/start_flow/flow.py` and set that provider's key instead. The starter
-project's `README.md` explains how, and lists the agent runtimes, what models each one
+Run it with `uv run ava dev`; it needs no API key. The starter project's `README.md`
+shows how to add an agent step, and lists the agent runtimes, what models each one
 supports, and how to give it credentials.
 
 #### Local checkout dependencies

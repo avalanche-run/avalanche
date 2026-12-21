@@ -45,7 +45,7 @@ Verified output of step 4 for a workflow that returns the string `"A1: 10.00"`:
 
 | Command | What it does |
 | --- | --- |
-| `ava init [--editable-deps]` | In an empty directory: creates a uv project (Python 3.13) with `src/start_flow/flow.py`, `avalanche.toml` (`flows = ["src"]`), a README, `AGENTS.md`, and this skill under `.agent/skills/avalanche`. Needs `git` and `uv`; runs `uv sync`. The starter flow has an agent step, so running it needs a model key. |
+| `ava init [--editable-deps]` | In an empty directory: creates a uv project (Python 3.13) with `src/start_flow/flow.py`, `avalanche.toml` (`flows = ["src"]`), a README, `AGENTS.md`, and this skill under `.agent/skills/avalanche`. Needs `git` and `uv`; runs `uv sync`. The starter flow is three plain Python steps and needs no model key. |
 | `ava dev [FLOW ...]` | Starts the operator, the web UI and the REST API, opens a browser, and stops on Ctrl-C. Listens on loopback only. Allows timer fast-forward for state machines. |
 | `ava operator [FLOW ...]` | Same operator without opening a browser; adds `--host`, `--webhook-port` and `--no-web`. Use it for a long-lived process. |
 | `ava web` | Serves the web UI and REST API for an operator that is already running (`--connect`, `--host`, `--port`, `--trusted-proxy`). |
@@ -213,7 +213,7 @@ try:
     for entry in run.logs:
         print(entry.level, entry.node_id, entry.message)
     # An agent step's trace, by node ID:
-    # trace = provider.hydrate_trace(sys.argv[2], "write_greeting_1")
+    # trace = provider.hydrate_trace(sys.argv[2], "<agent node ID>")
 finally:
     provider.close()
 ```
