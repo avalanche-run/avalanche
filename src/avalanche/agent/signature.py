@@ -22,7 +22,11 @@ OutputField = dspy.OutputField
 
 class _AvalancheSignatureMeta(SignatureMeta):
     def __new__(
-        mcs, name: str, bases: tuple[type, ...], namespace: dict[str, Any], **kwargs: Any
+        mcs,  # noqa: N804 - metaclass __new__ receives the metaclass, not a class
+        name: str,
+        bases: tuple[type, ...],
+        namespace: dict[str, Any],
+        **kwargs: Any,
     ) -> Any:
         cls = super().__new__(mcs, name, bases, namespace, **kwargs)
         # DSPy gives a class without a docstring its base's docstring as instructions.
