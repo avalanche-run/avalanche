@@ -4,20 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_EXCLUDED_DIRECTORY_NAMES = frozenset(
-    {
-        "__pycache__",
-        "build",
-        "dist",
-        "node_modules",
-        "venv",
-    }
-)
+from avalanche.project_file import is_excluded_directory
 
-
-def is_excluded_directory(name: str) -> bool:
-    """Return whether a directory is outside workflow source scope."""
-    return name.startswith(".") or name.lower() in _EXCLUDED_DIRECTORY_NAMES
+__all__ = ["is_excluded_directory", "is_path_in_excluded_directory"]
 
 
 def is_path_in_excluded_directory(relative_path: Path) -> bool:

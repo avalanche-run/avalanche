@@ -289,14 +289,14 @@ Each direct child of `src/` is one workflow. Do not add a wrapper package such
 as `src/avalanche_workflows/`, and do not create a separate `pyproject.toml` or
 virtual environment for each workflow.
 
-`pyproject.toml` configures `src/` as the workspace flow target. The normal
-command scans every flow beneath that dedicated directory:
+`avalanche.toml` lists `src` under `flows`, the folders `ava dev` scans. The
+normal command scans every flow beneath that dedicated directory:
 
 ```bash
 uv run ava dev
 ```
 
-To scan one flow instead of the configured workspace target:
+To scan one flow instead of the paths in `avalanche.toml`:
 
 ```bash
 uv run ava dev src/start_flow/flow.py
@@ -365,14 +365,17 @@ EOF
 [dependency-groups]
 dev = ["trampoline-delta>=0.3.4"]
 
-[tool.avalanche]
-flow_targets = ["src"]
-
 [tool.uv]
 # Avalanche installs PredictRLM and DSPy. DSPy still declares litellm but calls the main
 # providers directly. Routes served only through LiteLLM (for example bedrock/, vertex_ai/)
 # need this exclusion removed and dspy[litellm] added.
 exclude-dependencies = ["litellm"]
+EOF
+
+  cat >"$staging_root/avalanche.toml" <<'EOF'
+# The Avalanche project file. flows lists the files and folders that hold your
+# workflows, relative to this file; ava dev scans them when it is given no path.
+flows = ["src"]
 EOF
 
   if [[ "$use_editable_dependencies" == true ]]; then
@@ -445,6 +448,7 @@ print(flow_path)
     git check-ignore .avalanche/operator/state.db >/dev/null
     test -f AGENTS.md
     test -f README.md
+    test -f avalanche.toml
   )
 }
 

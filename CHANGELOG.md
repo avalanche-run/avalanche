@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Changed: `ava init` writes the flow paths to `avalanche.toml`
+  (`flows = ["src"]`) instead of `[tool.avalanche].flow_targets` in
+  `pyproject.toml`. Projects made earlier keep working as they are.
+- Changed: an `avalanche.toml` without a `flows` list now stops `ava dev` and
+  `ava operator` with the exact line to add. The line names what imports
+  Avalanche in the folder, found by reading the Python files without running
+  them.
 - Added: a project file, `avalanche.toml`. `ava dev` and `ava operator` started
   without `FLOW` arguments use the nearest one and scan the paths in its `flows`
   list, written relative to the file: `flows = ["src"]`. `flows` is required: a

@@ -198,8 +198,8 @@ $avalanche <Describe your wanted outcome here>
 
 ### Running the operator and Web UI
 
-In a workspace configured with `[tool.avalanche].flow_targets`, the operator
-scans that code for workflows, then loads and runs them:
+In a project with an `avalanche.toml`, the operator scans the paths in its
+`flows` list for workflows, then loads and runs them:
 
 ```bash
 uv run ava operator
@@ -213,24 +213,26 @@ to open it automatically:
 uv run ava dev
 ```
 
-`ava init` writes this workspace configuration, so the starter command scans
-every Python workflow below `src/`:
+`ava init` writes this project file, so the starter command scans every Python
+workflow below `src/`:
 
 ```toml
-[tool.avalanche]
-flow_targets = ["src"]
+# avalanche.toml
+flows = ["src"]
 ```
 
-`operator` and `dev` use `flow_targets` when positional `FLOW` values are
-omitted. Configuration paths are relative to that `pyproject.toml`. Passing one
-or more `FLOW` values replaces the configuration rather than adding to it:
+`operator` and `dev` use `flows` when positional `FLOW` values are omitted.
+Its paths are relative to `avalanche.toml` and stay inside its folder. A project
+that keeps `[tool.avalanche].flow_targets` in `pyproject.toml` still works.
+Passing one or more `FLOW` values replaces the configuration rather than adding
+to it:
 
 ```bash
 uv run ava operator ./flows ./shared_flows --port 7433
 ```
 
-Without explicit targets or a nonempty `flow_targets` setting, the command
-stops before starting services. It never scans the current directory by default.
+Without explicit targets or a nonempty `flows` list, the command stops before
+starting services. It never scans the current directory by default.
 
 Discovery allows 60 seconds per scan by default. Pass `--discovery-timeout SECONDS`
 to `ava operator` or `ava dev` to set a different positive, finite limit.

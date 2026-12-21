@@ -33,7 +33,8 @@ What it creates:
 
 | Path | What it is |
 |---|---|
-| `pyproject.toml` | Depends on `avalanche-ai[agents]`; `[tool.avalanche] flow_targets = ["src"]` |
+| `avalanche.toml` | The project file: `flows = ["src"]` names the folder `ava dev` scans |
+| `pyproject.toml` | Depends on `avalanche-ai[agents]` |
 | `src/start_flow/flow.py` | A starter workflow: a source, a plain step, an agent step, a destination |
 | `.agent/skills/avalanche/` | This skill |
 | `AGENTS.md`, `README.md` | Project conventions for coding agents; how to run and choose a model |
@@ -82,15 +83,16 @@ Extras, combinable as `'avalanche-ai[agents,typesafe]'`:
 | `integrations` | MCP servers and OAuth sign-in for integrations |
 | `dataframes` | Dataframes of typed rows between steps |
 
-Then tell Avalanche where the workflows are. Add to `pyproject.toml`:
+Then tell Avalanche where the workflows are. Create `avalanche.toml`, the project file,
+at the root of the project:
 
 ```toml
-[tool.avalanche]
-flow_targets = ["flows"]
+flows = ["flows"]
 ```
 
-`flow_targets` lists the files or directories `ava dev` scans when it is given no path.
-Without it, name the path each time: `uv run ava dev flows`.
+`flows` lists the files or directories `ava dev` scans when it is given no path, relative
+to the file. Without the file, name the path each time: `uv run ava dev flows`. A project
+that keeps `flow_targets` under `[tool.avalanche]` in `pyproject.toml` still works.
 
 Write a first workflow, `flows/hello.py`:
 

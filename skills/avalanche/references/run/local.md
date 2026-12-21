@@ -16,7 +16,7 @@ check a workflow you wrote: start the operator, start a run, read the result and
 
 ```bash
 # 1. start the operator (terminal 1, or in the background)
-PYTHONUNBUFFERED=1 uv run ava dev                 # scans [tool.avalanche].flow_targets
+PYTHONUNBUFFERED=1 uv run ava dev                 # scans the flows paths in avalanche.toml
 PYTHONUNBUFFERED=1 uv run ava dev flows/orders.py # or scan the files/folders you name
 
 # 2. see what was discovered
@@ -45,7 +45,7 @@ Verified output of step 4 for a workflow that returns the string `"A1: 10.00"`:
 
 | Command | What it does |
 | --- | --- |
-| `ava init [--editable-deps]` | In an empty directory: creates a uv project (Python 3.13) with `src/start_flow/flow.py`, `[tool.avalanche] flow_targets = ["src"]`, a README, `AGENTS.md`, and this skill under `.agent/skills/avalanche`. Needs `git` and `uv`; runs `uv sync`. The starter flow has an agent step, so running it needs a model key. |
+| `ava init [--editable-deps]` | In an empty directory: creates a uv project (Python 3.13) with `src/start_flow/flow.py`, `avalanche.toml` (`flows = ["src"]`), a README, `AGENTS.md`, and this skill under `.agent/skills/avalanche`. Needs `git` and `uv`; runs `uv sync`. The starter flow has an agent step, so running it needs a model key. |
 | `ava dev [FLOW ...]` | Starts the operator, the web UI and the REST API, opens a browser, and stops on Ctrl-C. Listens on loopback only. Allows timer fast-forward for state machines. |
 | `ava operator [FLOW ...]` | Same operator without opening a browser; adds `--host`, `--webhook-port` and `--no-web`. Use it for a long-lived process. |
 | `ava web` | Serves the web UI and REST API for an operator that is already running (`--connect`, `--host`, `--port`, `--trusted-proxy`). |
@@ -55,7 +55,7 @@ Options shared by `ava dev` and `ava operator`:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `FLOW ...` | `[tool.avalanche].flow_targets` | Python files or directories to scan. `alias=path` sets the root alias. |
+| `FLOW ...` | `flows` in `avalanche.toml` | Python files or directories to scan. `alias=path` sets the root alias. |
 | `--port` | `7433` | gRPC port; every other `ava` command connects to it. |
 | `--web-port` | `7435` | Web UI and REST API (`http://127.0.0.1:7435/api/v1`). |
 | `--login-port` | `7436` | Loopback port a browser login for an integration comes back to. |
@@ -142,9 +142,8 @@ Runs survive a restart. Start the operator from the same directory (or pass the 
   catalog stays and `GET /api/v1/flows` lists the problem under `diagnostics`.
 
 ```toml
-# pyproject.toml
-[tool.avalanche]
-flow_targets = ["flows"]
+# avalanche.toml
+flows = ["flows"]
 ```
 
 ## Start a run with inputs

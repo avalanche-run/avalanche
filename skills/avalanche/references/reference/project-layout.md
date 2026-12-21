@@ -25,7 +25,8 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 ├── .venv/                     # created by `uv sync`
 ├── AGENTS.md                  # conventions for coding agents working in the project
 ├── README.md                  # how to run start_flow and choose a runtime and model
-├── pyproject.toml             # dependencies and [tool.avalanche]
+├── avalanche.toml             # the project file: flows = ["src"]
+├── pyproject.toml             # dependencies
 ├── src/
 │   └── start_flow/
 │       └── flow.py            # starter flow: source, step, agent step, dest
@@ -34,7 +35,8 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 
 | File | Role |
 | --- | --- |
-| `pyproject.toml` | one uv project for all workflows. Declares the dependencies and `[tool.avalanche].flow_targets = ["src"]` |
+| `avalanche.toml` | the project file. `flows = ["src"]` names the folder `ava dev` scans |
+| `pyproject.toml` | one uv project for all workflows. Declares the dependencies |
 | `src/<workflow>/flow.py` | one folder per workflow, directly under `src/`. Do not add a wrapper package or a per-workflow `pyproject.toml` |
 | `src/start_flow/flow.py` | `create_topic >> prepare_request >> write_greeting >> print_greeting`. Its agent step uses `ava.runtimes.PredictRLM(lm="openai/gpt-6.2-sol", ...)`, so a run needs `OPENAI_API_KEY`; the flow can be viewed without a key |
 | `.gitignore` | ignores `.venv`, build output and `.env` |
@@ -54,9 +56,6 @@ dependencies = ["avalanche-ai[agents]>=0.17"]
 
 [dependency-groups]
 dev = ["trampoline-delta>=0.3.4"]
-
-[tool.avalanche]
-flow_targets = ["src"]
 
 [tool.uv]
 exclude-dependencies = ["litellm"]
@@ -93,14 +92,14 @@ flows = ["src"]
 
 - The nearest `avalanche.toml`, searching from the current directory upward, is used. A `pyproject.toml` without `[tool.avalanche].flow_targets` on the way up is skipped.
 - A path is relative to the file, written with `/`, and stays inside the project folder: no absolute path, `~`, `..` or `alias=path`. `"."` names the whole folder; nothing scans it unless you write it.
-- `flows` is required. A file without it, or with an empty list, stops startup with `PATH has no flows list. Add a line that lists the files or folders holding your flows, relative to this file, for example: flows = ["src"]`.
+- `flows` is required. A file without it, or with an empty list, stops startup with `PATH has no flows list.` and the line to add. The line names what imports Avalanche in the folder, found by reading the Python files without running them: a file at the root by name, and for each top-level folder the deepest folder holding all its matching files. With no such file it shows `flows = ["src"]` as an example.
 - Any other mistake stops startup with `Invalid PATH: KEY: ...`, an unknown key included.
 - Arguments on the command line replace `flows` entirely; they are not merged.
-- `ava init` does not write this file yet; it writes `flow_targets`, below.
+- `ava init` writes this file with `flows = ["src"]`.
 
 ## `[tool.avalanche]` in `pyproject.toml`
 
-The older place for the flow paths, still read. When one folder holds both, `avalanche.toml` wins. The code reads one key. Other keys are ignored.
+The older place for the flow paths, still read; projects made by an earlier `ava init` use it. When one folder holds both, `avalanche.toml` wins. The code reads one key. Other keys are ignored.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |

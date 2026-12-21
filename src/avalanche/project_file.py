@@ -3,10 +3,16 @@
 The file marks the root of an Avalanche project. Hosts take flow paths, declared
 environment names, time budgets and the cloud link from here instead of parsing
 the file themselves, so a project means the same thing wherever it runs.
+
+This module imports only the standard library and pydantic, so a host that cannot
+depend on the whole package can carry a copy of it. Keep it that way.
 """
 
 from __future__ import annotations
 
+import json
+import os
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -28,6 +34,11 @@ PROJECT_FILE_NAME = "avalanche.toml"
 _FLOWS_HINT = (
     "Add a line that lists the files or folders holding your flows, relative to "
     'this file, for example: flows = ["src"]'
+)
+_EXCLUDED_DIRECTORY_NAMES = frozenset({"__pycache__", "build", "dist", "node_modules", "venv"})
+_AVALANCHE_IMPORT = re.compile(
+    r"^[ \t]*(?:import[ \t]+avalanche\b|from[ \t]+avalanche(?:\.[\w.]+)?[ \t]+import\b)",
+    re.MULTILINE,
 )
 
 _Text = Annotated[StrictStr, StringConstraints(min_length=1, pattern=r"^\S(.*\S)?$")]
@@ -126,7 +137,13 @@ def load_project_file(path: Path) -> ProjectFile:
     except OSError as exc:
         raise ProjectFileError(f"Could not read {path}: {exc}") from exc
     if document.get("flows") in (None, []):
-        raise ProjectFileError(f"{path} has no flows list. {_FLOWS_HINT}")
+        proposed = propose_flows(path.parent)
+        if not proposed:
+            raise ProjectFileError(f"{path} has no flows list. {_FLOWS_HINT}")
+        raise ProjectFileError(
+            f"{path} has no flows list. Add this line, which names what imports "
+            f"Avalanche in this folder: {render_flows(proposed)}"
+        )
     try:
         parsed = _Document.model_validate(document)
     except ValidationError as exc:
@@ -144,6 +161,55 @@ def load_project_file(path: Path) -> ProjectFile:
         timeouts=parsed.timeouts,
         cloud=parsed.cloud,
     )
+
+
+def is_excluded_directory(name: str) -> bool:
+    """Return whether a folder is outside a project's flow source: never scanned."""
+    return name.startswith(".") or name.lower() in _EXCLUDED_DIRECTORY_NAMES
+
+
+def propose_flows(root: Path) -> tuple[str, ...]:
+    """Propose a ``flows`` list for a folder from the files that import Avalanche.
+
+    Reads source text only and imports nothing, so it is safe on a folder nobody has
+    run yet. A matching file directly in the folder is proposed by name. Matching files
+    deeper down are proposed as one path per top-level folder: the deepest folder that
+    holds them all, so a flow added beside them later is found too. Folders and files
+    the scan skips are skipped here. The result is a proposal for a person to confirm.
+    """
+    matches: dict[str, list[PurePosixPath]] = {}
+    for directory, subdirectories, file_names in os.walk(root):
+        subdirectories[:] = sorted(
+            name for name in subdirectories if not is_excluded_directory(name)
+        )
+        for name in sorted(file_names):
+            if not name.endswith(".py") or name.startswith("_"):
+                continue
+            source = Path(directory, name)
+            if not _AVALANCHE_IMPORT.search(source.read_text("utf-8", errors="replace")):
+                continue
+            relative = PurePosixPath(source.relative_to(root).as_posix())
+            matches.setdefault(relative.parts[0], []).append(relative)
+    return tuple(
+        sorted(
+            top if len(files[0].parts) == 1 else _common_folder(files)
+            for top, files in matches.items()
+        )
+    )
+
+
+def _common_folder(files: list[PurePosixPath]) -> str:
+    shared: list[str] = []
+    for level in zip(*(file.parent.parts for file in files), strict=False):
+        if len(set(level)) != 1:
+            break
+        shared.append(level[0])
+    return "/".join(shared)
+
+
+def render_flows(flows: tuple[str, ...]) -> str:
+    """Write a ``flows`` list as the line ``avalanche.toml`` holds."""
+    return f"flows = [{', '.join(json.dumps(flow, ensure_ascii=False) for flow in flows)}]"
 
 
 def _project_relative(value: str) -> str:

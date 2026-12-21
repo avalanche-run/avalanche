@@ -21,6 +21,14 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
     (flows / "pyproject.toml").write_text('[project]\nname = "inner"\n')
     selection = select_workflow_targets([], working_directory=nested)
     assert (selection.paths, selection.config_path) == ((str(nested),), project)
+    # Without its flows list, the project file stops the command and proposes the list
+    # from the files that import Avalanche, read as text and never imported.
+    (nested / "flow.py").write_text("import avalanche as ava\nraise SystemExit('imported')\n")
+    (tmp_path / "report.py").write_text("from avalanche import workflow\n")
+    (tmp_path / "setup.py").write_text("import avalanche_tools\n")
+    project.write_text('name = "orders"\n')
+    with pytest.raises(ValueError, match=r'flows = \["report.py", "src/nested"\]'):
+        select_workflow_targets([], working_directory=nested)
     project.unlink()
     assert select_workflow_targets([], working_directory=nested).paths == (str(flows),)
 

@@ -200,13 +200,12 @@ optionally prefixed with an alias: `alias=path`.
 
 ```bash
 ava dev flows/ other/report.py       # explicit targets
-ava dev                              # targets from pyproject.toml
+ava dev                              # targets from avalanche.toml
 ```
 
 ```toml
-# pyproject.toml, nearest one at or above the current directory
-[tool.avalanche]
-flow_targets = ["flows"]             # relative to this file's folder
+# avalanche.toml, nearest one at or above the current directory
+flows = ["flows"]                    # relative to this file's folder
 ```
 
 - A directory is scanned recursively for `*.py` files. Files starting with `_` are skipped, as are

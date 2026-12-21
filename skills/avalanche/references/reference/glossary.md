@@ -52,7 +52,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Extra | An optional dependency group of `avalanche-ai`: `agents`, `claude`, `openai`, `gemini`, `typesafe`, `integrations`, `dataframes`. | [project-layout.md](project-layout.md#package-extras) |
 | File | `ava.File`: a reference to one file, passed between steps and into runs without its bytes. | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
 | Flow | See workflow. | |
-| Flow target | A file or directory the operator scans for workflows; set by `FLOW` arguments or `[tool.avalanche].flow_targets`. | [project-layout.md](project-layout.md) |
+| Flow target | A file or directory the operator scans for workflows; set by `FLOW` arguments or the `flows` list in `avalanche.toml`. | [project-layout.md](project-layout.md) |
 | Hold | What happens to a step with `on_uncertain="hold"` that raises `OutcomeUnknownError`: it is parked until a person reconciles it. | [retries.md](../orchestration/retries.md) |
 | Idempotency key | A caller-chosen string sent with an event, decision or machine event so a repeated request is applied once. | [operator-api.md](operator-api.md) |
 | Input | The data a run starts with, validated against the workflow's `input=` model (an `ava.BaseInput` subclass). | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
@@ -67,7 +67,8 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Operator | The local process started by `ava dev` or `ava operator`: discovers workflows, runs them, stores state, serves gRPC, the browser UI, the REST API and webhooks. | [local.md](../run/local.md) |
 | Organization | On Avalanche Cloud, the account that owns projects. | [cloud.md](../run/cloud.md) |
 | Outcome | The typed answer of a decision. Also, an "unknown outcome": an outside call that may or may not have happened (`ava.OutcomeUnknownError`). | [approvals.md](../orchestration/approvals.md) |
-| Project | Locally, the folder with `pyproject.toml` and the workflows. On Avalanche Cloud, the unit a folder deploys to (`delta.toml` binds the two). | [project-layout.md](project-layout.md) |
+| Project | Locally, the folder with `avalanche.toml` and the workflows. On Avalanche Cloud, the unit a folder deploys to (`delta.toml` binds the two). |
+| Project file | `avalanche.toml`, at the root of a project. Its `flows` list names the files and folders that hold the workflows. | [project-layout.md](project-layout.md) |
 | Receipt | The record returned when an event, decision or machine event is accepted. | [operator-api.md](operator-api.md) |
 | Rerun | A new run that reuses the saved outputs of some steps of an earlier run and executes the rest again (`ava run FLOW --rerun-of RUN_ID --from SLUG`). | [debugging.md](../guides/debugging.md) |
 | Retry | A further attempt of a failed step. Default 7 retries; `ava.NonRetryableError` stops them. | [retries.md](../orchestration/retries.md) |

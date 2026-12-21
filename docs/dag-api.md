@@ -423,8 +423,8 @@ needs workflow input; it is not restored from the source run.
 - Task enable/disable modifiers such as `.skip()` and `.only()` are not part of
   the current release-candidate API.
 - Operator/TUI discovery imports Python files. Pass positional flow targets to
-  `ava operator` or `ava dev`, or configure `[tool.avalanche].flow_targets` in
-  `pyproject.toml`; use a flow file or dedicated flow directory, not the repository root.
+  `ava operator` or `ava dev`, or list them under `flows` in `avalanche.toml`;
+  use a flow file or dedicated flow directory, not the repository root.
 
 See [`examples/complex_dag_pattern.py`](../examples/complex_dag_pattern.py) for a
 runnable DAG example.
