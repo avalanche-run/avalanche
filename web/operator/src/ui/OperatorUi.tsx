@@ -76,10 +76,16 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
   const closeExplorerPreview = useCallback(() => {
     if (!explorerPinned) setExplorerHovered(false);
   }, [explorerPinned]);
+  // Where a hook's workflow link was followed from (a machine's run or page), for the way back.
+  const [hookReturn, setHookReturn] = useState<{
+    workflowId: string;
+    from: OperatorUiSelection;
+  }>();
   const select = useCallback(
     (next: OperatorUiSelection) => {
       if (next.workflowId !== selection?.workflowId) void selectRun(undefined);
       setSelection(next);
+      setHookReturn(undefined);
       setIntegrations(undefined);
       setDataflows(false);
       setExplorerOpen(false);
@@ -106,9 +112,28 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
   );
   // A hook's workflow, linked from a state machine's state: its page, as the sidebar opens it.
   const openWorkflow = useCallback(
-    (workflowId: string) => select({ kind: "workflow", workflowId }),
-    [select],
+    (workflowId: string) => {
+      const from = selection;
+      select({ kind: "workflow", workflowId });
+      if (from) setHookReturn({ workflowId, from });
+    },
+    [select, selection],
   );
+  const returnFrom =
+    hookReturn && selection?.workflowId === hookReturn.workflowId ? hookReturn.from : undefined;
+  const returnWorkflow = state.catalog?.workflows.find(
+    (item) => item.workflowId === returnFrom?.workflowId,
+  );
+  const returnTo =
+    returnFrom && returnWorkflow
+      ? {
+          label:
+            returnFrom.kind === "run"
+              ? `${returnWorkflow.displayName} · ${state.runs[returnFrom.runId]?.label || returnFrom.runId}`
+              : returnWorkflow.displayName,
+          onReturn: () => select(returnFrom),
+        }
+      : undefined;
   const explorerExpanded = explorerPinned || explorerHovered;
   const workspaceStyle = {
     "--workspace-explorer-width": `${explorerWidth}px`,
@@ -298,6 +323,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
                   onSelectRun={selectWorkflowRun}
                   onOpenRun={openRun}
                   onOpenWorkflow={openWorkflow}
+                  returnTo={returnTo}
                   selectRun={selectRun}
                   startRun={startRun}
                   cancelRun={cancelRun}
