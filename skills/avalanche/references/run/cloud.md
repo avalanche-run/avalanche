@@ -89,8 +89,19 @@ default_s = 300
 The older places still work: `[flows] paths` in `delta.toml`, and `[tool.delta.env]` and
 `[tool.delta.timeouts]` in `pyproject.toml`. Each setting is decided on its own: when
 `avalanche.toml` holds it, that wins and the deploy prints `Note: ... is ignored` for the older
-place; when `avalanche.toml` leaves it out, the older place is used. The binding (`org`,
-`project`, `api_url`) is still read from `delta.toml`.
+place; when `avalanche.toml` leaves it out, the older place is used.
+
+The binding can live in `avalanche.toml` too, as a `[cloud]` table. Every `delta` command and
+`ava connect` read it there; when the table is present, `org`, `project` and `api_url` in
+`delta.toml` are not used. `delta init` and the first `delta deploy` still write `delta.toml`.
+`delta clone` binds the clone in `avalanche.toml` when the deployed project has one.
+
+```toml
+[cloud]
+organization = "org_..."
+project = "proj_..."
+api_url = "https://api.avalanche.run"
+```
 
 ### Deploy
 

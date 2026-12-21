@@ -9,6 +9,11 @@
   `ava operator` with the exact line to add. The line names what imports
   Avalanche in the folder, found by reading the Python files without running
   them.
+- Added: `delta` commands and `ava connect` read the project's link to
+  Avalanche Cloud from a `[cloud]` table in `avalanche.toml` (`organization`,
+  `project`, `api_url`). When the table is present, the link in `delta.toml` is
+  not used. `delta clone` binds the clone in `avalanche.toml` when the deployed
+  project has one.
 - Added: `delta deploy` and `delta build` read `avalanche.toml`. `flows` gives
   the paths to search, `[env]` the variable names each flow declares and
   `[timeouts.<flow>]` the step time budgets, so `ava dev` and a deploy scan the
