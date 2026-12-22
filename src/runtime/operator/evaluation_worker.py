@@ -7,9 +7,7 @@ import io
 import multiprocessing
 import os
 import queue
-import site
 import sys
-import sysconfig
 import threading
 import time
 from collections.abc import Callable
@@ -32,6 +30,8 @@ from avalanche.evaluation_capture import (
     evaluate_submission,
 )
 from avalanche.evaluations import EvalContext, Evaluations
+
+from .project_source import installed_directories, load_project_source
 
 MAX_EVALUATION_PAYLOAD_BYTES = 8 * 1024 * 1024
 _SNAPSHOT_LOCK = threading.Lock()
@@ -70,15 +70,7 @@ class _SnapshotPickler(cloudpickle.CloudPickler):
 def _local_modules(root: Path) -> list[ModuleType]:
     """Capture user definitions by value, including sibling/package model classes."""
     modules: dict[str, ModuleType] = {}
-    paths = sysconfig.get_paths()
-    installed = {
-        Path(path).resolve()
-        for path in (
-            *(paths[key] for key in ("stdlib", "platstdlib", "purelib", "platlib")),
-            *site.getsitepackages(),
-            site.getusersitepackages(),
-        )
-    }
+    installed = installed_directories()
     root = root.resolve()
     for module in tuple(sys.modules.values()):
         if module is None:
@@ -154,6 +146,7 @@ def snapshot_evaluation(submission: EvaluationSubmission) -> EvaluationRequest:
 
 def evaluation_worker(payload: bytes, result_pipe: Connection) -> None:
     """Evaluate one snapshot in a fresh process, never importing workflow source."""
+    load_project_source()
     try:
         value: object = cloudpickle.loads(payload)
         if not isinstance(value, _EvaluationInput):

@@ -64,6 +64,7 @@ from .hooks import RunHooks
 from .integration_accounts import OperatorAccounts
 from .machine_state_entry import qualify_state_entry
 from .models import node_display_name
+from .project_source import import_source_file, load_project_source
 from .registry import (
     agent_field_schemas_for_workflow,
     agent_instruction_lines_for_workflow,
@@ -717,6 +718,7 @@ def _import_workflow_module(root: Path, relative_file: str):
     path = root / relative_file
     if not path.is_file() or path.suffix != ".py":
         raise FileNotFoundError(f"Workflow module is unavailable: {relative_file}")
+    load_project_source()
     parts = [path.stem]
     parent = path.parent
     while parent != root and (parent / "__init__.py").is_file():
@@ -730,14 +732,8 @@ def _import_workflow_module(root: Path, relative_file: str):
     # being a package. Load that exact file while allowing its directory to
     # provide sibling imports.
     module_name = f"_avalanche_run_{path.stem}_{abs(hash(relative_file))}"
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Could not load workflow module: {relative_file}")
     sys.path.insert(0, str(path.parent))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+    return import_source_file(module_name, path)
 
 
 def _display_copy(validated_input: BaseInput) -> PreparedRunInput | None:

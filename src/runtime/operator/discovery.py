@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib
-import importlib.util
 import json
 import logging
 import math
@@ -48,6 +47,7 @@ from .project_roots import (
     project_for,
     projects_under,
 )
+from .project_source import import_source_file, load_project_source
 from .source_policy import is_excluded_directory, is_path_in_excluded_directory
 from .windows_job import WindowsJob, assign_process, close_job, create_kill_on_close_job
 from .workflow_metadata import (
@@ -614,6 +614,7 @@ def _package_module_name(file_path: Path) -> tuple[str, Path] | None:
 
 
 def _import_file(file_path: Path, import_root: Path):
+    load_project_source()
     package_info = _package_module_name(file_path)
     if package_info is not None:
         module_name, import_root = package_info
@@ -630,13 +631,7 @@ def _import_file(file_path: Path, import_root: Path):
     sys.path.insert(0, str(file_path.parent))
     digest = hashlib.sha256(str(file_path).encode()).hexdigest()[:12]
     module_name = f"_avalanche_discovered_{digest}_{file_path.stem}"
-    spec = importlib.util.spec_from_file_location(module_name, file_path)
-    if spec is None or spec.loader is None:
-        raise ImportError("Python import machinery could not load this file")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+    return import_source_file(module_name, file_path)
 
 
 def _purge_modules_under(root: Path) -> None:

@@ -53,6 +53,10 @@
   warns when that is not all of it. `ava operator` is unchanged.
 - Changed: `ava.call` and `ava.start_run` with a flow name choose the flow in the
   caller's own project first when several projects have that name.
+- Fixed: a flow file, or a module it imports, saved twice within a second with
+  the same size no longer keeps its older code in `ava dev` and in runs until the
+  next edit. Project code is always loaded from its source, and `ava dev` and runs
+  no longer write `__pycache__` for it. Installed packages keep Python's cache.
 - Added: `ava flow list` shows each flow's `PROJECT` and `FLOW` name
   (`project` and `flow_name` with `--json`), and `GET /api/v1/flows` and
   `DiscoverFlows` return both. The name is the one Avalanche Cloud uses, from

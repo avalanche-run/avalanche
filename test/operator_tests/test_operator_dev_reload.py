@@ -43,16 +43,16 @@ def _wait_inactive(operator: Operator, run_id: str, timeout: float = 5.0) -> Non
 
 
 def _edit_source(path: Path, text: str) -> None:
-    """Rewrite a source file so a later import cannot reuse stale bytecode.
+    """Save a file again within the same second and with the same size.
 
-    Python validates cached bytecode by the source's size and integer mtime. The
-    edit here keeps the size and, with fast discovery, lands within the same
-    second as discovery's import, so the stale ``.pyc`` would be served to the
-    run workers. Advancing the mtime makes the edit observable.
+    Python checks cached bytecode by exactly those two, so its cache would keep
+    serving the older code.
     """
+    before = path.stat()
     path.write_text(text)
-    stat = path.stat()
-    os.utime(path, (stat.st_atime, stat.st_mtime + 2))
+    assert path.stat().st_size == before.st_size
+    second, rest = divmod(before.st_mtime_ns, 10**9)
+    os.utime(path, ns=(before.st_atime_ns, second * 10**9 + (rest + 10**6) % 10**9))
 
 
 def _write_standalone(
@@ -78,13 +78,16 @@ def _write_standalone(
 
 
 @pytest.mark.parametrize("deferred", [False, True])
-@pytest.mark.parametrize("scan", ["file", "folder"])
+@pytest.mark.parametrize("scan", ["file", "folder", "package"])
 def test_current_and_later_runs_use_live_source(tmp_path, deferred, scan):
     # "folder" scans a directory whose flow sits in a subfolder without
     # __init__.py and imports its sibling through that folder's name, as runs do.
-    if scan == "folder":
+    # "package" has the __init__.py, so the flow file itself is a package module.
+    if scan != "file":
         source = tmp_path / "greet"
         source.mkdir()
+        if scan == "package":
+            (source / "__init__.py").write_text("")
         _write_standalone(source, deferred=deferred, module="greet.helper")
         target = tmp_path
     else:
@@ -103,6 +106,19 @@ def test_current_and_later_runs_use_live_source(tmp_path, deferred, scan):
         assert state_b.status == RunStatus.SUCCESS
         assert any("value=2" in entry.message for entry in state_a.logs)
         assert any("value=2" in entry.message for entry in state_b.logs)
+
+        # The flow file too, for the flows found and for the code a run executes.
+        flow = source / "flow.py"
+        text = flow.read_text().replace("def flow", "def glow").replace("value=", "other=")
+        _edit_source(flow, text)
+        operator._refresh_workflows()
+        assert [found.name for found in operator.list_workflows()] == ["glow"]
+        state_c = _wait_terminal(operator, operator.start_run("glow"))
+        assert any("other=2" in entry.message for entry in state_c.logs)
+        _edit_source(flow, text.replace("other=", "newer="))
+        state_d = _wait_terminal(operator, operator.start_run("glow"))
+        assert any("newer=2" in entry.message for entry in state_d.logs)
+        assert not list(tmp_path.rglob("__pycache__"))
     finally:
         operator.close()
 
