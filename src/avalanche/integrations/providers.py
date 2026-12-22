@@ -164,7 +164,8 @@ class IntegrationProvider(Protocol):
 class NamedIntegrationProvider(IntegrationProvider, Protocol):
     """Provider capability for named shared and per-user catalog connections.
 
-    All named connections are visible at the local operator's single scope.
+    Every named connection a provider lists may be used by the local operator's flows.
+    One ``assigned_to`` the project is preferred over one of the whole organization.
     ``starting_user`` returns the OS user, or the provider's signed-in human;
     None means no human, never an API token's owner. Workflow input is not identity.
     ``named_connections`` includes disconnected per-user slots, even without an
@@ -202,6 +203,7 @@ class NamedCatalogConnection(BaseModel):
     user: str | None
     instance_id: str
     state: Literal["connected", "reconnect_needed", "disconnected"]
+    assigned_to: Literal["organization", "project"] = "organization"
 
 
 CatalogBindings = dict[tuple[str, str | None], ConnectionInstance]

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added: a named integration provider can mark a connection as the project's own
+  with `NamedCatalogConnection.assigned_to`. A built-in declared without
+  `connection=` takes it before one of the whole organization.
 - Fixed: `delta deploy` works in a project where `npx skills add` linked the
   Avalanche skill into `.claude/skills`. Links under a dot folder at the project
   root are left out of the deployed source and named. A link anywhere else still

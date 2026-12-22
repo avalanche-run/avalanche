@@ -8,6 +8,7 @@ from avalanche.integrations.connections import (
     Connection,
     ConnectionInstance,
     OrgAssignment,
+    ProjectAssignment,
     resolve,
 )
 from avalanche.integrations.providers import (
@@ -44,7 +45,12 @@ def resolve_catalog_connections(
     resolved = resolve(
         declared,
         tuple(connections.values()),
-        [OrgAssignment(slug) for slug in connections],
+        [
+            ProjectAssignment(item.slug, "local")
+            if item.assigned_to == "project"
+            else OrgAssignment(item.slug)
+            for item in records
+        ],
         [
             ConnectionInstance(item.instance_id, item.slug, item.user, item.state)
             for item in records

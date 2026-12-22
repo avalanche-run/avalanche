@@ -149,8 +149,10 @@ Two declarations of the same integration on a step must both name different
 slugs. Mixing named and unnamed declarations is refused; prefix collisions
 are refused too. `allow` still takes the provider's original tool names.
 
-Every local connection is assigned to the operator; there are no local project
-or flow assignment editors. The CLI's text and JSON lists and the UI's
+Every connection the provider lists may be used by all of the operator's flows;
+there are no local project or flow assignment editors. A provider can mark a
+connection as the project's own (`assigned_to="project"`): an unnamed built-in then
+takes it before one of the whole organization. The CLI's text and JSON lists and the UI's
 **Integrations** connection tables show slug, shared/per-user kind, the starting
 human's state and operator assignment. JSON and the UI also show instance counts. Each named step declaration has its
 own slug-labelled badge, account state and tool attribution. A refused personal
@@ -204,7 +206,9 @@ under the same entry name. Implement `NamedIntegrationProvider` from
 `start_login(name, *, slug=None, kind="shared")` and
 `open_bound_tool_session(step, bindings)`, as well as the original protocol.
 `disconnect(slug)` removes the whole named connection. Named records include
-missing per-user slots and provider-owned instance IDs, never credentials.
+missing per-user slots and provider-owned instance IDs, never credentials. A provider
+whose connections other projects also use lists only those this project may use, and
+may refuse to replace or remove an account that is not only this project's.
 The provider must enforce immutable, operator-wide unique slugs atomically,
 persist connections and instances, and keep their IDs on reauthorization.
 Session bindings select instance IDs, not user input. No provider implementation
