@@ -60,6 +60,11 @@ def _open(flows: Path, state_db: Path, *, schedules_enabled: bool = False) -> Op
     )
 
 
+def _schedules(store: OperatorStateStore, folder: Path) -> ScheduleState:
+    files = ScheduleInputFileFolder(folder, temporary=False)
+    return ScheduleState(store, files, lambda _: "flows")
+
+
 def _greeting(operator: Operator) -> WorkflowInfo:
     return next(item for item in operator.list_workflows() if item.name == "greeting")
 
@@ -262,12 +267,12 @@ def test_a_stored_schedule_that_does_not_match_its_model_is_an_error(
 ):
     with store.transaction() as connection:
         SchedulesTable.write_enabled(
-            connection, "flows.py::greeting", True, enabled_minute=None
+            connection, "flows.py::greeting", True, project="flows", enabled_minute=None
         )
         connection.execute(f"UPDATE schedules SET {column} = ?", (value,))
 
     with pytest.raises(StateRowError, match=column):
-        ScheduleState(store, ScheduleInputFileFolder(tmp_path, temporary=False)).load()
+        _schedules(store, tmp_path).load()
 
 
 def test_a_missing_schedule_input_file_stops_the_operator_from_starting(store, tmp_path):
@@ -278,6 +283,7 @@ def test_a_missing_schedule_input_file_stops_the_operator_from_starting(store, t
         SchedulesTable.write_input(
             connection,
             "flows.py::documents",
+            project="flows",
             enabled=True,
             enabled_minute=None,
             run_input={},
@@ -285,7 +291,7 @@ def test_a_missing_schedule_input_file_stops_the_operator_from_starting(store, t
         )
 
     with pytest.raises(StateStoreError, match="main.txt"):
-        ScheduleState(store, ScheduleInputFileFolder(tmp_path, temporary=False)).load()
+        _schedules(store, tmp_path).load()
 
 
 @pytest.mark.parametrize(
@@ -296,7 +302,7 @@ def test_a_missing_schedule_input_file_stops_the_operator_from_starting(store, t
     ],
 )
 def test_schedule_input_with_its_own_kind_field_is_kept(store, tmp_path, run_input):
-    schedules = ScheduleState(store, ScheduleInputFileFolder(tmp_path, temporary=False))
+    schedules = _schedules(store, tmp_path)
     schedules.save_input(
         "flows.py::greeting",
         enabled=True,
@@ -310,7 +316,7 @@ def test_schedule_input_with_its_own_kind_field_is_kept(store, tmp_path, run_inp
 
 
 def test_schedule_input_with_an_invalid_file_value_is_refused(store, tmp_path):
-    schedules = ScheduleState(store, ScheduleInputFileFolder(tmp_path, temporary=False))
+    schedules = _schedules(store, tmp_path)
     with pytest.raises(ScheduleInputFileError):
         schedules.save_input(
             "flows.py::greeting",

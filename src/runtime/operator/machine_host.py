@@ -1022,6 +1022,7 @@ class MachineHost:
                 workflow_display_name=descriptor.display_name,
                 triggered_at=time.time(),
                 triggered_by=command.trigger,
+                project=root.project,
             )
         record = InstanceRecord(
             run_id=run_id,
@@ -1068,7 +1069,7 @@ class MachineHost:
         payload = source.payload if chosen.data is None else chosen.data.payload
         received = source.received if chosen.data is None else chosen.data.received
         run_id = f"run_{uuid4().hex[:8]}"
-        descriptor = self.op._registry.resolve(source.machine)
+        descriptor, root = self.op._registry.resolve_source(source.machine)
         with self.op._lock:
             self.op._runs[run_id] = RunState(
                 run_id=run_id,
@@ -1077,6 +1078,7 @@ class MachineHost:
                 workflow_display_name=descriptor.display_name,
                 triggered_at=time.time(),
                 triggered_by=command.trigger,
+                project=root.project,
             )
         source.retried_by = RetryLink(run_id=run_id, entry=number)
         record = InstanceRecord(
@@ -1970,7 +1972,13 @@ class MachineHost:
                 return previous
             import hashlib
 
-            descriptor = self.op._registry.resolve(request.target)
+            with self.op._lock:
+                project = self.op._runs[request.parent_run_id].project
+            # A name means the caller's own project first, as on Avalanche Cloud.
+            try:
+                descriptor = self.op._registry.resolve(request.target, project)
+            except UnknownWorkflow:
+                descriptor = self.op._registry.resolve(request.target)
             values = request.input or {}
             key = (
                 self.key_fields(descriptor.workflow_id, values)
@@ -1989,7 +1997,7 @@ class MachineHost:
             elif descriptor.machine_spec_json or descriptor.key_fields:
                 run_id = self._start(
                     Start(
-                        request.target,
+                        descriptor.workflow_id,
                         RunRequest(input=values),
                         proposed,
                         TriggerKind.API,
@@ -1998,7 +2006,10 @@ class MachineHost:
                 )
             else:
                 run_id = self.op.start_run(
-                    request.target, TriggerKind.API, input=values, run_id=proposed
+                    descriptor.workflow_id,
+                    TriggerKind.API,
+                    input=values,
+                    run_id=proposed,
                 )
             with self.op._state_store.transaction() as connection:
                 read_state = connection.execute(

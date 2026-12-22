@@ -690,6 +690,7 @@ class WorkflowRegistry:
         for descriptor in descriptors:
             short_names[descriptor.display_name].append(descriptor.workflow_id)
             short_names[descriptor.locator.builder_symbol].append(descriptor.workflow_id)
+            short_names[flow_name(descriptor.display_name)].append(descriptor.workflow_id)
         frozen_short_names = {
             name: tuple(sorted(set(candidate_ids)))
             for name, candidate_ids in short_names.items()
@@ -743,29 +744,47 @@ class WorkflowRegistry:
         )
         cache.store(files, resolve_watch_roots(roots, locators))
 
-    def resolve(self, selector: str) -> WorkflowDescriptor:
-        descriptor, _ = self.resolve_source(selector)
+    def resolve(self, selector: str, project: str = "") -> WorkflowDescriptor:
+        descriptor, _ = self.resolve_source(selector, project)
         return descriptor
 
-    def resolve_source(self, selector: str) -> tuple[WorkflowDescriptor, ConfiguredRoot]:
-        """Resolve a descriptor and its source root from one catalog lock."""
+    def resolve_source(
+        self, selector: str, project: str = ""
+    ) -> tuple[WorkflowDescriptor, ConfiguredRoot]:
+        """Resolve a descriptor and its source root from one catalog lock.
+
+        A selector is a workflow ID, or a name only one flow has: its display name,
+        its function or its flow name. A project, when given, limits the choice to
+        its flows.
+        """
         with self._lock:
             view = self._view
-            exact = view.by_id.get(selector)
-            candidates = view.short_names.get(selector, ()) if exact is None else ()
-            if exact is None and len(candidates) == 1:
-                exact = view.by_id[candidates[0]]
-            if exact is None and len(candidates) > 1:
-                raise AmbiguousWorkflow(selector, tuple(sorted(candidates)))
-            if exact is None:
-                raise UnknownWorkflow(f"Unknown workflow: {selector}")
-            root = next(
-                (item for item in self._roots if item.alias == exact.locator.root_alias),
-                None,
+            roots = {root.alias: root for root in self._roots}
+            matches = (
+                (selector,) if selector in view.by_id else view.short_names.get(selector, ())
             )
-            if root is None:
-                raise UnknownWorkflow(f"Unknown workflow root: {exact.locator.root_alias}")
-            return exact, root
+            found = []
+            for workflow_id in matches:
+                descriptor = view.by_id[workflow_id]
+                root = roots.get(descriptor.locator.root_alias)
+                if root is None:
+                    raise UnknownWorkflow(
+                        f"Unknown workflow root: {descriptor.locator.root_alias}"
+                    )
+                if not project or root.project == project:
+                    found.append((descriptor, root))
+            if len(found) > 1:
+                raise AmbiguousWorkflow(
+                    selector, tuple(descriptor.workflow_id for descriptor, _ in found)
+                )
+            if not found:
+                where = f" in project {project!r}" if project else ""
+                raise UnknownWorkflow(f"Unknown workflow: {selector}{where}")
+            return found[0]
+
+    def project_of(self, workflow_id: str) -> str:
+        """The project of a workflow in the current catalog."""
+        return self.resolve_source(workflow_id)[1].project
 
     def descriptors(self) -> tuple[WorkflowDescriptor, ...]:
         return tuple(self.view.by_id.values())

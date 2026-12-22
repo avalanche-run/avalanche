@@ -103,6 +103,7 @@ from .discovery import (
     DEFAULT_PREPARE_TIMEOUT,
     WorkflowDiscoveryError,
     raise_for_discovery_diagnostics,
+    stored_flow_project,
 )
 from .evaluation_models import EvaluationRecord
 from .evaluation_worker import EvaluationOutcome, EvaluationRequest, EvaluationWorkers
@@ -243,7 +244,7 @@ from .run_processes import (
 from .run_topology import expand_run
 from .run_worker import run_worker
 from .source import is_watch_path_included, resolve_live_source, resolve_watch_roots
-from .state import OperatorStateStore, StateDbPath, StateStoreError
+from .state import DEFAULT_STATE_DB, OperatorStateStore, StateDbPath, StateStoreError
 from .state.agent_events import RunAgentEventsTable
 from .state.classifier_events import RunClassifierEventsTable
 from .state.evaluations import RunEvaluationsTable
@@ -251,6 +252,7 @@ from .state.integration_accounts import IntegrationAccountsTable
 from .state.logs import RunLogsTable
 from .state.machines import InstanceRecord, MachinesTable
 from .state.metadata import OperatorMetadataTable
+from .state.projects import assign_project, flows_without_project
 from .state.results import (
     RunResultTable,
     StepResultTable,
@@ -625,7 +627,8 @@ class _StructuralBaseline:
     as_of_sequence: int
     summaries: tuple[RunSummary, ...]
     snapshots: Mapping[str, RunSnapshot]
-    summary_indexes: Mapping[str, tuple[RunSummary, ...]]
+    # By (project, workflow ID), where an empty part means any.
+    summary_indexes: Mapping[tuple[str, str], tuple[RunSummary, ...]]
 
 
 @dataclass(frozen=True)
@@ -866,6 +869,7 @@ class Operator:
             self._notification_shutdown_thread: threading.Thread | None = None
             self._notification_queue: queue.Queue[_RunNotifications | None] = queue.Queue()
             self._notification_thread: threading.Thread | None = None
+            self._assign_stored_projects()
             interrupted_runs = self._load_runs()
             # Before webhooks, the watcher or the scheduler can start a run whose
             # own evaluations would otherwise look like leftovers.
@@ -877,7 +881,11 @@ class Operator:
             try:
                 self._scheduler = Scheduler(
                     self,
-                    state=ScheduleState(self._state_store, self._schedule_input_files),
+                    state=ScheduleState(
+                        self._state_store,
+                        self._schedule_input_files,
+                        self._registry.project_of,
+                    ),
                     enabled_by_default=schedules_enabled,
                 )
             except BaseException:
@@ -949,6 +957,26 @@ class Operator:
         root = self._state_store.path.parent / INPUT_FILE_FOLDER_NAME
         root.mkdir(mode=0o700, exist_ok=True)
         return InputFileStaging(root, keep_used_files=True)
+
+    def _assign_stored_projects(self) -> None:
+        """Record the project of runs and schedules stored before rows had one.
+
+        A flow this scan cannot place keeps none and is looked for at the next start.
+        """
+        path = self._state_store.path
+        roots = self._registry.configured_roots
+        if path is None or not roots:
+            return
+        # The folder the default database belongs to; another place says nothing.
+        default = path.parts[-len(DEFAULT_STATE_DB.parts) :] == DEFAULT_STATE_DB.parts
+        launch_folder = path.parents[len(DEFAULT_STATE_DB.parts) - 1] if default else None
+        with self._state_store.transaction() as connection:
+            for workflow_id in flows_without_project(connection):
+                project = stored_flow_project(
+                    workflow_id, roots, self._workflow_paths, launch_folder
+                )
+                if project:
+                    assign_project(connection, workflow_id, project)
 
     def _load_runs(self) -> tuple[tuple[str, RunProcess | None], ...]:
         """Restore stored runs and sequences; return the runs left unfinished."""
@@ -1144,6 +1172,10 @@ class Operator:
     def list_diagnostics(self):
         return list(self.get_catalog().diagnostics)
 
+    def resolve_workflow_id(self, selector: str, project: str = "") -> str:
+        """The ID of the flow a selector names, among one project's flows when given."""
+        return self._registry.resolve(selector, project).workflow_id
+
     def list_runs(self, workflow_selector: str) -> list[RunState]:
         with self._lock:
             captures = [self._capture_run_detail_locked(run) for run in self._runs.values()]
@@ -1241,14 +1273,15 @@ class Operator:
         with self._lock:
             baseline = self._materialize_structural_baseline_locked()
             workflow_id = self._resolve_summary_workflow_id(
-                baseline.summaries, workflow_selector
+                baseline.summaries, workflow_selector, ""
             )
-            return baseline.summary_indexes.get(workflow_id, ())
+            return baseline.summary_indexes.get(("", workflow_id), ())
 
     def list_run_summaries(
         self,
         workflow_selector: str = "",
         *,
+        project: str = "",
         page_size: int = 0,
         page_token: str = "",
     ) -> RunSummaryPage:
@@ -1263,6 +1296,8 @@ class Operator:
                     )
                 if token["workflow_selector"] != workflow_selector:
                     raise ValueError("Page token workflow selector does not match request")
+                if token["project"] != project:
+                    raise ValueError("Page token project does not match request")
                 baseline = self._retained_structural_baseline_locked(token["as_of_sequence"])
                 resolved_workflow_id = token["resolved_workflow_id"]
                 cursor_sequence = token["created_sequence"]
@@ -1270,12 +1305,14 @@ class Operator:
             else:
                 baseline = self._materialize_structural_baseline_locked()
                 resolved_workflow_id = self._resolve_summary_workflow_id(
-                    baseline.summaries, workflow_selector
+                    baseline.summary_indexes.get((project, ""), ()),
+                    workflow_selector,
+                    project,
                 )
                 cursor_sequence = None
                 cursor_run_id = ""
 
-            summaries = baseline.summary_indexes.get(resolved_workflow_id, ())
+            summaries = baseline.summary_indexes.get((project, resolved_workflow_id), ())
             start = 0
             if cursor_sequence is not None:
                 start = bisect_right(
@@ -1291,6 +1328,7 @@ class Operator:
                 next_page_token = _encode_page_token(
                     operator_instance_id=self._operator_instance_id,
                     as_of_sequence=baseline.as_of_sequence,
+                    project=project,
                     workflow_selector=workflow_selector,
                     resolved_workflow_id=resolved_workflow_id,
                     created_sequence=last.created_sequence,
@@ -1687,27 +1725,29 @@ class Operator:
 
         summaries = []
         snapshots = {}
-        summary_indexes: dict[str, list[RunSummary]] = {"": []}
+        summary_indexes: dict[tuple[str, str], list[RunSummary]] = {("", ""): []}
         for run in self._runs.values():
             summary = self._run_summary_locked(run)
             summaries.append(summary)
-            summary_indexes[""].append(summary)
             workflow_id = summary.workflow_id or summary.flow_name
-            summary_indexes.setdefault(workflow_id, []).append(summary)
+            for key in {
+                (project, selected)
+                for project in ("", summary.project)
+                for selected in ("", workflow_id)
+            }:
+                summary_indexes.setdefault(key, []).append(summary)
             snapshots[run.run_id] = self._run_snapshot_locked(
                 run,
                 summary=summary,
                 as_of_sequence=as_of_sequence,
             )
         frozen_indexes = {
-            workflow_id: tuple(
-                sorted(items, key=lambda item: (-item.created_sequence, item.run_id))
-            )
-            for workflow_id, items in summary_indexes.items()
+            key: tuple(sorted(items, key=lambda item: (-item.created_sequence, item.run_id)))
+            for key, items in summary_indexes.items()
         }
         baseline = _StructuralBaseline(
             as_of_sequence=as_of_sequence,
-            summaries=frozen_indexes[""],
+            summaries=frozen_indexes[("", "")],
             snapshots=MappingProxyType(snapshots),
             summary_indexes=MappingProxyType(frozen_indexes),
         )
@@ -2047,13 +2087,14 @@ class Operator:
         self,
         summaries: tuple[RunSummary, ...],
         workflow_selector: str,
+        project: str,
     ) -> str:
         if not workflow_selector:
             return ""
         if any(summary.workflow_id == workflow_selector for summary in summaries):
             return workflow_selector
         try:
-            return self._registry.resolve(workflow_selector).workflow_id
+            return self._registry.resolve(workflow_selector, project).workflow_id
         except AmbiguousWorkflow:
             raise
         except KeyError:
@@ -2120,6 +2161,7 @@ class Operator:
             parent_run_id=run.parent_run_id,
             child_run_count=run.child_run_count,
             cost=run.cost,
+            project=run.project,
         )
 
     def saved_output_index(self, run_id: str) -> SavedOutputIndex | None:
@@ -2594,6 +2636,7 @@ class Operator:
                         workflow_display_name=descriptor.display_name,
                         rerun_of_run_id=None if rerun is None else rerun.run_id,
                         kind="dataflow" if _refresh else "flow",
+                        project=configured_root.project,
                     )
                 )
                 self._runs[run_id] = run
@@ -5689,6 +5732,7 @@ def _encode_page_token(
     *,
     operator_instance_id: str,
     as_of_sequence: int,
+    project: str,
     workflow_selector: str,
     resolved_workflow_id: str,
     created_sequence: int,
@@ -5696,9 +5740,10 @@ def _encode_page_token(
 ) -> str:
     payload = json.dumps(
         {
-            "v": 2,
+            "v": 3,
             "operator_instance_id": operator_instance_id,
             "as_of_sequence": as_of_sequence,
+            "project": project,
             "workflow_selector": workflow_selector,
             "resolved_workflow_id": resolved_workflow_id,
             "created_sequence": created_sequence,
@@ -5716,11 +5761,12 @@ def _decode_page_token(page_token: str) -> dict[str, Any]:
         value = json.loads(base64.urlsafe_b64decode(page_token + padding))
     except (ValueError, TypeError):
         raise ValueError("Invalid page token") from None
-    if not isinstance(value, dict) or value.get("v") != 2:
+    if not isinstance(value, dict) or value.get("v") != 3:
         raise ValueError("Invalid page token")
     expected_types = {
         "operator_instance_id": str,
         "as_of_sequence": int,
+        "project": str,
         "workflow_selector": str,
         "resolved_workflow_id": str,
         "created_sequence": int,

@@ -52,6 +52,9 @@ def run_command(argv: list[str]) -> int:
             parser.add_argument(
                 "--kind", choices=("flow", "machine", "dataflow"), help="only runs of this type"
             )
+            parser.add_argument(
+                "--project", default="", metavar="NAME", help="only runs of this project"
+            )
         if argv[1] == "retry":
             how = parser.add_mutually_exclusive_group(required=True)
             how.add_argument(
@@ -148,7 +151,9 @@ def run_command(argv: list[str]) -> int:
                     print(MessageToJson(snapshot, preserving_proto_field_name=True))
             elif argv[1] == "list":
                 request = pb.ListRunSummariesRequestV2(
-                    workflow_selector=args.flow, page_size=100
+                    workflow_selector=args.flow,
+                    page_size=100,
+                    project=args.project or None,
                 )
                 runs = []
                 while True:
@@ -166,7 +171,7 @@ def run_command(argv: list[str]) -> int:
                     from avalanche.run_status import waiting_on_label
 
                     # NAME is the run's name from its flow's run_name template, or "-".
-                    print("TYPE\tRUN\tNAME\tDEFINITION\tSTATUS\tNOTE")
+                    print("TYPE\tRUN\tNAME\tDEFINITION\tSTATUS\tNOTE\tPROJECT")
                     for run in runs:
                         note = run.error_message or (
                             "data flow refresh" if run.kind == "dataflow" else ""
@@ -185,7 +190,7 @@ def run_command(argv: list[str]) -> int:
                         name = run.run_name if run.HasField("run_name") else "-"
                         print(
                             f"{run.kind}\t{run.run_id}\t{name}\t{run.workflow_selector}"
-                            f"\t{run.status}\t{note}"
+                            f"\t{run.status}\t{note}\t{run.project or '-'}"
                         )
             elif argv[1] == "history":
                 result = control(

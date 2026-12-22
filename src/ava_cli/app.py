@@ -270,6 +270,10 @@ def _build_parser() -> argparse.ArgumentParser:
         command = schedule_commands.add_parser(name, help=summary)
         if name != "list":
             command.add_argument("selector", help="canonical workflow selector")
+        else:
+            command.add_argument(
+                "--project", metavar="NAME", help="list only this project's schedules"
+            )
         if name == "enable":
             command.add_argument(
                 "--input",
@@ -293,7 +297,15 @@ def _build_parser() -> argparse.ArgumentParser:
             "GrpcStateProvider.get_run_result(run_id)."
         ),
     )
-    run.add_argument("flow", help="flow name to run")
+    run.add_argument(
+        "flow", help="flow to run: its name (price-orders) or its ID (file.py::name)"
+    )
+    run.add_argument(
+        "--project",
+        default="",
+        metavar="NAME",
+        help="project of the flow, needed when flows of several projects have that name",
+    )
     run.add_argument(
         "--connect",
         default="localhost:7433",
@@ -628,6 +640,8 @@ def _schedule_record(workflow: WorkflowInfo) -> dict[str, JsonValue]:
     return {
         "selector": workflow.selector,
         "name": workflow.rendered_name,
+        "project": workflow.project,
+        "flow_name": workflow.flow_name,
         "cron": workflow.cron,
         "enabled": workflow.schedule_enabled,
         "input": workflow.schedule_input,
@@ -639,7 +653,11 @@ def _schedule_record(workflow: WorkflowInfo) -> dict[str, JsonValue]:
 def _list_schedules(args: argparse.Namespace) -> int:
     provider = _make_provider(args.connect)
     try:
-        records = [_schedule_record(item) for item in provider.list_workflows() if item.cron]
+        records = [
+            _schedule_record(item)
+            for item in provider.list_workflows()
+            if item.cron and args.project in (None, item.project)
+        ]
         print(json.dumps(records, sort_keys=True))
         return 0
     finally:
@@ -743,7 +761,9 @@ def _run_flow(args: argparse.Namespace) -> int:
             # The operator receives each directory and keeps the copy in its own
             # store, so the run never depends on this process or this machine.
             staged = {
-                field: provider.stage_input_directory(args.flow, field, directory).manifest()
+                field: provider.stage_input_directory(
+                    args.flow, field, directory, project=args.project
+                ).manifest()
                 for field, directory in directory_payloads.items()
             }
             input_payload = {**(input_payload or {}), **staged} or None
@@ -753,6 +773,7 @@ def _run_flow(args: argparse.Namespace) -> int:
                 context=context_payload,
                 files=file_payloads,
                 rerun=rerun,
+                project=args.project,
             )
         except RerunRefusedError as exc:
             _print_rerun_refusal(exc.refusal)

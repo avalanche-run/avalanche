@@ -148,6 +148,7 @@ class _RunRow(BaseModel):
     run_name: str | None
     cost_usd: NonNegativeFloat | None
     cost_partial: Literal[0, 1]
+    project: str
     process_group: PositiveInt | None
     process_started: str | None
     process_booted: str | None
@@ -225,6 +226,7 @@ _STATE_COLUMNS = (
     "run_name",
     "cost_usd",
     "cost_partial",
+    "project",
 )
 _START_COLUMNS = ("request_json", "process_group", "process_started", "process_booted")
 _NODE_COLUMNS = (
@@ -504,6 +506,7 @@ def _state_values(stored: StoredRun) -> tuple[str | float | int | None, ...]:
         run.run_name,
         run.cost.usd,
         int(run.cost.partial),
+        run.project,
     )
 
 
@@ -574,6 +577,7 @@ def _loaded_run(row: _RunRow, node_rows: Collection[_NodeRow]) -> LoadedRun:
         rerun_of_run_id=row.rerun_of_run_id,
         run_name=row.run_name,
         cost=RunCost(usd=row.cost_usd, partial=row.cost_partial == 1),
+        project=row.project,
     )
     node_revisions = {}
     for node in node_rows:

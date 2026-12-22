@@ -28,7 +28,9 @@ def state_store():
 
 @pytest.fixture
 def schedule_state(state_store, tmp_path):
-    return ScheduleState(state_store, ScheduleInputFileFolder(tmp_path, temporary=False))
+    return ScheduleState(
+        state_store, ScheduleInputFileFolder(tmp_path, temporary=False), lambda _: "root"
+    )
 
 
 def _descriptor(workflow_id: str, cron: str | None = "* * * * *") -> WorkflowDescriptor:

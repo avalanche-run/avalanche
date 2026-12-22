@@ -141,6 +141,7 @@ class _StateFolder:
                 SchedulesTable.write_input(
                     connection,
                     workflow_id,
+                    project="flows",
                     enabled=True,
                     enabled_minute=None,
                     run_input={},

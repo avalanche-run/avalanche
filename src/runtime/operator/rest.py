@@ -58,7 +58,14 @@ _HTTP_ERRORS = {
 class _CreateRun(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
-    workflow_selector: str = Field(min_length=1, description="Workflow selector to execute.")
+    workflow_selector: str = Field(
+        min_length=1,
+        description="Workflow ID (file.py::name) or flow name (price-orders) to execute.",
+    )
+    project: str = Field(
+        default="",
+        description="Project of the flow, when flows of several projects have that name.",
+    )
     run_id: str = Field(
         default_factory=lambda: f"run_{uuid4().hex}",
         min_length=1,
@@ -117,8 +124,13 @@ class _ResultQuery(_Query):
     exit: bool = False
 
 
+class _FlowsQuery(_PageQuery):
+    project: str = Field(default="", description="Only the flows of this project.")
+
+
 class _RunsQuery(_PageQuery):
     workflow_selector: str = ""
+    project: str = Field(default="", description="Only the runs of this project.")
 
 
 class _ActivityQuery(_PageQuery):
@@ -312,11 +324,13 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
         return _error_response(status, code.name, exc.details())
 
     @router.get("/v1/flows", summary="Discover workflows")
-    def discover_flows(query: Annotated[_PageQuery, Query()]) -> Response:
+    def discover_flows(query: Annotated[_FlowsQuery, Query()]) -> Response:
         return _protobuf_response(
             stub.DiscoverFlows(
                 pb.DiscoverFlowsRequestV2(
-                    page_size=query.page_size, continuation=query.continuation_message()
+                    page_size=query.page_size,
+                    continuation=query.continuation_message(),
+                    project=query.project or None,
                 ),
                 timeout=_RPC_TIMEOUT_SECONDS,
             )
@@ -356,6 +370,7 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
                     workflow_selector=query.workflow_selector,
                     page_size=query.page_size,
                     continuation=query.continuation_message(),
+                    project=query.project or None,
                 ),
                 timeout=_RPC_TIMEOUT_SECONDS,
             )
@@ -370,6 +385,7 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
                     workflow_selector=payload.workflow_selector,
                     input_json=json.dumps(payload.input_json, allow_nan=False),
                     context_json=json.dumps(payload.context_json, allow_nan=False),
+                    project=payload.project or None,
                 ),
                 timeout=_RPC_TIMEOUT_SECONDS,
             ),

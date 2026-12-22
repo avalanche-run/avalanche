@@ -491,6 +491,11 @@ def test_finished_runs_survive_a_restart_with_their_state_revisions_and_sequence
         )
         sequence = first.current_sequence
         old_instance = first.operator_instance_id
+        project = first.list_workflows()[0].project
+        assert project and {run.project for run in summaries} == {project}
+        # As left by a version whose rows had no project: the next start finds it again.
+        with first._state_store.transaction() as connection:
+            connection.execute("UPDATE runs SET project = ''")
     finally:
         first.close()
 
@@ -498,6 +503,8 @@ def test_finished_runs_survive_a_restart_with_their_state_revisions_and_sequence
     try:
         assert second.operator_instance_id != old_instance
         assert second.current_sequence >= sequence
+        assert second.list_run_summaries(project=project).runs == summaries
+        assert second.list_run_summaries(project="another").runs == ()
         after = second.get_run(run_id)
         assert after.status is RunStatus.SUCCESS
         assert _node_view(after) == _node_view(before)

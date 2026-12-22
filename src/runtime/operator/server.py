@@ -174,4 +174,7 @@ def _set_input_field(payload: dict[str, Any], field_name: str, value: Any) -> No
 
 def _ambiguous_detail(exc: AmbiguousWorkflow) -> str:
     candidates = "\n".join(f"  {item}" for item in sorted(exc.candidate_ids))
-    return f"{exc.selector!r} is ambiguous:\n{candidates}"
+    return (
+        f"{exc.selector!r} is ambiguous; give its project or use one of these IDs:\n"
+        f"{candidates}"
+    )

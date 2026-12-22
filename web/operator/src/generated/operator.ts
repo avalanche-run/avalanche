@@ -411,6 +411,13 @@ export interface DiscoverFlowsRequestV2 {
      * @generated from protobuf field: avalanche.operator.ContinuationRefV2 continuation = 2
      */
     continuation?: ContinuationRefV2;
+    /**
+     * Only the flows of this project; unset lists every project. A continuation
+     * repeats it.
+     *
+     * @generated from protobuf field: optional string project = 3
+     */
+    project?: string;
 }
 /**
  * Source is available only for a node in the current discovered catalog.
@@ -882,7 +889,8 @@ export interface StartRunRequestV2 {
      */
     runId: string;
     /**
-     * Required exact workflow selection; no second flow-name selector exists.
+     * Required workflow selection: its ID (file.py::name), or a name only one flow
+     * has, such as its flow name price-orders.
      *
      * @generated from protobuf field: string workflow_selector = 2
      */
@@ -921,6 +929,13 @@ export interface StartRunRequestV2 {
      * @generated from protobuf field: optional avalanche.operator.RunRerunV2 rerun = 8
      */
     rerun?: RunRerunV2;
+    /**
+     * Selects among this project's flows only, for a name flows of several projects
+     * have; unset selects among all.
+     *
+     * @generated from protobuf field: optional string project = 9
+     */
+    project?: string;
 }
 /**
  * Same field names and meanings as Delta's RunRerunSpecV2. The operator always runs
@@ -1077,6 +1092,12 @@ export interface StageInputDirectoryRequestV2 {
      * @generated from protobuf field: bool end_of_file = 6
      */
     endOfFile: boolean;
+    /**
+     * First message only: as in StartRunRequestV2.
+     *
+     * @generated from protobuf field: optional string project = 7
+     */
+    project?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.StagedInputDirectoryV2
@@ -1580,6 +1601,13 @@ export interface RunSummaryV2 {
      * @generated from protobuf field: optional bool cost_partial = 25
      */
     costPartial?: boolean;
+    /**
+     * The project the run's flow belongs to, as FlowInfoV2.project; unset for a run
+     * recorded before runs stored one whose flow file could not be found.
+     *
+     * @generated from protobuf field: optional string project = 26
+     */
+    project?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSkipsV2
@@ -1667,6 +1695,13 @@ export interface ListRunSummariesRequestV2 {
      * @generated from protobuf field: avalanche.operator.ContinuationRefV2 continuation = 3
      */
     continuation?: ContinuationRefV2;
+    /**
+     * Only the runs of this project; unset lists every project. A continuation
+     * repeats it.
+     *
+     * @generated from protobuf field: optional string project = 4
+     */
+    project?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSummaryPageV2
@@ -4311,7 +4346,8 @@ class DiscoverFlowsRequestV2$Type extends MessageType<DiscoverFlowsRequestV2> {
     constructor() {
         super("avalanche.operator.DiscoverFlowsRequestV2", [
             { no: 1, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 2, name: "continuation", kind: "message", T: () => ContinuationRefV2 }
+            { no: 2, name: "continuation", kind: "message", T: () => ContinuationRefV2 },
+            { no: 3, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<DiscoverFlowsRequestV2>): DiscoverFlowsRequestV2 {
@@ -4332,6 +4368,9 @@ class DiscoverFlowsRequestV2$Type extends MessageType<DiscoverFlowsRequestV2> {
                 case /* avalanche.operator.ContinuationRefV2 continuation */ 2:
                     message.continuation = ContinuationRefV2.internalBinaryRead(reader, reader.uint32(), options, message.continuation);
                     break;
+                case /* optional string project */ 3:
+                    message.project = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -4350,6 +4389,9 @@ class DiscoverFlowsRequestV2$Type extends MessageType<DiscoverFlowsRequestV2> {
         /* avalanche.operator.ContinuationRefV2 continuation = 2; */
         if (message.continuation)
             ContinuationRefV2.internalBinaryWrite(message.continuation, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* optional string project = 3; */
+        if (message.project !== undefined)
+            writer.tag(3, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5714,7 +5756,8 @@ class StartRunRequestV2$Type extends MessageType<StartRunRequestV2> {
             { no: 5, name: "input_files", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => FileAttachmentV2 },
             { no: 6, name: "expected_version", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "trigger", kind: "enum", T: () => ["avalanche.operator.StartRunTriggerV2", StartRunTriggerV2, "START_RUN_TRIGGER_V2_"] },
-            { no: 8, name: "rerun", kind: "message", T: () => RunRerunV2 }
+            { no: 8, name: "rerun", kind: "message", T: () => RunRerunV2 },
+            { no: 9, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<StartRunRequestV2>): StartRunRequestV2 {
@@ -5758,6 +5801,9 @@ class StartRunRequestV2$Type extends MessageType<StartRunRequestV2> {
                 case /* optional avalanche.operator.RunRerunV2 rerun */ 8:
                     message.rerun = RunRerunV2.internalBinaryRead(reader, reader.uint32(), options, message.rerun);
                     break;
+                case /* optional string project */ 9:
+                    message.project = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5794,6 +5840,9 @@ class StartRunRequestV2$Type extends MessageType<StartRunRequestV2> {
         /* optional avalanche.operator.RunRerunV2 rerun = 8; */
         if (message.rerun)
             RunRerunV2.internalBinaryWrite(message.rerun, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* optional string project = 9; */
+        if (message.project !== undefined)
+            writer.tag(9, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6142,7 +6191,8 @@ class StageInputDirectoryRequestV2$Type extends MessageType<StageInputDirectoryR
             { no: 3, name: "path", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "directory", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 5, name: "content", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
-            { no: 6, name: "end_of_file", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 6, name: "end_of_file", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 7, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<StageInputDirectoryRequestV2>): StageInputDirectoryRequestV2 {
@@ -6180,6 +6230,9 @@ class StageInputDirectoryRequestV2$Type extends MessageType<StageInputDirectoryR
                 case /* bool end_of_file */ 6:
                     message.endOfFile = reader.bool();
                     break;
+                case /* optional string project */ 7:
+                    message.project = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -6210,6 +6263,9 @@ class StageInputDirectoryRequestV2$Type extends MessageType<StageInputDirectoryR
         /* bool end_of_file = 6; */
         if (message.endOfFile !== false)
             writer.tag(6, WireType.Varint).bool(message.endOfFile);
+        /* optional string project = 7; */
+        if (message.project !== undefined)
+            writer.tag(7, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7598,7 +7654,8 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
             { no: 22, name: "parent_run_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 23, name: "child_run_count", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 24, name: "cost_usd", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
-            { no: 25, name: "cost_partial", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
+            { no: 25, name: "cost_partial", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
+            { no: 26, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<RunSummaryV2>): RunSummaryV2 {
@@ -7701,6 +7758,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
                 case /* optional bool cost_partial */ 25:
                     message.costPartial = reader.bool();
                     break;
+                case /* optional string project */ 26:
+                    message.project = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7788,6 +7848,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
         /* optional bool cost_partial = 25; */
         if (message.costPartial !== undefined)
             writer.tag(25, WireType.Varint).bool(message.costPartial);
+        /* optional string project = 26; */
+        if (message.project !== undefined)
+            writer.tag(26, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8046,7 +8109,8 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
         super("avalanche.operator.ListRunSummariesRequestV2", [
             { no: 1, name: "workflow_selector", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "continuation", kind: "message", T: () => ContinuationRefV2 }
+            { no: 3, name: "continuation", kind: "message", T: () => ContinuationRefV2 },
+            { no: 4, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListRunSummariesRequestV2>): ListRunSummariesRequestV2 {
@@ -8071,6 +8135,9 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
                 case /* avalanche.operator.ContinuationRefV2 continuation */ 3:
                     message.continuation = ContinuationRefV2.internalBinaryRead(reader, reader.uint32(), options, message.continuation);
                     break;
+                case /* optional string project */ 4:
+                    message.project = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8092,6 +8159,9 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
         /* avalanche.operator.ContinuationRefV2 continuation = 3; */
         if (message.continuation)
             ContinuationRefV2.internalBinaryWrite(message.continuation, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* optional string project = 4; */
+        if (message.project !== undefined)
+            writer.tag(4, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

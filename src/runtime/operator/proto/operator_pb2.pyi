@@ -264,12 +264,14 @@ class ContinuationRefV2(_message.Message):
     def __init__(self, scope_ref: _Optional[_Union[ScopeReferenceV2, _Mapping]] = ..., continuation_id: _Optional[str] = ..., cursor: _Optional[_Union[LifecycleCursorV2, _Mapping]] = ..., project_summary_cursor: _Optional[_Union[ProjectSummaryCursorV2, _Mapping]] = ...) -> None: ...
 
 class DiscoverFlowsRequestV2(_message.Message):
-    __slots__ = ("page_size", "continuation")
+    __slots__ = ("page_size", "continuation", "project")
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     CONTINUATION_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     page_size: int
     continuation: ContinuationRefV2
-    def __init__(self, page_size: _Optional[int] = ..., continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ...) -> None: ...
+    project: str
+    def __init__(self, page_size: _Optional[int] = ..., continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ..., project: _Optional[str] = ...) -> None: ...
 
 class GetWorkflowNodeSourceRequestV2(_message.Message):
     __slots__ = ("workflow_selector", "node_id")
@@ -610,7 +612,7 @@ class FileAttachmentV2(_message.Message):
     def __init__(self, attachment_id: _Optional[str] = ..., field_name: _Optional[str] = ..., name: _Optional[str] = ..., media_type: _Optional[str] = ..., object_uri: _Optional[str] = ..., object_key: _Optional[str] = ..., sha256: _Optional[str] = ..., size_bytes: _Optional[int] = ..., inline_bytes: _Optional[bytes] = ...) -> None: ...
 
 class StartRunRequestV2(_message.Message):
-    __slots__ = ("run_id", "workflow_selector", "input_json", "context_json", "input_files", "expected_version", "trigger", "rerun")
+    __slots__ = ("run_id", "workflow_selector", "input_json", "context_json", "input_files", "expected_version", "trigger", "rerun", "project")
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     INPUT_JSON_FIELD_NUMBER: _ClassVar[int]
@@ -619,6 +621,7 @@ class StartRunRequestV2(_message.Message):
     EXPECTED_VERSION_FIELD_NUMBER: _ClassVar[int]
     TRIGGER_FIELD_NUMBER: _ClassVar[int]
     RERUN_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     run_id: str
     workflow_selector: str
     input_json: str
@@ -627,7 +630,8 @@ class StartRunRequestV2(_message.Message):
     expected_version: str
     trigger: StartRunTriggerV2
     rerun: RunRerunV2
-    def __init__(self, run_id: _Optional[str] = ..., workflow_selector: _Optional[str] = ..., input_json: _Optional[str] = ..., context_json: _Optional[str] = ..., input_files: _Optional[_Iterable[_Union[FileAttachmentV2, _Mapping]]] = ..., expected_version: _Optional[str] = ..., trigger: _Optional[_Union[StartRunTriggerV2, str]] = ..., rerun: _Optional[_Union[RunRerunV2, _Mapping]] = ...) -> None: ...
+    project: str
+    def __init__(self, run_id: _Optional[str] = ..., workflow_selector: _Optional[str] = ..., input_json: _Optional[str] = ..., context_json: _Optional[str] = ..., input_files: _Optional[_Iterable[_Union[FileAttachmentV2, _Mapping]]] = ..., expected_version: _Optional[str] = ..., trigger: _Optional[_Union[StartRunTriggerV2, str]] = ..., rerun: _Optional[_Union[RunRerunV2, _Mapping]] = ..., project: _Optional[str] = ...) -> None: ...
 
 class RunRerunV2(_message.Message):
     __slots__ = ("source_run_id", "start", "mode")
@@ -684,20 +688,22 @@ class StageInputFileRequestV2(_message.Message):
     def __init__(self, workflow_selector: _Optional[str] = ..., field_name: _Optional[str] = ..., name: _Optional[str] = ..., media_type: _Optional[str] = ..., content: _Optional[bytes] = ...) -> None: ...
 
 class StageInputDirectoryRequestV2(_message.Message):
-    __slots__ = ("workflow_selector", "field_name", "path", "directory", "content", "end_of_file")
+    __slots__ = ("workflow_selector", "field_name", "path", "directory", "content", "end_of_file", "project")
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     FIELD_NAME_FIELD_NUMBER: _ClassVar[int]
     PATH_FIELD_NUMBER: _ClassVar[int]
     DIRECTORY_FIELD_NUMBER: _ClassVar[int]
     CONTENT_FIELD_NUMBER: _ClassVar[int]
     END_OF_FILE_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     workflow_selector: str
     field_name: str
     path: str
     directory: bool
     content: bytes
     end_of_file: bool
-    def __init__(self, workflow_selector: _Optional[str] = ..., field_name: _Optional[str] = ..., path: _Optional[str] = ..., directory: bool = ..., content: _Optional[bytes] = ..., end_of_file: bool = ...) -> None: ...
+    project: str
+    def __init__(self, workflow_selector: _Optional[str] = ..., field_name: _Optional[str] = ..., path: _Optional[str] = ..., directory: bool = ..., content: _Optional[bytes] = ..., end_of_file: bool = ..., project: _Optional[str] = ...) -> None: ...
 
 class StagedInputDirectoryV2(_message.Message):
     __slots__ = ("reference", "files", "size_bytes")
@@ -912,7 +918,7 @@ class EvaluationListV2(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[EvaluationRecordV2, _Mapping]]] = ...) -> None: ...
 
 class RunSummaryV2(_message.Message):
-    __slots__ = ("run_id", "workflow_selector", "workflow_display_name", "status", "started_at", "ended_at", "created_sequence", "revision", "triggered_by", "triggered_at", "key_json", "read_state", "kind", "lifecycle", "waiting_on", "error_code", "error_step", "error_message", "rerun_of_run_id", "skips", "run_name", "parent_run_id", "child_run_count", "cost_usd", "cost_partial")
+    __slots__ = ("run_id", "workflow_selector", "workflow_display_name", "status", "started_at", "ended_at", "created_sequence", "revision", "triggered_by", "triggered_at", "key_json", "read_state", "kind", "lifecycle", "waiting_on", "error_code", "error_step", "error_message", "rerun_of_run_id", "skips", "run_name", "parent_run_id", "child_run_count", "cost_usd", "cost_partial", "project")
     RUN_ID_FIELD_NUMBER: _ClassVar[int]
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     WORKFLOW_DISPLAY_NAME_FIELD_NUMBER: _ClassVar[int]
@@ -938,6 +944,7 @@ class RunSummaryV2(_message.Message):
     CHILD_RUN_COUNT_FIELD_NUMBER: _ClassVar[int]
     COST_USD_FIELD_NUMBER: _ClassVar[int]
     COST_PARTIAL_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     run_id: str
     workflow_selector: str
     workflow_display_name: str
@@ -963,7 +970,8 @@ class RunSummaryV2(_message.Message):
     child_run_count: int
     cost_usd: float
     cost_partial: bool
-    def __init__(self, run_id: _Optional[str] = ..., workflow_selector: _Optional[str] = ..., workflow_display_name: _Optional[str] = ..., status: _Optional[str] = ..., started_at: _Optional[float] = ..., ended_at: _Optional[float] = ..., created_sequence: _Optional[int] = ..., revision: _Optional[int] = ..., triggered_by: _Optional[str] = ..., triggered_at: _Optional[float] = ..., key_json: _Optional[str] = ..., read_state: _Optional[str] = ..., kind: _Optional[str] = ..., lifecycle: _Optional[str] = ..., waiting_on: _Optional[_Union[RunWaitingOnV2, _Mapping]] = ..., error_code: _Optional[str] = ..., error_step: _Optional[str] = ..., error_message: _Optional[str] = ..., rerun_of_run_id: _Optional[str] = ..., skips: _Optional[_Union[RunSkipsV2, _Mapping]] = ..., run_name: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., child_run_count: _Optional[int] = ..., cost_usd: _Optional[float] = ..., cost_partial: bool = ...) -> None: ...
+    project: str
+    def __init__(self, run_id: _Optional[str] = ..., workflow_selector: _Optional[str] = ..., workflow_display_name: _Optional[str] = ..., status: _Optional[str] = ..., started_at: _Optional[float] = ..., ended_at: _Optional[float] = ..., created_sequence: _Optional[int] = ..., revision: _Optional[int] = ..., triggered_by: _Optional[str] = ..., triggered_at: _Optional[float] = ..., key_json: _Optional[str] = ..., read_state: _Optional[str] = ..., kind: _Optional[str] = ..., lifecycle: _Optional[str] = ..., waiting_on: _Optional[_Union[RunWaitingOnV2, _Mapping]] = ..., error_code: _Optional[str] = ..., error_step: _Optional[str] = ..., error_message: _Optional[str] = ..., rerun_of_run_id: _Optional[str] = ..., skips: _Optional[_Union[RunSkipsV2, _Mapping]] = ..., run_name: _Optional[str] = ..., parent_run_id: _Optional[str] = ..., child_run_count: _Optional[int] = ..., cost_usd: _Optional[float] = ..., cost_partial: bool = ..., project: _Optional[str] = ...) -> None: ...
 
 class RunSkipsV2(_message.Message):
     __slots__ = ("count", "first_step", "first_reason")
@@ -1004,14 +1012,16 @@ class GetRunSummaryResponseV2(_message.Message):
     def __init__(self, summary: _Optional[_Union[RunSummaryV2, _Mapping]] = ..., cursor: _Optional[_Union[LifecycleCursorV2, _Mapping]] = ...) -> None: ...
 
 class ListRunSummariesRequestV2(_message.Message):
-    __slots__ = ("workflow_selector", "page_size", "continuation")
+    __slots__ = ("workflow_selector", "page_size", "continuation", "project")
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     CONTINUATION_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     workflow_selector: str
     page_size: int
     continuation: ContinuationRefV2
-    def __init__(self, workflow_selector: _Optional[str] = ..., page_size: _Optional[int] = ..., continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ...) -> None: ...
+    project: str
+    def __init__(self, workflow_selector: _Optional[str] = ..., page_size: _Optional[int] = ..., continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ..., project: _Optional[str] = ...) -> None: ...
 
 class RunSummaryPageV2(_message.Message):
     __slots__ = ("cursor", "runs", "next_page", "scope_ref", "project_summary_cursor")

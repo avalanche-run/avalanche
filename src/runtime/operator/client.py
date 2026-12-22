@@ -2002,8 +2002,12 @@ class GrpcStateProvider:
         expected_version: str = "",
         trigger: Literal[TriggerKind.API, TriggerKind.MANUAL] = TriggerKind.API,
         rerun: Rerun | None = None,
+        project: str = "",
     ) -> str:
-        """Start a run, recorded as an API call unless a person asked for it."""
+        """Start a run, recorded as an API call unless a person asked for it.
+
+        ``project`` selects the flow when several projects have one of that name.
+        """
         if self._read_only:
             from tui.state import TuiExtensionError
 
@@ -2033,6 +2037,7 @@ class GrpcStateProvider:
             expected_version=expected_version,
             trigger=START_RUN_TRIGGERS[trigger],
             rerun=_rerun_message(rerun),
+            project=project or None,
         )
         if rerun is None:
             return self._call(self._stub.StartRun, request).run_id
@@ -2048,7 +2053,7 @@ class GrpcStateProvider:
             raise RerunRefusedError(refusal) from error
 
     def stage_input_directory(
-        self, workflow_selector: str, field_name: str, directory: Path
+        self, workflow_selector: str, field_name: str, directory: Path, *, project: str = ""
     ) -> Directory:
         """Send a directory to the operator, which keeps the copy in its own store.
 
@@ -2065,7 +2070,9 @@ class GrpcStateProvider:
 
         def messages() -> Iterator[pb.StageInputDirectoryRequestV2]:
             yield pb.StageInputDirectoryRequestV2(
-                workflow_selector=workflow_selector, field_name=field_name
+                workflow_selector=workflow_selector,
+                field_name=field_name,
+                project=project or None,
             )
             for folder, folder_names, file_names in os.walk(directory):
                 folder_names.sort()
@@ -3437,6 +3444,7 @@ def _run_from_created(operator_instance_id: str, created: RunCreated) -> RunStat
         parent_run_id=summary.parent_run_id,
         child_run_count=summary.child_run_count,
         cost=summary.cost,
+        project=summary.project,
     )
     run.nodes = {
         item.node_id: NodeState(

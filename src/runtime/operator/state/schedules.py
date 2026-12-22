@@ -8,6 +8,7 @@ longer discovered stays until the workflow comes back.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -39,6 +40,7 @@ class PersistedSchedule:
     """
 
     workflow_id: str
+    project: str
     enabled: bool | None
     enabled_minute: float | None
     input: dict[str, JsonValue] | None
@@ -50,6 +52,7 @@ class _ScheduleRow(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
 
     workflow_id: str
+    project: str
     enabled: Literal[0, 1] | None
     enabled_minute: float | None
     input_json: str | None
@@ -63,8 +66,8 @@ class SchedulesTable:
     @staticmethod
     def read_all(connection: sqlite3.Connection) -> tuple[PersistedSchedule, ...]:
         rows = connection.execute(
-            "SELECT workflow_id, enabled, enabled_minute, input_json, input_files_json, "
-            "last_triggered "
+            "SELECT workflow_id, project, enabled, enabled_minute, input_json, "
+            "input_files_json, last_triggered "
             f"FROM {_TABLE} ORDER BY workflow_id"
         ).fetchall()
         return tuple(_schedule(row_model(_ScheduleRow, row, table=_TABLE)) for row in rows)
@@ -72,8 +75,8 @@ class SchedulesTable:
     @staticmethod
     def read(connection: sqlite3.Connection, workflow_id: str) -> PersistedSchedule | None:
         row = connection.execute(
-            "SELECT workflow_id, enabled, enabled_minute, input_json, input_files_json, "
-            "last_triggered "
+            "SELECT workflow_id, project, enabled, enabled_minute, input_json, "
+            "input_files_json, last_triggered "
             f"FROM {_TABLE} WHERE workflow_id = ?",
             (workflow_id,),
         ).fetchone()
@@ -90,15 +93,16 @@ class SchedulesTable:
         workflow_id: str,
         enabled: bool,
         *,
+        project: str,
         enabled_minute: float | None,
     ) -> None:
         """Store an on or off choice; ``enabled_minute`` None keeps the stored minute."""
         connection.execute(
-            f"INSERT INTO {_TABLE} (workflow_id, enabled, enabled_minute, input_files_json) "
-            "VALUES (?, ?, ?, ?) ON CONFLICT (workflow_id) DO UPDATE SET "
-            "enabled = excluded.enabled, "
+            f"INSERT INTO {_TABLE} (workflow_id, project, enabled, enabled_minute, "
+            "input_files_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT (workflow_id) DO UPDATE "
+            "SET project = excluded.project, enabled = excluded.enabled, "
             "enabled_minute = COALESCE(excluded.enabled_minute, enabled_minute)",
-            (workflow_id, int(enabled), enabled_minute, _NO_FILES),
+            (workflow_id, project, int(enabled), enabled_minute, _NO_FILES),
         )
 
     @staticmethod
@@ -106,6 +110,7 @@ class SchedulesTable:
         connection: sqlite3.Connection,
         workflow_id: str,
         *,
+        project: str,
         enabled: bool,
         enabled_minute: float | None,
         run_input: dict[str, JsonValue],
@@ -113,13 +118,15 @@ class SchedulesTable:
     ) -> None:
         """Store a choice with new input; ``enabled_minute`` None keeps the stored minute."""
         connection.execute(
-            f"INSERT INTO {_TABLE} (workflow_id, enabled, enabled_minute, input_json, "
-            "input_files_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT (workflow_id) DO UPDATE "
-            "SET enabled = excluded.enabled, "
+            f"INSERT INTO {_TABLE} (workflow_id, project, enabled, enabled_minute, "
+            "input_json, input_files_json) VALUES (?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (workflow_id) DO UPDATE "
+            "SET project = excluded.project, enabled = excluded.enabled, "
             "enabled_minute = COALESCE(excluded.enabled_minute, enabled_minute), "
             "input_json = excluded.input_json, input_files_json = excluded.input_files_json",
             (
                 workflow_id,
+                project,
                 int(enabled),
                 enabled_minute,
                 ScheduleInputAdapter.dump_json(run_input).decode(),
@@ -129,13 +136,17 @@ class SchedulesTable:
 
     @staticmethod
     def write_last_triggered(
-        connection: sqlite3.Connection, workflow_id: str, last_triggered: float
+        connection: sqlite3.Connection,
+        workflow_id: str,
+        last_triggered: float,
+        *,
+        project: str,
     ) -> None:
         connection.execute(
-            f"INSERT INTO {_TABLE} (workflow_id, input_files_json, last_triggered) "
-            "VALUES (?, ?, ?) ON CONFLICT (workflow_id) DO UPDATE SET "
-            "last_triggered = excluded.last_triggered",
-            (workflow_id, _NO_FILES, last_triggered),
+            f"INSERT INTO {_TABLE} (workflow_id, project, input_files_json, last_triggered) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT (workflow_id) DO UPDATE SET "
+            "project = excluded.project, last_triggered = excluded.last_triggered",
+            (workflow_id, project, _NO_FILES, last_triggered),
         )
 
 
@@ -156,6 +167,7 @@ def _schedule(row: _ScheduleRow) -> PersistedSchedule:
     )
     return PersistedSchedule(
         workflow_id=row.workflow_id,
+        project=row.project,
         enabled=None if row.enabled is None else row.enabled == 1,
         enabled_minute=row.enabled_minute,
         input=run_input,
@@ -168,12 +180,19 @@ class ScheduleState:
     """Keep schedule state in the store and the files schedule inputs use in their folder.
 
     The scheduler calls these methods while holding its own locks; the store lock
-    is always taken last.
+    is always taken last. ``project_of`` names the project of a workflow in the
+    current catalog, recorded with every change.
     """
 
-    def __init__(self, store: OperatorStateStore, files: ScheduleInputFileFolder) -> None:
+    def __init__(
+        self,
+        store: OperatorStateStore,
+        files: ScheduleInputFileFolder,
+        project_of: Callable[[str], str],
+    ) -> None:
         self._store = store
         self._files = files
+        self._project_of = project_of
 
     @property
     def files(self) -> ScheduleInputFileFolder:
@@ -195,9 +214,14 @@ class ScheduleState:
 
         ``enabled_minute`` is the minute an off schedule is turned on in, else None.
         """
+        project = self._project_of(workflow_id)
         with self._store.transaction() as connection:
             SchedulesTable.write_enabled(
-                connection, workflow_id, enabled, enabled_minute=enabled_minute
+                connection,
+                workflow_id,
+                enabled,
+                project=project,
+                enabled_minute=enabled_minute,
             )
 
     def save_input(
@@ -218,6 +242,7 @@ class ScheduleState:
         :class:`ScheduleInputFileError`.
         """
         referenced = _file_directories(run_input)
+        project = self._project_of(workflow_id)
         with self._store.transaction() as connection:
             previous = SchedulesTable.read(connection, workflow_id)
             previous_files = () if previous is None else previous.input_files
@@ -234,6 +259,7 @@ class ScheduleState:
             SchedulesTable.write_input(
                 connection,
                 workflow_id,
+                project=project,
                 enabled=enabled,
                 enabled_minute=enabled_minute,
                 run_input=run_input,
@@ -245,8 +271,11 @@ class ScheduleState:
 
     def save_last_triggered(self, workflow_id: str, last_triggered: float) -> None:
         """Store the minute a schedule last started a run."""
+        project = self._project_of(workflow_id)
         with self._store.transaction() as connection:
-            SchedulesTable.write_last_triggered(connection, workflow_id, last_triggered)
+            SchedulesTable.write_last_triggered(
+                connection, workflow_id, last_triggered, project=project
+            )
 
 
 class ScheduleInputFileError(ValueError):

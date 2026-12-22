@@ -32,6 +32,17 @@
   no project that holds several `avalanche.toml` files starts all of them, each
   with its own `flows`; any other folder is one project named after itself.
   Every project still runs in the operator's one Python environment.
+- Added: `ava run` accepts a flow's name, `ava run price-orders`, as well as its
+  function name and `file.py::name`. `--project NAME` chooses when flows of
+  several projects have that name. `POST /api/v1/runs` takes the same `project`.
+- Added: the local operator stores each run's and schedule's project.
+  `ava run list --project NAME`, `ava schedule list --project NAME`,
+  `GET /api/v1/runs?project=` and `GET /api/v1/flows?project=` list one project.
+  `ava run list` shows it as a last column. The first start after the upgrade
+  finds the project of earlier runs and schedules from their flow files; an
+  earlier Avalanche version can then no longer open the state database.
+- Changed: `ava.call` and `ava.start_run` with a flow name choose the flow in the
+  caller's own project first when several projects have that name.
 - Added: `ava flow list` shows each flow's `PROJECT` and `FLOW` name
   (`project` and `flow_name` with `--json`), and `GET /api/v1/flows` and
   `DiscoverFlows` return both. The name is the one Avalanche Cloud uses, from

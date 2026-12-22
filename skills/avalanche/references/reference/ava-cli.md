@@ -203,7 +203,8 @@ Start a run of a flow or machine on a running operator and print its run ID. It 
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
-| `FLOW` | required | Flow name to run. |
+| `FLOW` | required | Flow to run: its flow name (`review-order`), its function name (`review_order`) or its selector (`orders.py::review_order`). |
+| `--project NAME` | none | Project of the flow. Needed when flows of several projects have that name; without it the command exits 1 and lists their selectors. |
 | `--connect HOST:PORT` | `localhost:7433` | Operator address. |
 | `--input INPUT_JSON` | none | JSON object for workflow input. |
 | `--context CONTEXT_JSON` | none | JSON object for run context. |
@@ -228,10 +229,11 @@ List runs, newest first, for all definitions or one (`--flow`).
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `--flow FLOW` | empty | Flow or machine selector to filter by. |
+| `--project NAME` | empty | Only runs of this project. |
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Emit JSON. |
 
-Output: Text: `TYPE<TAB>RUN<TAB>NAME<TAB>DEFINITION<TAB>STATUS<TAB>NOTE`; `NAME` is the name the flow's `run_name` template gave the run, or `-`; `NOTE` is the error summary, or `waiting on decision +1` style text for a waiting run. `--json`: `{"runs": [...]}` with the run-summary fields of the REST API, and `waiting_on` as `[operator, decision, event, run, sleep]` counts.
+Output: Text: `TYPE<TAB>RUN<TAB>NAME<TAB>DEFINITION<TAB>STATUS<TAB>NOTE<TAB>PROJECT`; `NAME` is the name the flow's `run_name` template gave the run, or `-`; `NOTE` is the error summary, or `waiting on decision +1` style text for a waiting run; `PROJECT` is `-` for a run recorded before runs stored their project whose flow file is gone. `--json`: `{"runs": [...]}` with the run-summary fields of the REST API, and `waiting_on` as `[operator, decision, event, run, sleep]` counts.
 
 ```bash
 uv run ava run list --flow review_order --json
@@ -430,9 +432,10 @@ List every workflow that declares `cron=`.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
+| `--project NAME` | none | Only this project's schedules. |
 | `--connect HOST:PORT` | `localhost:7433` | Operator address. |
 
-Output: A JSON array of `{selector, name, cron, enabled, input, next_run_at, last_run_at}` (times are ISO 8601 UTC or null).
+Output: A JSON array of `{selector, name, project, flow_name, cron, enabled, input, next_run_at, last_run_at}` (times are ISO 8601 UTC or null).
 
 ```bash
 uv run ava schedule list

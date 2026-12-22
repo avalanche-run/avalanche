@@ -1012,20 +1012,29 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             token = request.continuation.continuation_id
         offset = 0
         if token:
-            if not token.startswith("flows:"):
+            kind, _, rest = token.partition(":")
+            raw_offset, _, project = rest.partition(":")
+            if kind != "flows" or project != request.project:
                 context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Invalid flows continuation")
             try:
-                offset = int(token[len("flows:") :])
+                offset = int(raw_offset)
             except ValueError:
                 context.abort(grpc.StatusCode.INVALID_ARGUMENT, "Invalid flows continuation")
-        flows = sorted(catalog.workflows, key=lambda info: info.selector)
+        flows = sorted(
+            (
+                info
+                for info in catalog.workflows
+                if not request.project or info.project == request.project
+            ),
+            key=lambda info: info.selector,
+        )
         size = _bounded_page_size(request.page_size)
         page = flows[offset : offset + size]
         next_offset = offset + len(page)
         next_page = (
             self._continuation(
                 cursor,
-                f"flows:{next_offset}",
+                f"flows:{next_offset}:{request.project}",
                 category="flows",
                 catalog=catalog,
             )
@@ -1258,13 +1267,16 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         from .machine_control import existing_keyed_run
 
         try:
+            workflow_id = self._op.resolve_workflow_id(
+                request.workflow_selector, request.project
+            )
             # A rerun never joins a keyed run: start_run refuses it whatever its key.
             existing = (
                 None
                 if rerun is not None
                 else existing_keyed_run(
                     self._op,
-                    request.workflow_selector,
+                    workflow_id,
                     _decode_json_object(request.input_json, "input_json"),
                 )
             )
@@ -1281,7 +1293,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             try:
                 run_input = _decode_input_payload_v2(
                     request,
-                    lambda: self._op.input_file_fields(request.workflow_selector),
+                    lambda: self._op.input_file_fields(workflow_id),
                     claims,
                 )
                 run_context = _decode_json_object(request.context_json, "context_json")
@@ -1295,7 +1307,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
                 context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
             try:
                 run_id = self._op.start_run(
-                    request.workflow_selector,
+                    workflow_id,
                     trigger,
                     run_id=request.run_id,
                     input=run_input,
@@ -1513,9 +1525,8 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             for item in request_iterator
         )
         try:
-            staged = self._op.stage_input_directory(
-                first.workflow_selector, first.field_name, chunks
-            )
+            workflow_id = self._op.resolve_workflow_id(first.workflow_selector, first.project)
+            staged = self._op.stage_input_directory(workflow_id, first.field_name, chunks)
         except AmbiguousWorkflow as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, _ambiguous_detail(exc))
         except UnknownWorkflow as exc:
@@ -1551,6 +1562,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         try:
             page = self._op.list_run_summaries(
                 request.workflow_selector,
+                project=request.project,
                 page_size=request.page_size,
                 page_token=token,
             )

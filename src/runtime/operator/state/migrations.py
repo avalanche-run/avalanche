@@ -767,6 +767,20 @@ MIGRATIONS += (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        version=28,
+        name="projects of runs and schedules",
+        statements=(
+            # The project a run's or schedule's flow belongs to. Empty for a row written
+            # before this version, until an operator start finds the project from the
+            # row's flow file (state/projects.py).
+            "ALTER TABLE runs ADD COLUMN project TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE schedules ADD COLUMN project TEXT NOT NULL DEFAULT ''",
+        ),
+    ),
+)
+
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version
 
 

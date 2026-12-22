@@ -85,6 +85,7 @@ All paths are under `/api/v1`. 22 routes.
 | --- | --- | --- |
 | `page_size` | `100` | items per page, at least 1 |
 | `continuation` | none | the `next_page` object of the previous response, JSON-encoded, unchanged |
+| `project` | all | only flows of this project; repeat it with a `continuation` |
 
 Response `200`: `{cursor, flows: [...], next_page?}`. Each flow:
 
@@ -128,7 +129,8 @@ Body:
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `workflow_selector` | string | required | flow or machine to run |
+| `workflow_selector` | string | required | flow or machine to run: its selector, function name or flow name |
+| `project` | string | all | project of the flow, needed when flows of several projects have that name |
 | `run_id` | string | `run_<32 hex>` | caller-chosen run ID, at most 256 bytes; a second start with an ID that exists is refused with `409` `ALREADY_EXISTS` |
 | `input_json` | object | `{}` | run input, validated against the workflow's `input=` model |
 | `context_json` | object | `{}` | run context, validated against `context=` |
@@ -148,12 +150,14 @@ curl -s -X POST http://127.0.0.1:7435/api/v1/runs \
 | `workflow_selector` | all | only runs of this flow or machine |
 | `page_size` | `100` | items per page |
 | `continuation` | none | `next_page` of the previous response, JSON-encoded |
+| `project` | all | only runs of this project; repeat it with a `continuation` |
 
 Response `200`: `{cursor, runs: [...], scope_ref, next_page?}`. Each run summary:
 
 | Field | Meaning |
 | --- | --- |
 | `run_id`, `workflow_selector`, `workflow_display_name` | identity |
+| `project` | project of the flow; left out for a run recorded before runs stored it whose flow file is gone |
 | `kind` | `flow` or `machine` |
 | `status` | `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or `unknown` |
 | `lifecycle` | the operator's raw state: `requesting`, `pending`, `running`, `waiting`, `success`, `failed`, `cancelled` |

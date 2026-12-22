@@ -103,6 +103,10 @@ evaluations, `ava result RUN_ID`, each schedule's on/off state, input and last
 trigger, and the accounts connected with [`ava connect`](#ava-connect-name-options)
 are as they were. Connected clients reload them on their own.
 
+Each run and schedule keeps the project of its flow. The first start after an
+upgrade from a version that did not store it finds the project from each one's
+flow file. A run whose flow file is gone may stay without a project.
+
 A run that was unfinished when the operator stopped is **not resumed**: the next
 start stops any of its processes still running, then marks the run and its
 unfinished steps failed with "Operator restarted before the run finished; it was
@@ -139,11 +143,13 @@ Browser UI is at `/`; REST endpoints at `/api/v1`; interactive documentation at
 ## `ava run FLOW [options]`
 
 Submit one run to an existing operator and print its run ID. Submission does not
-wait for workflow completion. `FLOW` identifies the discovered workflow; prefer
-the operator's canonical selector when names are ambiguous.
+wait for workflow completion. `FLOW` is the flow's name (`price-orders`), its
+function name (`price_orders`) or the operator's canonical selector
+(`file.py::price_orders`).
 
 | Option | Default | Meaning |
 | --- | --- | --- |
+| `--project NAME` | Omitted | Project of the flow, for a name that flows of several projects have. Without it such a name is refused and their selectors are listed. |
 | `--connect HOST:PORT` | `localhost:7433` | Operator address. |
 | `--input JSON` | Omitted | JSON **object** for the declared `BaseInput` model. |
 | `--context JSON` | Omitted | JSON **object** for declared run context. |
@@ -249,7 +255,7 @@ Inspect and control cron schedules on a running operator. Default connection is
 
 | Command | Output |
 | --- | --- |
-| `ava schedule list` | JSON list of scheduled workflows: `selector`, `name`, `cron`, `enabled`, `input` (`null` for the workflow's defaults), `next_run_at`, `last_run_at` (ISO 8601 UTC or `null`). |
+| `ava schedule list [--project NAME]` | JSON list of scheduled workflows: `selector`, `name`, `project`, `flow_name`, `cron`, `enabled`, `input` (`null` for the workflow's defaults), `next_run_at`, `last_run_at` (ISO 8601 UTC or `null`). |
 | `ava schedule enable SELECTOR [--input JSON]` | Lets that workflow's cron schedule start runs; prints its JSON record. `--input` sets the JSON object each cron run starts with; without it the current input is kept. |
 | `ava schedule disable SELECTOR` | Stops that workflow's cron schedule from starting runs; prints its JSON record. |
 

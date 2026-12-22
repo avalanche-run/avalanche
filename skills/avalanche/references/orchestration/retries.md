@@ -358,7 +358,7 @@ Step statuses inside a run: `pending`, `running`, `success`, `failed`, `skipped`
 A step parked by `on_uncertain="hold"` stays `running` while the run is `waiting`.
 
 ```bash
-ava run list [--flow FLOW] [--json]     # TYPE  RUN  NAME  DEFINITION  STATUS  NOTE
+ava run list [--flow FLOW] [--project NAME] [--json]   # TYPE  RUN  NAME  DEFINITION  STATUS  NOTE  PROJECT
 ava run show RUN_ID --json              # the run with every step
 ava run cancel RUN_ID
 ava result RUN_ID --wait --json         # waits for a final status, prints the output

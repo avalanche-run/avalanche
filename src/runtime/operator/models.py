@@ -390,6 +390,9 @@ class RunState:
     # Filled once from the run's validated input by the workflow's run-name template;
     # None when it declares none or the template could not be filled.
     run_name: str | None = None
+    # The project the run's flow belongs to; empty when it could not be found for a
+    # run recorded before runs stored one.
+    project: str = ""
 
     @property
     def waiting_on(self) -> WaitingOn | None:
@@ -573,6 +576,8 @@ class RunSummary:
     child_run_count: int = 0
     # Model cost the run's agent invocations reported, every attempt counted.
     cost: RunCost = RunCost()
+    # The project the run's flow belongs to; empty when it is not known.
+    project: str = ""
 
 
 @dataclass(frozen=True)

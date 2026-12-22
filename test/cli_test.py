@@ -928,7 +928,12 @@ def test_ava_schedule_lists_enables_and_disables(tmp_path, capsys):
         assert record["cron"] == "0 0 1 1 *"
         assert record["enabled"] is False
         assert record["next_run_at"] is None
+        assert record["flow_name"] == "nightly"
         selector = record["selector"]
+        _, listed = run("schedule", "list", "--project", record["project"], *connect)
+        assert json.loads(listed) == [record]
+        _, listed = run("schedule", "list", "--project", "another", *connect)
+        assert json.loads(listed) == []
 
         status, enabled = run("schedule", "enable", selector, *connect)
         assert status == 0

@@ -77,11 +77,11 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 | --- | --- |
 | `ava flow list [--json]` | Discovered flows and machines: `selector`, `name`, `project`, `flow_name`, `kind`, `definition_file`, `key_fields`. |
 | `ava flow show SELECTOR [--json]` (alias `get`) | One definition; for a machine, its full spec (states, transitions). |
-| `ava run FLOW [--input JSON] [--context JSON] [--file FIELD=PATH] [--dir FIELD=DIR]` | Starts a run, prints the run ID. |
+| `ava run FLOW [--project NAME] [--input JSON] [--context JSON] [--file FIELD=PATH] [--dir FIELD=DIR]` | Starts a run, prints the run ID. |
 | `ava run FLOW --rerun-of RUN_ID --from SLUG [--from SLUG] [--only] [--input JSON]` | Reruns part of a finished run, prints the new run ID. |
 | `ava result RUN_ID --json [--wait] [--timeout S] [--node NODE_ID] [--entry N]` | The run's result, or one step's output, as one JSON line. |
 | `ava result RUN_ID --output-dir PATH [--wait]` | Writes the result and its files into a new directory; prints metadata as JSON. |
-| `ava run list [--flow SELECTOR] [--json]` | All runs: ID, definition, status, error note. |
+| `ava run list [--flow SELECTOR] [--project NAME] [--json]` | All runs: ID, definition, status, error note, project. |
 | `ava run show RUN_ID --json` | Run snapshot: `summary`, `nodes[]` (status, error, attempts, inputs and output previews), `topology`. |
 | `ava run cancel RUN_ID` | Cancels a run; prints `{}`. |
 | `ava run history RUN_ID`, `ava run retry RUN_ID --entry`, `ava run retry RUN_ID --from [ENTRY]` | State machine runs only: transitions, retry of an interrupted state entry, retry of a failed or cancelled run from a state. |
@@ -91,8 +91,9 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 | `ava schedule list\|enable\|disable`, `ava webhooks list\|get` | Print JSON. See [triggers.md](../connect/triggers.md). |
 | `ava connect`, `ava disconnect` | Accounts for integrations. See [integrations.md](../connect/integrations.md). |
 
-`FLOW` and `SELECTOR` accept the workflow function name (`price_orders`) or the full selector
-(`orders.py::price_orders`). Use the full selector when two files define the same name.
+`FLOW` and `SELECTOR` accept the flow name (`price-orders`), the workflow function name
+(`price_orders`) or the full selector (`orders.py::price_orders`). When two projects have a flow of
+that name, add `--project NAME` to `ava run`, or use the full selector.
 
 ### Commands that need the operator stopped
 
