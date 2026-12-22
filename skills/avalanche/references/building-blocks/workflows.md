@@ -231,6 +231,7 @@ flows = ["flows"]                    # relative to this file's folder
 - A flow's name in its project is the workflow's name in lower case with `-` between words:
   `price_orders` is `price-orders`, as on Avalanche Cloud. Two flows with one name in a project stop
   the scan: `Two flows in project '<project>' are both named '<name>'`.
+- Files of one folder share its name in their flows' IDs, however many the `flows` list names.
 - Two targets with the same folder name in different projects, or in different folders of one, are
   told apart by themselves. Otherwise they need aliases: `Configured root basename '<name>' is
   ambiguous; provide explicit stable aliases`.

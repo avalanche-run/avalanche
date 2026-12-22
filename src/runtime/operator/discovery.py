@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import warnings
+from collections import Counter
 from collections.abc import Iterable
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
@@ -146,14 +147,16 @@ def launch_folder_roots(folder: Path) -> tuple[ConfiguredRoot, ...]:
         for root, target in _project_targets(project)
     ]
     _refuse_shared_project_names(project for _, _, _, project in pending)
-    roots = []
+    roots: list[ConfiguredRoot] = []
     for _, root, target, project in pending:
         alias = "-".join((project.name, *root.relative_to(project.root).parts))
-        if any(other.alias == alias for other in roots):
-            raise ValueError(
-                f"Two flows paths of project {project.name!r} are in one folder: {root}. "
-                f"Name the folder in {PROJECT_FILE_NAME} instead."
-            )
+        for other in roots:
+            if other.alias == alias and other.path != root:
+                raise ValueError(
+                    f"The flows in {other.path} and {root} would both have IDs that start "
+                    f"with {alias!r}. Rename one of the folders, or a project in its "
+                    f"{PROJECT_FILE_NAME}."
+                )
         roots.append(
             ConfiguredRoot(
                 alias=alias,
@@ -232,14 +235,13 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
 
     _refuse_shared_project_names(project for _, _, _, project in pending)
 
-    base_aliases = [alias or root.name or "root" for alias, root, _, _ in pending]
-    counts = {name: base_aliases.count(name) for name in set(base_aliases)}
+    # Files of one folder share its root, so listing one more changes no ID.
+    folders = dict.fromkeys((alias, root) for alias, root, _, _ in pending)
+    counts = Counter(alias or root.name or "root" for alias, root in folders)
     several_projects = len({project.root for _, _, _, project in pending}) > 1
     roots: list[ConfiguredRoot] = []
-    for (explicit_alias, root, target, project), base_alias in zip(
-        pending, base_aliases, strict=True
-    ):
-        alias = base_alias
+    for explicit_alias, root, target, project in pending:
+        alias = base_alias = explicit_alias or root.name or "root"
         if counts[base_alias] > 1:
             if explicit_alias is not None:
                 raise ValueError(f"Duplicate configured root alias: {base_alias}")
@@ -255,11 +257,11 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
                 target=target,
                 project=project.name,
                 skipped=skipped.get(target, ()),
-                id_prefix=f"{alias}/" if len(pending) > 1 else "",
+                id_prefix=f"{alias}/" if len(folders) > 1 else "",
             )
         )
     for root in roots:
-        if sum(other.alias == root.alias for other in roots) > 1:
+        if any(other.alias == root.alias and other.path != root.path for other in roots):
             raise ValueError(
                 f"Configured root basename {root.path.name!r} is ambiguous; "
                 "provide explicit stable aliases"
@@ -570,9 +572,16 @@ def _iter_files(root: ConfiguredRoot) -> list[Path]:
 
 
 def candidate_files(roots: tuple[ConfiguredRoot, ...]) -> tuple[tuple[str, Path], ...]:
-    """Return every configured candidate with its root identity."""
+    """Return every configured candidate once, with its root identity.
+
+    A file listed beside its folder is in two targets of one root.
+    """
     return tuple(
-        (root.alias, file_path.resolve()) for root in roots for file_path in _iter_files(root)
+        dict.fromkeys(
+            (root.alias, file_path.resolve())
+            for root in roots
+            for file_path in _iter_files(root)
+        )
     )
 
 
@@ -665,12 +674,15 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     baseline_sys_path = tuple(sys.path)
     source_roots = tuple(sorted({_configured_import_root(root) for root in roots}))
+    scanned: set[tuple[str, Path]] = set()
 
     for root in roots:
         for file_path in _iter_files(root):
             resolved_file = file_path.resolve()
-            if targets is not None and (root.alias, resolved_file) not in targets:
+            candidate = (root.alias, resolved_file)
+            if candidate in scanned or (targets is not None and candidate not in targets):
                 continue
+            scanned.add(candidate)
             _reset_discovery_import_state(source_roots, baseline_sys_path)
             file_descriptors: list[dict[str, Any]] = []
             file_diagnostics: list[dict[str, str]] = []

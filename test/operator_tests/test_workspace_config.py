@@ -80,6 +80,36 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
         (team / "orders/src", "orders-src/")
     ]
     assert [root.id_prefix for root in both.roots] == ["billing-src/", "orders-src/"]
+    # Files of one folder share its root, so listing another, or the folder with one of
+    # them, changes no ID. The project alone gives the IDs a scan of its folder gives.
+    orders = team / "orders"
+    for file in ("scratch.py", "refunds.py", "src/a.py", "src/b.py"):
+        (orders / file).write_text("import avalanche\n")
+    sources = ["src/a.py", "src/b.py"]
+    for flows_list, prefix, own, expected in (
+        ('["scratch.py"]', "orders/", "", ["scratch.py"]),
+        ('["scratch.py", "refunds.py"]', "orders/", "", ["scratch.py", "refunds.py"]),
+        ('["src/a.py", "src/b.py"]', "orders-src/", "", sources),
+        ('["src/a.py", "src"]', "orders-src/", "", sources),
+        ('["scratch.py", "src"]', "orders/", "orders/", ["scratch.py", *sources]),
+    ):
+        (orders / "avalanche.toml").write_text(f"flows = {flows_list}\n")
+        named = select_workflow_targets([str(team)]).roots
+        below = select_workflow_targets([], working_directory=team, allow_none=True).roots
+        inside = select_workflow_targets([], working_directory=orders).roots
+        assert next(root for root in below if root.project == "orders").id_prefix == prefix
+        assert inside[0].id_prefix == own
+        for roots in (named, below, inside):
+            files = [path for _, path in candidate_files(roots) if path.is_relative_to(orders)]
+            assert files == [orders / file for file in expected]
+    (orders / "avalanche.toml").write_text('flows = ["src"]\n')
+    # Two folders that would share an ID prefix are still refused.
+    (team / "orders-src").mkdir()
+    (team / "orders-src/flow.py").write_text("import avalanche\n")
+    (team / "orders-src/avalanche.toml").write_text('flows = ["flow.py"]\n')
+    with pytest.raises(ValueError, match="IDs that start with 'orders-src'"):
+        select_workflow_targets([], working_directory=team, allow_none=True)
+    (team / "orders-src/avalanche.toml").unlink()
     empty = team / "orders/src"
     (team / "orders/avalanche.toml").unlink()
     none = select_workflow_targets([], working_directory=empty, allow_none=True)

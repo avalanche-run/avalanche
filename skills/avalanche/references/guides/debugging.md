@@ -92,7 +92,7 @@ test ([../run/testing.md](../run/testing.md)).
 | `No workflow targets configured. Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]` | `ava operator` with no targets on the command line, and no `avalanche.toml` or `flow_targets` in the current folder or its parents. | Pass a file or folder, or add `avalanche.toml`. |
 | `Ambiguous workflow '<name>'; candidates: ...` | Two files define the same function name. | Use the full selector `file.py::name`. |
 | `NOT_FOUND: Unknown workflow: <name>` | Wrong name, or the file is not scanned, or discovery failed. | `ava flow list`. |
-| `Configured root basename '<name>' is ambiguous` | Two targets with the same folder name. | Give aliases: `a=path1 b=path2`. |
+| `Configured root basename '<name>' is ambiguous` | Two targets in different folders with the same name. | Give aliases: `a=path1 b=path2`. |
 | `Webhook route collision for <path>` | Two workflows declare the same webhook path. | Change one `ava.Webhook(path=...)`. |
 | `kind: invalid_schedule` diagnostic | Bad `cron=` expression. | Use a valid cron expression, for example `0 8 * * 1-5`. |
 | `OSError: [Errno 98] Address already in use` at start | Another process holds a port. `ava dev` always uses webhook port 7434. | Pass other `--port`/`--web-port`/`--login-port`; for the webhook port use `ava operator --webhook-port`. |

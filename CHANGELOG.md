@@ -75,7 +75,9 @@
   `DiscoverFlows` return both. The name is the one Avalanche Cloud uses, from
   one function both share.
 - Fixed: two paths in `flows` whose last folder has the same name, such as
-  `a/src` and `b/src`, no longer stop startup.
+  `a/src` and `b/src`, no longer stop startup. Neither do two files of one
+  folder, such as `src/orders.py` and `src/refunds.py`, in the project itself or
+  in a folder that holds it. The IDs of flows that started before do not change.
 - Changed: `delta init`, the first `delta deploy` and a first `ava connect`
   write the project's link to Avalanche Cloud to the `[cloud]` table of
   `avalanche.toml` instead of `delta.toml`. A folder without `avalanche.toml`

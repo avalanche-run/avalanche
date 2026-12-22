@@ -2318,6 +2318,11 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             "@ava.step\ndef one(): return 1\n"
             f"@ava.workflow\ndef {name}_flow(): return one()\n"
         )
+    # Two files of one folder, which share its name in their flows' IDs.
+    (projects["orders"] / "avalanche.toml").write_text('flows = ["flow.py", "refunds.py"]\n')
+    (projects["orders"] / "refunds.py").write_text(
+        (projects["orders"] / "flow.py").read_text().replace("orders_flow", "refunds_flow")
+    )
     log = tmp_path / "cloud.log"
     environment = {"PYTHONPATH": plug_in, "CLOUD_ACCOUNT_PROOF_DIR": str(account)}
 
@@ -2333,7 +2338,12 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         )
 
     web_port = _free_port()
-    with operator(web_port):
+    with operator(web_port) as provider:
+        assert sorted(item.workflow_id for item in provider.list_workflows()) == [
+            "billing/flow.py::billing_flow",
+            "orders/flow.py::orders_flow",
+            "orders/refunds.py::refunds_flow",
+        ]
         assert _cloud(web_port, "GET", "account")[1]["state"].endswith("SIGNED_OUT")
         code, refused = _cloud(web_port, "GET", "projects")
         assert code == 409 and refused["error"]["message"] == "Sign in first."
@@ -2471,7 +2481,7 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
     web_port = _free_port()
     with operator(web_port) as provider:
         assert _cloud(web_port, "GET", "account")[1]["organization"] == "Acme"
-        assert len(provider.list_workflows()) == 2
+        assert len(provider.list_workflows()) == 3
         for _ in range(2):
             code, out = _cloud(web_port, "POST", "account:sign-out", {})
             assert code == 200 and out["state"].endswith("SIGNED_OUT")
