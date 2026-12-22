@@ -1,0 +1,71 @@
+# Cloud account
+
+The local operator's web UI can connect to a cloud account. It is optional: every
+flow, run and page works without one, and nothing leaves your machine until you
+connect.
+
+## Connect
+
+Avalanche ships no cloud account of its own. A plug-in brings it; for Avalanche Cloud
+that is `trampoline-delta`. Add it to your project, beside Avalanche, and start
+`ava dev` again:
+
+```sh
+uv add --dev trampoline-delta
+```
+
+A copy installed on its own, for example with `uv tool install`, is in another
+environment, and the operator does not find it.
+
+The first row of the sidebar is the account:
+
+- **Connect to Avalanche Cloud** opens the sign-in page in a new tab, where you choose
+  the organization. Without the plug-in it shows the command above.
+- Once connected, the row shows the organization's name. Select it to sign out or to
+  switch organization. The `delta` command uses the same sign-in.
+
+A welcome card offers the same choice the first time you open the UI in a browser.
+**Continue locally** closes it for good.
+
+The operator offers the account only on its own machine: open the UI at `localhost`.
+Through a proxy or from another computer the row says it is unavailable.
+
+## Link a project
+
+Each project in the sidebar shows a cloud when it is linked to a cloud project. When
+you are connected, a project without a link has **Link**: choose one of the
+organization's projects, or create one with the project's name. The link is written to
+`[cloud]` in the project's `avalanche.toml`, a file you commit. Linking deploys nothing.
+
+## Write a plug-in
+
+A plug-in is a class or function without arguments, registered in the Python entry-point
+group `avalanche.cloud_accounts`, that returns an object with the methods of
+`avalanche.cloud_account.CloudAccount`:
+
+```toml
+[project.entry-points."avalanche.cloud_accounts"]
+acme = "acme_cloud.account:AcmeAccount"
+```
+
+| Method | What it does |
+| --- | --- |
+| `status()` | Whether a person is signed in, and the organization. No request. |
+| `start_sign_in()`, `sign_in(id)` | Start a browser sign-in and give its page; say how far it is. |
+| `sign_out()` | Remove the stored sign-in. |
+| `projects()` | The organization's projects. |
+| `link_project(root, name, project_id)` | Link the folder `root` to a project, created when no ID is given. |
+| `linked_project(root)` | The project the folder is linked to. No request. |
+| `preview_deploy(root, name)` | What a deploy would do, changing nothing. |
+| `start_deploy(root, name)`, `deploy(id)` | Start a deploy without waiting; say how far it is. |
+| `last_deployment(root)` | The linked project's newest deployment. |
+
+The operator loads the plug-in on first use and keeps that one object until it stops.
+Calls are synchronous and may come from several threads. The plug-in stores the
+sign-in itself, and never gives the operator a token.
+
+Report a failure with an error of the same module, such as
+`CloudAccountSignedOutError`, `CloudAccountRefusedError` or
+`CloudAccountUnavailableError`: its message is shown to the person. The text of any
+other exception is hidden, because it may hold a credential or a path. With two plug-ins
+installed, the operator uses neither and names both.

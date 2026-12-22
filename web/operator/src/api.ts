@@ -30,6 +30,14 @@ import {
   type IntegrationLoginClient,
   type IntegrationStatus,
 } from "./integrationAccounts";
+import {
+  cloudAccountFrom,
+  cloudSignInFrom,
+  type CloudAccount,
+  type CloudLink,
+  type CloudProject,
+  type CloudSignIn,
+} from "./cloudAccount";
 import { parseJsonValue, parseNullableSchema } from "./stepInterface";
 import { type RerunRequest, RerunRefusedError } from "./rerun";
 import type { MachineDecisionCard, WaitCard } from "./RunWaitPanel";
@@ -1137,6 +1145,41 @@ export class GrpcWebOperatorApi implements OperatorApi {
       signal ? { abort: signal } : undefined,
     ).response;
     return parseIntegrationStatusList(response.integrationsJson);
+  }
+
+  // The cloud account of the local operator. Not part of `OperatorApi`: only the local UI
+  // has one, and the operator answers only its own machine.
+  async getCloudAccount(): Promise<CloudAccount> {
+    return cloudAccountFrom(await this.client.getCloudAccount({}).response);
+  }
+
+  async startCloudSignIn(): Promise<CloudSignIn> {
+    return cloudSignInFrom(await this.client.startCloudSignIn({}).response);
+  }
+
+  /** Waits up to 20 seconds for the sign-in to end. */
+  async getCloudSignIn(signInId: string, signal?: AbortSignal): Promise<CloudSignIn> {
+    return cloudSignInFrom(
+      await this.client.getCloudSignIn({ signInId, waitSeconds: 20 }, { abort: signal })
+        .response,
+    );
+  }
+
+  async signOutCloud(): Promise<CloudAccount> {
+    return cloudAccountFrom(await this.client.signOutCloud({}).response);
+  }
+
+  async listCloudProjects(): Promise<CloudProject[]> {
+    return (await this.client.listCloudProjects({}).response).projects;
+  }
+
+  async listCloudLinks(): Promise<CloudLink[]> {
+    return (await this.client.listCloudLinks({}).response).links;
+  }
+
+  /** Without `cloudProjectId`, uses or creates the cloud project of the local one's name. */
+  async linkCloudProject(project: string, cloudProjectId?: string): Promise<CloudProject> {
+    return this.client.linkCloudProject({ project, cloudProjectId }).response;
   }
 
   async connectIntegration(

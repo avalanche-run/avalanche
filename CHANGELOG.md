@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added: the local operator's web UI connects to a cloud account. The first row of
+  the sidebar signs in and then shows the organization, each project shows whether
+  it is linked and can be linked, and a card offers both choices on the first visit.
+  It needs a plug-in in your project (`uv add --dev trampoline-delta` for Avalanche
+  Cloud); without one the UI says so, and everything else works the same. The
+  plug-in contract is `avalanche.cloud_account`. See
+  [the guide](docs/cloud-account.md).
 - Changed: the local operator's web UI has the cloud console's layout: a sidebar
   with Projects, Integrations and Data flows, then each project with its flows,
   and a breadcrumb from All projects to the run. Each flow keeps its file name,

@@ -17,6 +17,7 @@ from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from .._plug_ins import load_plug_in
 from ..policies import NonRetryableError
 from .connections import ConnectionInstance
 from .core import (
@@ -313,7 +314,7 @@ def _load_provider() -> IntegrationProvider:
             f"Installed providers: {choices}."
         )
     try:
-        provider = matches[0].load()()
+        provider = load_plug_in(matches[0])
     except (ProviderNotSignedInError, ProviderUnavailableError):
         raise
     except Exception:

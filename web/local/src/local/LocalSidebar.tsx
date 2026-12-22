@@ -11,7 +11,9 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  ChevronsUpDown,
   Cloud,
+  CloudAlert,
   FolderTree,
   PanelLeft,
   Pin,
@@ -20,10 +22,11 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { goTo, pageAt, projectAddress, projectOf, screenAddress, useAddress } from "./address";
 import { avalancheDiamond } from "./brand";
+import { useCloud } from "./cloud";
 
 interface LocalSidebarProps extends OperatorUiFrameProps {
   pinned: boolean;
@@ -32,6 +35,8 @@ interface LocalSidebarProps extends OperatorUiFrameProps {
   onTogglePin: () => void;
   /** A page was opened from the sidebar. */
   onNavigate: () => void;
+  onOpenAccount: () => void;
+  onOpenLink: (project: string) => void;
 }
 
 const COLLAPSED_KEY = "avalanche.collapsed-projects";
@@ -135,6 +140,79 @@ function FlowRow({
   );
 }
 
+/** Where the cloud console shows the organization. */
+function AccountRow({ onOpen }: { onOpen: () => void }) {
+  const { account, error, signIn } = useCloud();
+  if (!account && !error) return null;
+  const organization = account?.state === "signed_in" ? account.organization : undefined;
+  const label = signIn
+    ? "Waiting for the sign-in…"
+    : account?.state === "signed_in"
+      ? (organization ?? "Avalanche Cloud")
+      : account
+        ? "Connect to Avalanche Cloud"
+        : "Avalanche Cloud unavailable";
+  return (
+    <button
+      type="button"
+      className="shell-nav-row shell-account"
+      data-account={account?.state ?? "unavailable"}
+      aria-haspopup="dialog"
+      aria-label={organization ? `Avalanche Cloud: ${organization}` : label}
+      title={label}
+      onClick={onOpen}
+    >
+      {account ? <Cloud aria-hidden="true" /> : <CloudAlert aria-hidden="true" />}
+      <span className="shell-wide">{label}</span>
+      {account?.state === "signed_in" && (
+        <ChevronsUpDown aria-hidden="true" className="shell-wide" />
+      )}
+    </button>
+  );
+}
+
+/** Says that a project is linked, or offers to link it. */
+function LinkMark({ project, onOpen }: { project: string; onOpen: () => void }) {
+  const { account, links } = useCloud();
+  const link = links[project];
+  if (!link) return null;
+  if (link.error)
+    return (
+      <span
+        className="shell-link"
+        role="img"
+        aria-label={`${project}: ${link.error}`}
+        title={link.error}
+      >
+        <CloudAlert aria-hidden="true" />
+      </span>
+    );
+  if (link.cloudProjectId)
+    return (
+      <button
+        type="button"
+        className="shell-link"
+        data-linked
+        aria-label={`${project} is linked to Avalanche Cloud`}
+        title="Linked to Avalanche Cloud"
+        onClick={onOpen}
+      >
+        <Cloud aria-hidden="true" />
+      </button>
+    );
+  if (account?.state !== "signed_in") return null;
+  return (
+    <button
+      type="button"
+      className="shell-link"
+      aria-label={`Link ${project}`}
+      onClick={onOpen}
+    >
+      Link
+    </button>
+  );
+}
+
 /** Laid out like the cloud console's sidebar: the pages, then each project's flows. */
 export function LocalSidebar({
   catalog,
@@ -148,11 +226,18 @@ export function LocalSidebar({
   onHover,
   onTogglePin,
   onNavigate,
+  onOpenAccount,
+  onOpenLink,
 }: LocalSidebarProps) {
   const integrations = useIntegrationsView();
   const missing = integrations.statuses.filter(
     (status) => status.requires_account && integrationAccountState(status) === "missing",
   ).length;
+  const { account, refreshLinks } = useCloud();
+  // Project files hold the links, and saving one gives a new catalog.
+  useEffect(() => {
+    if (account) refreshLinks();
+  }, [refreshLinks, catalog, account]);
   const projects = useMemo(() => projectTree(catalog.workflows), [catalog]);
   const { collapsed, setOpen } = useCollapsedProjects();
   const atHome = pageAt(useAddress()).kind === "home";
@@ -181,6 +266,7 @@ export function LocalSidebar({
         <span className="shell-label shell-wide">Avalanche</span>
       </button>
       <nav aria-label="Pages">
+        <AccountRow onOpen={onOpenAccount} />
         <NavRow icon={FolderTree} label="Projects" selected={atHome} onOpen={() => open("/")} />
         <NavRow
           icon={Building2}
@@ -218,6 +304,7 @@ export function LocalSidebar({
                   </button>
                   <button
                     type="button"
+                    className="shell-project-name"
                     aria-label={`Open project ${project}`}
                     title={project}
                     onClick={() => {
@@ -227,6 +314,7 @@ export function LocalSidebar({
                   >
                     {project}
                   </button>
+                  <LinkMark project={project} onOpen={() => onOpenLink(project)} />
                 </div>
                 {isOpen && (
                   <ul aria-label={`Flows in ${project}`}>

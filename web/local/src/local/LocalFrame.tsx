@@ -6,6 +6,8 @@ import {
 import { PanelLeft } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 
+import { useCloud } from "./cloud";
+import { AccountDialog, LinkDialog, useWelcome, WelcomeDialog } from "./CloudDialog";
 import { LocalBreadcrumb } from "./LocalBreadcrumb";
 import { LocalSidebar } from "./LocalSidebar";
 import "./shell.css";
@@ -21,6 +23,16 @@ export function LocalFrame(props: OperatorUiFrameProps) {
   // Narrow windows only: the sidebar is a drawer over the page.
   const [drawerOpen, setDrawerOpen] = useState(false);
   const expanded = pinned || hovered || drawerOpen;
+  const { account, connect } = useCloud();
+  const [welcome, dismissWelcome] = useWelcome();
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [linking, setLinking] = useState<string>();
+  const canConnect = account?.state === "signed_out";
+  /** Signed out, the first click already opens the sign-in page. */
+  const openAccount = () => {
+    if (canConnect) connect();
+    setAccountOpen(true);
+  };
   const widths = {
     "--shell-sidebar-width": `${expanded ? width : RAIL_WIDTH}px`,
     "--shell-column-width": `${pinned ? width : RAIL_WIDTH}px`,
@@ -38,6 +50,8 @@ export function LocalFrame(props: OperatorUiFrameProps) {
           setHovered(false);
         }}
         onNavigate={() => setDrawerOpen(false)}
+        onOpenAccount={openAccount}
+        onOpenLink={setLinking}
       />
       {pinned && (
         <WorkspaceDivider
@@ -71,6 +85,19 @@ export function LocalFrame(props: OperatorUiFrameProps) {
         </header>
         {children}
       </div>
+      {welcome && (canConnect || account?.state === "not_available") && !accountOpen && (
+        <WelcomeDialog
+          onConnect={() => {
+            dismissWelcome();
+            openAccount();
+          }}
+          onClose={dismissWelcome}
+        />
+      )}
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
+      {linking !== undefined && (
+        <LinkDialog project={linking} onClose={() => setLinking(undefined)} />
+      )}
     </div>
   );
 }

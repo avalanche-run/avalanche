@@ -85,6 +85,7 @@
 .local-shell .shell-sidebar nav {
   display: grid;
   flex: none;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   padding-bottom: 8px;
 }
@@ -178,7 +179,7 @@
   height: 14px;
 }
 
-.local-shell .shell-project button:last-child {
+.local-shell .shell-project .shell-project-name {
   height: 100%;
   min-width: 0;
   flex: 1;
@@ -187,6 +188,166 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
+}
+
+/* The organization: the first row, in the console's weight. */
+.local-shell .shell-account > span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.local-shell .shell-account[data-account="signed_in"] > span {
+  font-weight: 600;
+}
+
+.local-shell .shell-sidebar .shell-link {
+  display: grid;
+  height: 24px;
+  min-width: 24px;
+  flex: none;
+  place-items: center;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.local-shell .shell-link[data-linked] {
+  color: var(--shell-accent);
+}
+
+/* Dialogs */
+.local-shell .shell-dialog {
+  width: min(440px, calc(100vw - 32px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--shell-line);
+  background: #fefefe;
+  color: var(--shell-ink);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.local-shell .shell-dialog::backdrop {
+  background: rgb(31 32 45 / 35%);
+}
+
+.local-shell .shell-dialog > div {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+.local-shell .shell-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.local-shell .shell-dialog :is(h2, p, pre) {
+  margin: 0;
+}
+
+.local-shell .shell-dialog h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.local-shell .shell-dialog form {
+  display: grid;
+  gap: 14px;
+}
+
+.local-shell .shell-dialog a {
+  color: var(--shell-accent);
+  text-decoration: underline;
+}
+
+.local-shell .shell-dialog code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.local-shell .shell-dialog pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  background: var(--shell-hover);
+  user-select: all;
+}
+
+.local-shell .shell-dialog label {
+  display: grid;
+  gap: 6px;
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.local-shell .shell-dialog select {
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--shell-line);
+  background: #fefefe;
+  color: var(--shell-ink);
+}
+
+.local-shell .shell-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.local-shell .shell-dialog .shell-dialog-choices {
+  flex-direction: column;
+}
+
+.local-shell .shell-dialog footer button {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--shell-line);
+  background: #fefefe;
+  color: var(--shell-ink);
+  cursor: pointer;
+}
+
+.local-shell .shell-dialog footer button:hover {
+  background: var(--shell-hover);
+}
+
+.local-shell .shell-dialog footer .shell-primary {
+  border-color: var(--shell-accent);
+  background: var(--shell-accent);
+  color: #fefefe;
+}
+
+.local-shell .shell-dialog footer button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.local-shell .shell-dialog .shell-dialog-close {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--shell-muted);
+  cursor: pointer;
+}
+
+.local-shell .shell-dialog-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.local-shell .shell-dialog :is(button, a, select):focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: 1px;
+}
+
+.local-shell .shell-dialog .shell-dialog-error {
+  color: var(--color-error-ink);
 }
 
 .local-shell .shell-tree ul ul {

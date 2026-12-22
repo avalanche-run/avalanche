@@ -1,6 +1,7 @@
 import { GrpcWebOperatorApi, OperatorUi } from "@avalanche-run/operator-ui";
 import { useState } from "react";
 
+import { CloudProvider, useCloudAccount } from "./cloud";
 import { avalancheDiamond } from "./brand";
 import { LocalFrame } from "./LocalFrame";
 import { useAddressPages } from "./useAddressPages";
@@ -14,6 +15,7 @@ interface LocalOperatorShellProps {
 export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShellProps) {
   const pages = useAddressPages();
   const [api] = useState(() => new GrpcWebOperatorApi());
+  const cloud = useCloudAccount(api);
   const host = {
     api,
     presentation: {
@@ -25,5 +27,9 @@ export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShell
     },
   };
 
-  return <OperatorUi host={host} pages={pages} frame={LocalFrame} />;
+  return (
+    <CloudProvider cloud={cloud}>
+      <OperatorUi host={host} pages={pages} frame={LocalFrame} />
+    </CloudProvider>
+  );
 }

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 
+from avalanche._plug_ins import load_plug_in
 from avalanche.cloud_account import (
     CLOUD_ACCOUNT_GROUP,
     CloudAccount,
@@ -176,7 +177,7 @@ class CloudAccountSlot:
                     f"Several cloud-account plug-ins are installed: {names}. Keep one."
                 )
             (entry,) = installed
-            self._account = _expect(CloudAccount, lambda: entry.load()())
+            self._account = _expect(CloudAccount, lambda: load_plug_in(entry))
             return self._account
 
 

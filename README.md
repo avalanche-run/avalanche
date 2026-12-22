@@ -569,6 +569,7 @@ uv add "avalanche-ai[claude,openai,gemini]"
 - [Agent steps](docs/agent-steps.md)
 - [Classifier steps](docs/classifier-steps.md)
 - [Integrations](docs/integrations.md)
+- [Cloud account](docs/cloud-account.md)
 - [Execution services](docs/execution-services.md)
 - [Architecture](ARCHITECTURE.md)
 - [Examples](examples/README.md)
