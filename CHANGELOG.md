@@ -283,6 +283,8 @@
   name; `ava web` has the option too, and `ava web --trusted-proxy` still accepts
   any name. Requests to `localhost`, `*.localhost` and loopback IP addresses work
   as before, on any port.
+- Added: hosts of `IntegrationsPanel` can set its heading with `title`. Without it,
+  the heading stays Integrations.
 
 ## 0.20.87
 

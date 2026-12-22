@@ -388,9 +388,10 @@ composes its own page renders the exported `IntegrationsPanel`:
 
 and passes `onOpenIntegrations={(name) => ...}` to `WorkflowWorkspace`, so a
 step that failed for a missing account links to that page. `focusName` brings
-one integration into view with its connect form open; change `revision` to
-list again. The lists refresh when the catalog changes, after the page's own
-connect or disconnect, and when the update stream carries
+one integration into view with its connect form open; `title` replaces the
+screen's heading, Integrations; change `revision` to list again. The lists
+refresh when the catalog changes, after the page's own connect or disconnect,
+and when the update stream carries
 `{ oneofKind: "integrationAccountsChanged" }`, which the local operator sends
 when an account is connected or removed from anywhere. The connect form sends
 the key once and never reads it back; a stored key is never displayed. For a

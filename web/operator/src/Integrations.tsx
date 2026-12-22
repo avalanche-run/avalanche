@@ -981,6 +981,8 @@ interface IntegrationsScreenProps {
   /** Project hosts show only declarations and supply their own grant picker. */
   declaredOnly?: boolean;
   renderGrant?: (status: IntegrationStatus) => ReactNode;
+  /** The screen's heading and accessible name, for a host that calls it something else. */
+  title?: string;
   description?: string;
   /** The integration to bring into view with its connect form open. */
   focusName?: string;
@@ -1035,6 +1037,7 @@ export function IntegrationsScreen({
   onClose,
   declaredOnly = false,
   renderGrant,
+  title = "Integrations",
   description = "The outside services the workflows declare. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown.",
 }: IntegrationsScreenProps) {
   const view = useIntegrationsView();
@@ -1124,14 +1127,12 @@ export function IntegrationsScreen({
   return (
     <section
       className={`integrations-panel min-h-0 min-w-0 overflow-auto bg-canvas ${className}`}
-      aria-label="Integrations"
+      aria-label={title}
     >
       <div className="mx-auto grid w-full max-w-[60rem] gap-4 px-6 py-6">
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="m-0 text-lg font-semibold tracking-[-0.02em] text-ink">
-              Integrations
-            </h1>
+            <h1 className="m-0 text-lg font-semibold tracking-[-0.02em] text-ink">{title}</h1>
             <p className="m-0 mt-1 text-xs text-secondary">{description}</p>
           </div>
           {onClose && (
@@ -1167,7 +1168,7 @@ export function IntegrationsScreen({
             role="alert"
             className="m-0 rounded border border-error-line bg-error-surface px-3 py-2 text-xs text-error-ink"
           >
-            Integrations could not be listed: {view.error}
+            {title} could not be listed: {view.error}
           </p>
         )}
         {view.offeredError && (
@@ -1177,7 +1178,7 @@ export function IntegrationsScreen({
         )}
         {!view.loaded && !view.error ? (
           <p role="status" className="m-0 text-xs text-muted">
-            Loading integrations…
+            Loading {title.toLowerCase()}…
           </p>
         ) : view.loaded && view.statuses.length === 0 ? (
           <p className="m-0 rounded border border-line bg-panel px-5 py-6 text-xs text-muted">
