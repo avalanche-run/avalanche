@@ -29,7 +29,7 @@ export function LocalFrame(props: OperatorUiFrameProps) {
   }, [drawerOpen]);
   const expanded = pinned || hovered || drawerOpen;
   const { account, connect } = useCloud();
-  const [welcome, dismissWelcome] = useWelcome();
+  const [welcome, dismissWelcome] = useWelcome(account, connection === "live");
   const [accountOpen, setAccountOpen] = useState(false);
   const [linking, setLinking] = useState<string>();
   const canConnect = account?.state === "signed_out";
@@ -106,7 +106,7 @@ export function LocalFrame(props: OperatorUiFrameProps) {
         </header>
         {children}
       </div>
-      {welcome && (canConnect || account?.state === "not_available") && !accountOpen && (
+      {welcome && !accountOpen && (
         <WelcomeDialog
           onConnect={() => {
             dismissWelcome();

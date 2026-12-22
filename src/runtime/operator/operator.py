@@ -723,11 +723,13 @@ class Operator:
         machine_dev: bool = False,
         follow_up_backoff_seconds: float = 60.0,
         launch_folder: Path | None = None,
+        started_in: str | None = None,
     ) -> None:
         """Create an operator with local execution in spawned coordinators.
 
         Without ``workflow_paths``, ``launch_folder`` starts the projects below it, which
         may be none yet, and follows those added, changed or removed while it runs.
+        ``started_in`` names the project folder that supplied ``workflow_paths``, if one did.
 
         ``state_db`` is the SQLite state database file, or ``":memory:"`` for a
         throwaway one. The operator opens and locks it before discovery and
@@ -793,6 +795,7 @@ class Operator:
         self._workflow_paths = workflow_paths or []
         # Without paths, start the projects in this folder, now and as they appear.
         self._launch_folder = None if launch_folder is None else launch_folder.resolve()
+        self._started_in = started_in
         self._webhooks = WebhookServer(
             self, webhook_port, RequestHosts(allow_hosts, requests="webhook requests")
         )
@@ -1227,6 +1230,7 @@ class Operator:
             workflows=tuple(workflows),
             scan_targets=view.scan_targets,
             diagnostics=view.diagnostics,
+            started_in=self._started_in,
         )
 
     def list_workflows(self) -> list[WorkflowInfo]:

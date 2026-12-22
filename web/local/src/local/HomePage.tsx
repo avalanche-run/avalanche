@@ -77,15 +77,29 @@ function ProjectRow({
   );
 }
 
-/** The root: the projects, the only project's own page, or how to create the first one. */
-export function HomePage({ catalog, runs, onSelect }: OperatorUiHostPageProps) {
+/** The projects, or how to create the first one. The root opens an only project itself. */
+export function HomePage({
+  catalog,
+  runs,
+  onSelect,
+  list,
+}: OperatorUiHostPageProps & {
+  /** The list was asked for, so it is shown for one project too. */
+  list: boolean;
+}) {
   const projects = projectTree(catalog.workflows);
   const [first, second] = projects;
   if (!first) return catalog.diagnostics.length > 0 ? <NothingLoaded /> : <FirstProject />;
-  if (!second) return <OpenProject project={first[0]} />;
+  if (!second && !list) return <OpenProject project={first[0]} />;
   return (
     <div className="project-page" data-page="projects">
       <h1 className="shell-page-title">Projects</h1>
+      {!second && catalog.startedIn !== undefined && (
+        <p className="project-quiet">
+          Showing one project: <code>ava dev</code> was started in{" "}
+          <strong>{catalog.startedIn}</strong>. Start it in the folder above to see several.
+        </p>
+      )}
       <section className="project-panel" aria-label="Projects">
         <table aria-label="Projects">
           <thead>

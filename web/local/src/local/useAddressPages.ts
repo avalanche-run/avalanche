@@ -23,7 +23,13 @@ import { ProjectPage } from "./ProjectPage";
 import { WorkspacesPage } from "./WorkspacesPage";
 
 /** The pages this UI draws beside the flows; a closed screen returns to them. */
-const DRAWN: readonly Page["kind"][] = ["home", "project", "activity", "workspaces"];
+const DRAWN: readonly Page["kind"][] = [
+  "home",
+  "projects",
+  "project",
+  "activity",
+  "workspaces",
+];
 
 /** The address of a flow's page, or of one of its runs. */
 function addressOf(flow: FlowInfoMsg, runId: string | undefined): string {
@@ -85,7 +91,11 @@ export function useAddressPages(api: GrpcWebOperatorApi): OperatorUiPages {
         if (page.kind === "screen") return { screen: page.screen };
         if (page.kind === "unknown")
           return notFound("Page", "This address names no page. Pick a flow in the sidebar.");
-        if (page.kind === "home") return { render: (props) => createElement(HomePage, props) };
+        if (page.kind === "home" || page.kind === "projects")
+          return {
+            render: (props) =>
+              createElement(HomePage, { ...props, list: page.kind === "projects" }),
+          };
         if (page.kind === "activity")
           return { render: (props) => createElement(ActivityPage, { ...props, ...page }) };
         if (page.kind === "workspaces")

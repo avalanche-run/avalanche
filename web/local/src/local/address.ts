@@ -23,6 +23,7 @@ export interface ProjectView {
 /** The page an address names, before the catalog says whether it exists. */
 export type Page =
   | { kind: "home" }
+  | { kind: "projects" }
   | ({ kind: "project"; project: string } & ProjectView)
   | { kind: "flow"; project: string; flowName: string }
   | { kind: "run"; project: string; runId: string }
@@ -66,6 +67,7 @@ export function pageAt(address: string): Page {
     return { kind: "activity", status: url.searchParams.get("status") || undefined };
   if (area === "workspaces" && segments.length === 1)
     return { kind: "workspaces", slug: url.searchParams.get("workspace") || undefined };
+  if (area === "projects" && segments.length === 1) return { kind: "projects" };
   if (area === "projects" && project !== undefined) {
     if (segments.length === 2)
       return { kind: "project", project, ...projectView(url.searchParams) };
@@ -76,6 +78,9 @@ export function pageAt(address: string): Page {
   }
   return { kind: "unknown" };
 }
+
+/** The projects list, also with one project, which `/` opens itself. */
+export const PROJECTS_ADDRESS = "/projects";
 
 /** The operator puts every flow in a project. */
 export function projectOf(flow: FlowInfoMsg): string {

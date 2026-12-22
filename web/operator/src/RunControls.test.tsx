@@ -264,12 +264,12 @@ it("shows a settled run's outcome from its seal, else its status, and no empty b
   const outcome = () => document.querySelector("[data-terminal-status]")?.textContent;
   // A host without terminal seals: the settled status from the run summary.
   const view = render(controls("succeeded"));
-  expect(outcome()).toBe("Terminal: succeeded");
+  expect(outcome()).toBe("✓succeeded");
   // A seal, when the host reports one, wins over the status.
   view.rerender(
     controls("succeeded", TerminalSealMsg.create({ terminalStatus: "failed", reason: "boom" })),
   );
-  expect(outcome()).toBe("Terminal: failedReason: boom");
+  expect(outcome()).toBe("✗failedReason: boom");
   // A live run has no outcome yet; it offers Cancel instead.
   view.rerender(controls("running"));
   expect(outcome()).toBeUndefined();
@@ -305,7 +305,7 @@ it("shows no outcome for a sentinel status or a run whose status is not loaded",
   const outcome = () => document.querySelector("[data-terminal-status]")?.textContent;
   // The local operator's outcomes by default.
   const view = render(controls("succeeded"));
-  expect(outcome()).toBe("Terminal: succeeded");
+  expect(outcome()).toBe("✓succeeded");
   // Settled sentinels are not outcomes: no Terminal box, and no empty box either.
   for (const status of ["unknown", "integrity", "admitted"]) {
     view.rerender(controls(status));
@@ -314,7 +314,7 @@ it("shows no outcome for a sentinel status or a run whose status is not loaded",
   }
   // A host's own vocabulary, declared by its api.
   view.rerender(controls("succeeded"));
-  expect(outcome()).toBe("Terminal: succeeded");
+  expect(outcome()).toBe("✓succeeded");
   view.rerender(controls("unknown"));
   expect(outcome()).toBeUndefined();
   // Status not loaded yet: unknown, so no outcome even with a seal in hand.
@@ -322,5 +322,5 @@ it("shows no outcome for a sentinel status or a run whose status is not loaded",
   expect(outcome()).toBeUndefined();
   // A settled run with a seal shows the seal.
   view.rerender(controls("failed", TerminalSealMsg.create({ terminalStatus: "failed" })));
-  expect(outcome()).toBe("Terminal: failed");
+  expect(outcome()).toBe("✗failed");
 });

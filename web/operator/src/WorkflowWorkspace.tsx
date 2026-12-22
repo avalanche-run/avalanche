@@ -71,6 +71,7 @@ import {
 } from "./timelineEntries";
 import { useInputDraft } from "./useInputDraft";
 import { compareNewestRun, RunListPanel } from "./RunListPanel";
+import { stepsChanged, type FlowSteps } from "./stepsChanged";
 import type { OperatorProjection } from "./state";
 import { IntegrationsProvider } from "./integrationsView";
 import { useOperatorProjection } from "./state";
@@ -164,6 +165,8 @@ export interface WorkflowWorkspaceProps {
   loadingFallback?: ReactNode;
   /** Host-proven: this catalog definition is the exact definition used by this run. */
   definitionRunId?: string;
+  /** The flow's steps now, for a host whose catalog holds the definition of the run it shows. */
+  currentSteps?: FlowSteps;
   navigation?: {
     selectedRunId?: string;
     /** `nodeId` is the step to open with the run, when a link names one. */
@@ -193,6 +196,7 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   WorkflowWorkspaceProps,
   | "layoutStorageKey"
   | "definitionRunId"
+  | "currentSteps"
   | "currentLabel"
   | "currentSelected"
   | "currentRowAction"
@@ -320,6 +324,7 @@ export function WorkflowWorkspaceSurface({
   definitionLabel,
   bottomRightPanel,
   definitionRunId,
+  currentSteps,
   currentLabel,
   currentSelected,
   currentRowAction,
@@ -957,6 +962,7 @@ export function WorkflowWorkspaceSurface({
         ? run.topology
         : pendingDefinition;
   const shownNodeIds = shownTopology?.nodeIds;
+  const flowChanged = stepsChanged(run, workflow, currentSteps);
   const shownInputDeclaration = shownTopology?.inputDeclarationJson;
   const topologyNodeIds = useMemo(
     () =>
@@ -1989,12 +1995,23 @@ export function WorkflowWorkspaceSurface({
                       data-under-panel={bannerClear ? undefined : true}
                       className={`${bannerHidden} pointer-events-none absolute top-[18px] right-[18px] z-[5] flex flex-col items-end gap-1.5`}
                     >
-                      {!runLive && (
-                        <div className="historical-badge rounded border border-history-line bg-history-surface px-3 py-[9px] text-[9px] text-history-ink shadow-[0_4px_14px_var(--color-shadow-4)] max-[700px]:hidden [&>span]:mb-[3px] [&>span]:block [&>span]:font-mono [&>span]:text-[8px] [&>span]:text-amber [&>span]:uppercase">
-                          <span>Viewing a run snapshot</span>This view does not represent the
-                          workflow&apos;s current state.
-                        </div>
-                      )}
+                      {!runLive &&
+                        (flowChanged ? (
+                          <div
+                            data-run-flow="changed"
+                            className="historical-badge rounded border border-history-line bg-history-surface px-3 py-[9px] text-[9px] text-history-ink shadow-[0_4px_14px_var(--color-shadow-4)] max-[700px]:hidden [&>span]:mb-[3px] [&>span]:block [&>span]:font-mono [&>span]:text-[8px] [&>span]:text-amber [&>span]:uppercase"
+                          >
+                            <span>Flow changed since this run</span>The graph shows the steps as
+                            they were at this run.
+                          </div>
+                        ) : (
+                          <div
+                            data-run-flow="as-run"
+                            className="text-[10px] text-muted max-[700px]:hidden"
+                          >
+                            The flow as it was at this run
+                          </div>
+                        ))}
                       {rerunOfRunId && (
                         <button
                           type="button"
@@ -2251,6 +2268,7 @@ export function WorkflowWorkspace({
   bottomRightPanel,
   loadingFallback,
   definitionRunId,
+  currentSteps,
   navigation,
   initialNodeId,
   currentLabel,
@@ -2339,6 +2357,7 @@ export function WorkflowWorkspace({
         definitionLabel={definitionLabel}
         bottomRightPanel={bottomRightPanel}
         definitionRunId={definitionRunId}
+        currentSteps={currentSteps}
         currentLabel={currentLabel}
         currentSelected={currentSelected}
         currentRowAction={currentRowAction}

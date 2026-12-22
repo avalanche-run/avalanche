@@ -8,7 +8,8 @@ import { applyInputFiles, type InputDraft } from "./useInputDraft";
 import { workflowInputDraft } from "./workflowInput";
 import type { OperatorProjection } from "./state";
 import { isUnknownRecord } from "./guards";
-import { runStatusLive, runStatusTerminal } from "./runStatus";
+import { LOCAL_STATUS_MAP, runStatusLive, runStatusTerminal } from "./runStatus";
+import { RunStatus } from "./RunStatusBadge";
 import { useIntegrationsView } from "./integrationsView";
 
 /**
@@ -65,10 +66,12 @@ function terminalOutcome(
 ): { status: string; reason?: string } | undefined {
   const status = run?.summary?.status;
   if (!status || runStatusLive(status)) return undefined;
-  if (run?.terminalSeal)
-    return run.terminalSeal.reason !== undefined
-      ? { status: run.terminalSeal.terminalStatus, reason: run.terminalSeal.reason }
-      : { status: run.terminalSeal.terminalStatus };
+  if (run?.terminalSeal) {
+    const { terminalStatus, reason } = run.terminalSeal;
+    // The local operator seals a run as "success"; the page's word for it is "succeeded".
+    const sealed = terminalStatus === "success" ? LOCAL_STATUS_MAP.success : terminalStatus;
+    return reason !== undefined ? { status: sealed, reason } : { status: sealed };
+  }
   return runStatusTerminal(status) ? { status } : undefined;
 }
 
@@ -325,7 +328,7 @@ export function RunControls({
           {capText(
             <>
               <span className="avalanche-cap-center terminal-seal-status font-bold">
-                {capText(<>Terminal: {outcome.status}</>)}
+                <RunStatus status={outcome.status} />
               </span>
               {outcome.reason !== undefined && (
                 <span className="avalanche-cap-center terminal-seal-reason">

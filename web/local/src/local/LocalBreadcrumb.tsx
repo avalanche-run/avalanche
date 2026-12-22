@@ -2,7 +2,14 @@ import type { OperatorUiFrameProps } from "@avalanche-run/operator-ui";
 import { ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 
-import { goTo, pageAt, projectAddress, projectOf, useAddress } from "./address";
+import {
+  goTo,
+  pageAt,
+  projectAddress,
+  projectOf,
+  PROJECTS_ADDRESS,
+  useAddress,
+} from "./address";
 
 interface Crumb {
   key: string;
@@ -23,7 +30,7 @@ function crumbsFor(
   const projects = {
     key: "projects",
     label: "All projects",
-    onOpen: () => goTo("/", { replace: false }),
+    onOpen: () => goTo(PROJECTS_ADDRESS, { replace: false }),
   };
   const projectCrumb = (project: string): Crumb => ({
     key: "project",

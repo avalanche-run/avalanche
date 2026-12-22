@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -75,6 +76,16 @@ class CloudAccountSlot:
         self._load_lock = threading.Lock()
         # Two link calls at once could create two cloud projects for one folder.
         self._change_lock = threading.Lock()
+
+    def preload(self) -> None:
+        """Load the plug-in in the background, so the first page does not wait for it."""
+
+        def load() -> None:
+            # Whoever asks for the account gets the error.
+            with suppress(CloudAccountError):
+                self._load()
+
+        threading.Thread(target=load, name="cloud-account-preload", daemon=True).start()
 
     def status(self) -> CloudAccountStatus | None:
         """The account's status, or None when no plug-in is installed."""

@@ -148,6 +148,7 @@ def serve(
         if web_port is not None:
             from .web import start_browser_server
 
+            op.cloud_account.preload()
             target_host = host.removeprefix("[").removesuffix("]")
             target_host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(target_host, target_host)
             browser_server = start_browser_server(

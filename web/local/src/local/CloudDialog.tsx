@@ -1,4 +1,4 @@
-import type { CloudProject } from "@avalanche-run/operator-ui";
+import type { CloudAccount, CloudProject } from "@avalanche-run/operator-ui";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
@@ -153,8 +153,26 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
 
 const WELCOME_KEY = "avalanche.cloud-welcome-seen";
 
-/** True until the welcome card has been answered in this browser. */
-export function useWelcome(): [boolean, () => void] {
+/** An account that answers within this time still counts as there with the page. */
+const WITH_THE_PAGE_MS = 300;
+
+/**
+ * True until the welcome card has been answered in this browser. The card comes with the
+ * page or, when the account answers later than that, not before the next visit: it must
+ * not interrupt someone who already clicked.
+ */
+export function useWelcome(
+  account: CloudAccount | undefined,
+  pageShown: boolean,
+): [boolean, () => void] {
+  const [late, setLate] = useState(false);
+  const answered = account !== undefined;
+  useEffect(() => {
+    if (answered || !pageShown) return;
+    const timer = window.setTimeout(() => setLate(true), WITH_THE_PAGE_MS);
+    return () => window.clearTimeout(timer);
+  }, [answered, pageShown]);
+  const offered = account?.state === "signed_out" || account?.state === "not_available";
   const [open, setOpen] = useState(() => {
     try {
       return window.localStorage.getItem(WELCOME_KEY) === null;
@@ -171,7 +189,7 @@ export function useWelcome(): [boolean, () => void] {
       // It stays closed for this session.
     }
   };
-  return [open, dismiss];
+  return [open && offered && !late, dismiss];
 }
 
 export function WelcomeDialog({

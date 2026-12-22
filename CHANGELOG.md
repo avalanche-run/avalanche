@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Changed: a finished run in the web UI says `succeeded`, `failed` or `cancelled`
+  beside its buttons, as elsewhere on the page. It warns that the flow changed only
+  when the flow's steps differ from the run's. Hosts of `WorkflowWorkspace` can
+  pass the flow's `currentSteps`.
+- Changed: when `ava dev` is started inside a project, the projects list says that it
+  shows only that one and how to see several. The breadcrumb and the sidebar open the
+  list with one project too, at `/projects`.
+- Changed: the Data flows page says what a data flow is and links to the guide when
+  there are none. The welcome card opens together with the page or waits for the next
+  visit.
 - Changed: the scheduler's "Scheduler idle" message is logged at `DEBUG`, where it was
   `INFO`. A run's logs then start with what its steps print and log.
 - Changed: the local operator's web UI names each page in the browser tab, says in

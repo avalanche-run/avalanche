@@ -349,6 +349,9 @@ message FlowListV2 {
   ScopeReferenceV2 scope_ref = 6;
   // Domain revision of the catalog, independent of the baseline cursor.
   uint64 revision = 7;
+  // The name of the project folder the operator was started in. Set only then: it
+  // serves that one project, and not the ones beside it.
+  optional string started_in = 8;
 }
 
 message NodeEdgesV2 {

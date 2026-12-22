@@ -1884,6 +1884,7 @@ def _run_dev(args: argparse.Namespace) -> int:
         operator = Operator(
             args.flows,
             launch_folder=args.flow_target_selection.launch_folder,
+            started_in=args.flow_target_selection.started_in,
             machine_dev=True,
             discovery_timeout=args.discovery_timeout,
             prepare_timeout=args.prepare_timeout,

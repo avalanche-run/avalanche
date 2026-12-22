@@ -26,6 +26,11 @@ class WorkflowTargetSelection:
     # Set when nothing names flows: the folder whose projects are started as they appear.
     launch_folder: Path | None = None
 
+    @property
+    def started_in(self) -> str | None:
+        """The folder name of the project that supplied the targets, if one did."""
+        return None if self.config_path is None else self.config_path.parent.name
+
 
 def format_scan_targets(selection: WorkflowTargetSelection) -> tuple[str, ...]:
     """Render the validated absolute targets that discovery will scan."""

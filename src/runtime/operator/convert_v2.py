@@ -240,6 +240,7 @@ def flow_list_to_v2(
         else [workflow_info_to_v2(w) for w in catalog.workflows],
         scan_targets=[scan_target_to_v2(item) for item in catalog.scan_targets],
         diagnostics=[discovery_diagnostic_to_v2(item) for item in catalog.diagnostics],
+        started_in=catalog.started_in,
     )
     if next_page is not None:
         message.next_page.CopyFrom(next_page)
@@ -1126,6 +1127,7 @@ def catalog_snapshot_from_v2(
         ),
         scan_targets=tuple(scan_target_from_v2(item) for item in msg.scan_targets),
         diagnostics=tuple(discovery_diagnostic_from_v2(item) for item in msg.diagnostics),
+        started_in=msg.started_in if msg.HasField("started_in") else None,
     )
 
 

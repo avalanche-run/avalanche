@@ -837,6 +837,8 @@ class CatalogSnapshot:
     workflows: tuple[WorkflowInfo, ...] = ()
     scan_targets: tuple[ScanTargetInfo, ...] = ()
     diagnostics: tuple[WorkflowDiscoveryDiagnostic, ...] = ()
+    # The project folder the operator was started in, when it serves only that project.
+    started_in: str | None = None
 
 
 @dataclass(frozen=True)

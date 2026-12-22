@@ -691,6 +691,13 @@ export interface FlowListV2 {
      * @generated from protobuf field: uint64 revision = 7
      */
     revision: string;
+    /**
+     * The name of the project folder the operator was started in. Set only then: it
+     * serves that one project, and not the ones beside it.
+     *
+     * @generated from protobuf field: optional string started_in = 8
+     */
+    startedIn?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.NodeEdgesV2
@@ -5500,7 +5507,8 @@ class FlowListV2$Type extends MessageType<FlowListV2> {
             { no: 4, name: "diagnostics", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => DiscoveryDiagnosticV2 },
             { no: 5, name: "scan_targets", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ScanTargetV2 },
             { no: 6, name: "scope_ref", kind: "message", T: () => ScopeReferenceV2 },
-            { no: 7, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+            { no: 7, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 8, name: "started_in", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<FlowListV2>): FlowListV2 {
@@ -5539,6 +5547,9 @@ class FlowListV2$Type extends MessageType<FlowListV2> {
                 case /* uint64 revision */ 7:
                     message.revision = reader.uint64().toString();
                     break;
+                case /* optional string started_in */ 8:
+                    message.startedIn = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5572,6 +5583,9 @@ class FlowListV2$Type extends MessageType<FlowListV2> {
         /* uint64 revision = 7; */
         if (message.revision !== "0")
             writer.tag(7, WireType.Varint).uint64(message.revision);
+        /* optional string started_in = 8; */
+        if (message.startedIn !== undefined)
+            writer.tag(8, WireType.LengthDelimited).string(message.startedIn);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

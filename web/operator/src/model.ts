@@ -277,6 +277,8 @@ export interface CatalogSnapshotMsg {
    * @generated from protobuf field: repeated avalanche.operator.DiscoveryDiagnosticMsg diagnostics = 6
    */
   diagnostics: DiscoveryDiagnosticMsg[];
+  /** The project folder the operator was started in, when it serves only that project. */
+  startedIn?: string;
 }
 
 export const CatalogSnapshotMsg = {

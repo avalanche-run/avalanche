@@ -4,6 +4,8 @@ import { RefreshCw, X } from "lucide-react";
 import type { DataflowInfo, OperatorApi } from "./api";
 
 const POLL_MS = 2000;
+const DATA_FLOWS_GUIDE =
+  "https://github.com/avalanche-run/avalanche/blob/main/docs/api/dataflows.md";
 
 /** Every data flow with its triggers and refresh state, and a Refresh button each. */
 export function DataflowsScreen({
@@ -116,7 +118,18 @@ export function DataflowsScreen({
             Loading data flows…
           </p>
         ) : flows.length === 0 ? (
-          <p className="m-0 text-xs text-muted">No data flows discovered.</p>
+          <p className="m-0 text-xs text-muted">
+            No data flows yet. A data flow keeps tables up to date by recomputing them from other
+            tables.{" "}
+            <a
+              className="text-secondary underline underline-offset-2 hover:text-ink"
+              href={DATA_FLOWS_GUIDE}
+              target="_blank"
+              rel="noreferrer"
+            >
+              How to create one
+            </a>
+          </p>
         ) : (
           <table className="w-full border-collapse text-left text-xs">
             <thead className="text-muted">

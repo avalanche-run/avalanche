@@ -34,6 +34,7 @@ import {
   screenAddress,
   useAddress,
   workspacesAddress,
+  PROJECTS_ADDRESS,
 } from "./address";
 import { avalancheDiamond } from "./brand";
 import { useCloud } from "./cloud";
@@ -238,7 +239,7 @@ export function LocalSidebar({
   const projects = useMemo(() => projectTree(catalog.workflows), [catalog]);
   const { collapsed, setOpen } = useCollapsedProjects();
   const page = pageAt(useAddress());
-  const atHome = page.kind === "home";
+  const atHome = page.kind === "home" || page.kind === "projects";
   const shownProject = page.kind === "project" ? page.project : undefined;
   const open = (address: string) => {
     goTo(address, { replace: false });
@@ -266,7 +267,12 @@ export function LocalSidebar({
       </button>
       <nav aria-label="Pages">
         <AccountRow onOpen={onOpenAccount} />
-        <NavRow icon={FolderTree} label="Projects" selected={atHome} onOpen={() => open("/")} />
+        <NavRow
+          icon={FolderTree}
+          label="Projects"
+          selected={atHome}
+          onOpen={() => open(PROJECTS_ADDRESS)}
+        />
         <NavRow
           icon={Activity}
           label="Activity"

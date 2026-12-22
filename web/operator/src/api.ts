@@ -1726,6 +1726,7 @@ export class GrpcWebOperatorApi implements OperatorApi {
       workflows: flows.map(mapFlowInfo),
       scanTargets,
       diagnostics,
+      startedIn: pages[0].startedIn,
     };
   }
 

@@ -573,8 +573,8 @@ describe("operator workflows", () => {
       expect(screen.getByRole("tabpanel", { name: "Step interface" })).toHaveTextContent(
         /unavailable/i,
       );
-      // A live (running) run is not a snapshot of the past: no snapshot banner.
-      expect(screen.queryByText("Viewing a run snapshot")).not.toBeInTheDocument();
+      // A live (running) run says nothing about the flow it ran.
+      expect(screen.queryByText("The flow as it was at this run")).not.toBeInTheDocument();
       fireEvent.click(
         screen.getByRole("button", {
           name: host === "operator" ? "View current state for Orders" : "Current definition",
@@ -609,7 +609,7 @@ describe("operator workflows", () => {
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Cancel run" }) !== null).toBe(live),
     );
-    expect(screen.queryByText("Viewing a run snapshot") !== null).toBe(!live);
+    expect(screen.queryByText("The flow as it was at this run") !== null).toBe(!live);
   });
 
   it("keeps a collapsed rail available and pins a hovered Explorer", async () => {
