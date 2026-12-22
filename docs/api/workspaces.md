@@ -147,6 +147,15 @@ ava workspaces delete customer-acme        # one workspace
   the body also has `"confirm": true`.
 - The operator frees the disk space of deleted files about an hour later.
 
+On Delta, `delta workspaces list` and `delta workspaces delete` take the same
+options. The API has `GET /v1/orgs/{org}/workspaces?prefix=`,
+`DELETE /v1/orgs/{org}/workspaces/{slug}` and
+`POST /v1/orgs/{org}/workspace-deletions`; the MCP tools are `workspace_delete` and
+`workspaces_delete`. Deleting needs storage write access. One difference: the name
+of a deleted workspace is free again within about a minute, not at once. Until then
+creating it answers `409 workspace_deleting`, and a step that loads it with
+`create=True` waits.
+
 ## Inspecting workspaces
 
 Locally, `ava workspaces list|create|versions|files|download|delete` uses the
