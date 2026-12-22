@@ -10,6 +10,8 @@ export interface OperatorUiPresentation {
   rootLabel: string;
   brandImageUrl: string;
   unavailableDescription: string;
+  /** Said above the page while the operator does not answer. Default: the error itself. */
+  disconnectedDescription?: string;
   workflowReloadDescription: string;
   /** Where these workflows can be hosted: a link at the foot of the sidebar. None by default. */
   hostingLink?: { label: string; href: string };

@@ -108,7 +108,13 @@ export function RunsTable({
       </div>
       <Panel label="Runs">
         {matching.length === 0 ? (
-          <p>{runs.length === 0 ? "No runs yet" : `No run is ${status} now`}</p>
+          <p>
+            {runs.length > 0
+              ? `No run is ${status} now`
+              : flows.length > 0
+                ? "No runs yet. Open a flow and press Run."
+                : "No runs yet"}
+          </p>
         ) : (
           <table aria-label="Runs">
             <thead>

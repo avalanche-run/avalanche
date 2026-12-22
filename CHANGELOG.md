@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Changed: the local operator's web UI names each page in the browser tab, says in
+  words when the operator does not answer, and says how to start a first run. In a
+  narrow window, Escape closes the sidebar. Hosts of `OperatorUi` can set
+  `disconnectedDescription`.
 - Changed: the root address of the local operator's web UI lists the projects with
   their flows, schedules and newest runs, where it opened the first flow. With one
   project it opens that project, and with none it says how to create the first one.

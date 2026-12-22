@@ -229,8 +229,12 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
 
   const paneClass = Frame ? "" : "col-start-3 max-[700px]:col-start-1";
   const connectionError = state.error && (
-    <div className="connection-error border-b border-error-line bg-error-surface px-[18px] py-2 text-xs text-error-ink">
-      {state.error}
+    <div
+      className="connection-error border-b border-error-line bg-error-surface px-[18px] py-2 text-xs text-error-ink"
+      title={state.error}
+    >
+      {(state.connection === "reconnecting" && presentation.disconnectedDescription) ||
+        state.error}
     </div>
   );
   const content = (

@@ -4,7 +4,7 @@ import {
   type OperatorUiFrameProps,
 } from "@avalanche-run/operator-ui";
 import { PanelLeft } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { useCloud } from "./cloud";
 import { AccountDialog, LinkDialog, useWelcome, WelcomeDialog } from "./CloudDialog";
@@ -22,6 +22,11 @@ export function LocalFrame(props: OperatorUiFrameProps) {
   const [width, setWidth] = useState(256);
   // Narrow windows only: the sidebar is a drawer over the page.
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerToggle = useRef<HTMLButtonElement>(null);
+  // The drawer comes before its button in the page, so Tab alone would not reach it.
+  useEffect(() => {
+    if (drawerOpen) document.querySelector<HTMLElement>("#local-sidebar button")?.focus();
+  }, [drawerOpen]);
   const expanded = pinned || hovered || drawerOpen;
   const { account, connect } = useCloud();
   const [welcome, dismissWelcome] = useWelcome();
@@ -39,7 +44,22 @@ export function LocalFrame(props: OperatorUiFrameProps) {
   } as CSSProperties;
 
   return (
-    <div className="local-shell" data-drawer-open={drawerOpen || undefined} style={widths}>
+    <div
+      className="local-shell"
+      data-drawer-open={drawerOpen || undefined}
+      style={widths}
+      onKeyDown={(event) => {
+        // A dialog over the drawer takes its own Escape.
+        if (
+          !drawerOpen ||
+          event.key !== "Escape" ||
+          (event.target as Element).closest("dialog")
+        )
+          return;
+        setDrawerOpen(false);
+        drawerToggle.current?.focus();
+      }}
+    >
       <LocalSidebar
         {...props}
         pinned={pinned}
@@ -70,7 +90,8 @@ export function LocalFrame(props: OperatorUiFrameProps) {
           <button
             type="button"
             className="shell-drawer-toggle"
-            aria-label="Toggle flows"
+            ref={drawerToggle}
+            aria-label={drawerOpen ? "Close sidebar" : "Open sidebar"}
             aria-controls="local-sidebar"
             aria-expanded={drawerOpen}
             onClick={() => setDrawerOpen(!drawerOpen)}

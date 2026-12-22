@@ -95,7 +95,9 @@ function Overview({ flows, runs, onSelect }: SectionProps) {
       <dl className="project-facts">
         <Fact label="Flows">{flows.length}</Fact>
         <Fact label="Schedules on">
-          {scheduled.filter((flow) => flow.scheduleEnabled).length} of {scheduled.length}
+          {scheduled.length === 0
+            ? "—"
+            : `${scheduled.filter((flow) => flow.scheduleEnabled).length} of ${scheduled.length}`}
         </Fact>
         <Fact label="Runs now">{runs.filter((run) => runStatusLive(run.status)).length}</Fact>
       </dl>

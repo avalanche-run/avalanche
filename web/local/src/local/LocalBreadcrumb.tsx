@@ -1,12 +1,12 @@
 import type { OperatorUiFrameProps } from "@avalanche-run/operator-ui";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect } from "react";
 
 import { goTo, pageAt, projectAddress, projectOf, useAddress } from "./address";
 
 interface Crumb {
   key: string;
-  label: ReactNode;
+  label: string;
   title?: string;
   /** Absent for the page's own name when it has nowhere to go. */
   onOpen?: () => void;
@@ -61,6 +61,12 @@ function crumbsFor(
 /** All projects / project / flow / run, as in the cloud console. */
 export function LocalBreadcrumb(props: OperatorUiFrameProps) {
   const crumbs = crumbsFor(props, useAddress());
+  const named = crumbs.length > 1 ? crumbs.slice(1) : crumbs;
+  const title = [...named.map((crumb) => crumb.label).reverse(), "Avalanche"].join(" · ");
+  // Tabs and history entries then say which page they are.
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   return (
     <nav className="breadcrumb shell-breadcrumb" aria-label="Location">
       <ol>

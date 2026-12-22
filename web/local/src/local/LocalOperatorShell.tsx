@@ -23,6 +23,8 @@ export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShell
       brandImageUrl: avalancheDiamond,
       rootLabel: "Local operator",
       unavailableDescription: `No operator process found at port ${operatorPort}`,
+      disconnectedDescription:
+        "The operator does not answer. Start it again and this page reconnects by itself.",
       workflowReloadDescription: "Flow change detected. Scanning...",
       hostingLink: { label: "Host on Avalanche Cloud", href: HOSTING_GUIDE },
       integrationsAccount: signedIn ? (cloud.account?.organization ?? "") : undefined,
