@@ -24,8 +24,9 @@ import { callStarts } from "./callNodes";
 import {
   parseIntegrationLogin,
   parseIntegrationStatus,
-  parseIntegrationStatusList,
+  parseIntegrationList,
   type IntegrationCredential,
+  type IntegrationList,
   type IntegrationLogin,
   type IntegrationLoginClient,
   type IntegrationStatus,
@@ -457,6 +458,15 @@ export interface OperatorApi {
    * account states come from the host's provider.
    */
   listIntegrations?(signal?: AbortSignal): Promise<IntegrationStatus[]>;
+  /**
+   * `listIntegrations` with choices: also what the host's provider offers, or only what
+   * one local project's flows declare, with that project's built-in connections. Optional:
+   * a host without it shows only its own list.
+   */
+  readIntegrations?(
+    request: { offered: boolean; project?: string },
+    signal?: AbortSignal,
+  ): Promise<IntegrationList>;
   /** Store the account of a declared integration, replacing the one it had. */
   connectIntegration?(
     name: string,
@@ -474,7 +484,11 @@ export interface OperatorApi {
   /** How far a browser login is. It may wait some seconds for the login to end. */
   getIntegrationLogin?(loginId: string, signal?: AbortSignal): Promise<IntegrationLogin>;
   /** Remove the stored account of a declared integration. */
-  disconnectIntegration?(name: string, slug?: string): Promise<IntegrationStatus>;
+  disconnectIntegration?(
+    name: string,
+    slug?: string,
+    project?: string,
+  ): Promise<IntegrationStatus>;
   /**
    * A URL of the integration's declared icon. It is used only as the source of
    * an `<img>` element, where an SVG file cannot run script. Rejects when the
@@ -1140,11 +1154,18 @@ export class GrpcWebOperatorApi implements OperatorApi {
   }
 
   async listIntegrations(signal?: AbortSignal): Promise<IntegrationStatus[]> {
+    return (await this.readIntegrations({ offered: false }, signal)).statuses;
+  }
+
+  async readIntegrations(
+    request: { offered: boolean; project?: string },
+    signal?: AbortSignal,
+  ): Promise<IntegrationList> {
     const response = await this.client.listIntegrations(
-      { project: "" },
+      { offered: request.offered, project: request.project ?? "" },
       signal ? { abort: signal } : undefined,
     ).response;
-    return parseIntegrationStatusList(response.integrationsJson);
+    return parseIntegrationList(response.integrationsJson);
   }
 
   // The cloud account of the local operator. Not part of `OperatorApi`: only the local UI
@@ -1209,6 +1230,7 @@ export class GrpcWebOperatorApi implements OperatorApi {
         client_id: client?.clientId ?? null,
         client_secret: client?.clientSecret ?? null,
         ...(client?.slug === undefined ? {} : { slug: client.slug, kind: client.kind }),
+        ...(client?.project === undefined ? {} : { project: client.project }),
       }),
     }).response;
     return parseIntegrationLogin(response.loginJson);
@@ -1222,11 +1244,15 @@ export class GrpcWebOperatorApi implements OperatorApi {
     return parseIntegrationLogin(response.loginJson);
   }
 
-  async disconnectIntegration(name: string, slug?: string): Promise<IntegrationStatus> {
+  async disconnectIntegration(
+    name: string,
+    slug?: string,
+    project?: string,
+  ): Promise<IntegrationStatus> {
     const response = await this.client.disconnectIntegration({
       name,
       connectionSlug: slug ?? "",
-      project: "",
+      project: project ?? "",
     }).response;
     return parseIntegrationStatus(response.statusJson);
   }

@@ -136,8 +136,8 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         state === "signed_out" && (
           <>
             <p>
-              Sign in to link your projects to Avalanche Cloud. Your flows keep running on this
-              machine.
+              Sign in to use the integrations catalog here, and to link your projects to
+              Avalanche Cloud. Your flows keep running on this machine.
             </p>
             <footer>
               <button type="button" className="shell-primary" onClick={connect}>
@@ -184,8 +184,8 @@ export function WelcomeDialog({
   return (
     <Dialog title="Welcome to Avalanche" onClose={onClose}>
       <p>
-        Your flows run on this machine. Connect to Avalanche Cloud to link your projects to it.
-        You can do it later from the sidebar.
+        Your flows run on this machine. Connect to Avalanche Cloud to use its integrations
+        catalog here and to link your projects. You can do it later from the sidebar.
       </p>
       <footer className="shell-dialog-choices">
         <button type="button" className="shell-primary" onClick={onConnect}>

@@ -13,6 +13,8 @@ export interface OperatorUiPresentation {
   workflowReloadDescription: string;
   /** Where these workflows can be hosted: a link at the foot of the sidebar. None by default. */
   hostingLink?: { label: string; href: string };
+  /** The account whose catalog the integrations screen offers. None: only what is declared. */
+  integrationsAccount?: string;
   definitionLabel?: string;
 }
 

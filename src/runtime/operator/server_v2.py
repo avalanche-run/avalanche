@@ -1164,12 +1164,11 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
     # ── Integrations ──────────────────────────────────────
 
     def ListIntegrations(self, request, context):  # noqa: N802
-        from .integration_accounts import IntegrationProjectError, IntegrationStatusList
+        from .integration_accounts import IntegrationProjectError
 
         try:
-            statuses = IntegrationStatusList(
-                integrations=self._op.list_integrations(request.project or None),
-                projects=self._op.connection_projects(),
+            statuses = self._op.integration_list(
+                request.project or None, offered=request.offered
             )
         except IntegrationProjectError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))

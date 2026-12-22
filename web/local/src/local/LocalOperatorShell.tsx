@@ -16,6 +16,7 @@ export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShell
   const pages = useAddressPages();
   const [api] = useState(() => new GrpcWebOperatorApi());
   const cloud = useCloudAccount(api);
+  const signedIn = cloud.account?.state === "signed_in";
   const host = {
     api,
     presentation: {
@@ -24,6 +25,7 @@ export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShell
       unavailableDescription: `No operator process found at port ${operatorPort}`,
       workflowReloadDescription: "Flow change detected. Scanning...",
       hostingLink: { label: "Host on Avalanche Cloud", href: HOSTING_GUIDE },
+      integrationsAccount: signedIn ? (cloud.account?.organization ?? "") : undefined,
     },
   };
 

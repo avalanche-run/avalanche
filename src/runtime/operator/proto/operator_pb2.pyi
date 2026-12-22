@@ -124,10 +124,12 @@ class ControlMachineResponseV2(_message.Message):
     def __init__(self, result_json: _Optional[str] = ...) -> None: ...
 
 class ListIntegrationsRequestV2(_message.Message):
-    __slots__ = ("project",)
+    __slots__ = ("project", "offered")
     PROJECT_FIELD_NUMBER: _ClassVar[int]
+    OFFERED_FIELD_NUMBER: _ClassVar[int]
     project: str
-    def __init__(self, project: _Optional[str] = ...) -> None: ...
+    offered: bool
+    def __init__(self, project: _Optional[str] = ..., offered: bool = ...) -> None: ...
 
 class IntegrationListV2(_message.Message):
     __slots__ = ("integrations_json",)

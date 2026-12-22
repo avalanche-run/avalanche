@@ -99,8 +99,9 @@ const integrationStatus = z.strictObject({
 
 const integrationStatusList = z.strictObject({
   integrations: z.array(integrationStatus),
+  offered_error: z.string().optional(),
   /** The local projects to choose from for a built-in; empty when there is no choice. */
-  projects: z.array(z.string()),
+  projects: z.array(z.string()).default([]),
 });
 
 const integrationLogin = z.strictObject({
@@ -133,6 +134,8 @@ export interface IntegrationLoginClient {
   clientSecret?: string;
   slug?: string;
   kind?: "shared" | "per_user";
+  /** The local project of a built-in, when there are several to choose from. */
+  project?: string;
 }
 
 /** What a person supplies to connect an account. It is sent once and never read back. */
@@ -151,6 +154,24 @@ export function parseStepIntegrations(raw: string): IntegrationDeclaration[] {
 /** Parse an `IntegrationStatusList` document. */
 export function parseIntegrationStatusList(raw: string): IntegrationStatus[] {
   return integrationStatusList.parse(JSON.parse(raw)).integrations;
+}
+
+/** An `IntegrationStatusList` document. */
+export interface IntegrationList {
+  statuses: IntegrationStatus[];
+  /** Why the provider's offers are missing. */
+  offeredError?: string;
+  /** The local projects to choose from for a built-in; empty when there is no choice. */
+  projects: string[];
+}
+
+export function parseIntegrationList(raw: string): IntegrationList {
+  const list = integrationStatusList.parse(JSON.parse(raw));
+  return {
+    statuses: list.integrations,
+    offeredError: list.offered_error,
+    projects: list.projects,
+  };
 }
 
 /** Parse one `IntegrationLogin` document. */

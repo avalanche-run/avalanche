@@ -26,6 +26,7 @@ import type { FlowInfoMsg } from "./model";
 export type IntegrationsApi = Pick<
   OperatorApi,
   | "listIntegrations"
+  | "readIntegrations"
   | "connectIntegration"
   | "startIntegrationLogin"
   | "getIntegrationLogin"
@@ -42,6 +43,10 @@ export interface IntegrationsView {
   statuses: readonly IntegrationStatus[];
   /** Why the last list failed; the previous list stays shown. */
   error?: string;
+  /** The list also holds what the provider offers and no workflow declares. */
+  offered?: boolean;
+  /** Why the provider's offers are missing from the list. */
+  offeredError?: string;
   status(name: string): IntegrationStatus | undefined;
   /** The declared icon as an image URL, once the host has served it. */
   iconUrl(name: string): string | undefined;
@@ -84,6 +89,8 @@ interface Listed {
   api: IntegrationsApi;
   statuses?: IntegrationStatus[];
   error?: string;
+  offered?: boolean;
+  offeredError?: string;
 }
 
 function iconKey(status: IntegrationStatus): string {
@@ -93,9 +100,19 @@ function iconKey(status: IntegrationStatus): string {
 function replaceStatus(listed: Listed | undefined, status: IntegrationStatus) {
   if (!listed?.statuses) return listed;
   return {
-    api: listed.api,
+    ...listed,
     statuses: listed.statuses.map((item) => (item.name === status.name ? status : item)),
   };
+}
+
+async function readList(
+  api: IntegrationsApi,
+  offered: boolean,
+  signal: AbortSignal,
+): Promise<Pick<Listed, "statuses" | "offered" | "offeredError">> {
+  if (offered && api.readIntegrations)
+    return { ...(await api.readIntegrations({ offered }, signal)), offered };
+  return { statuses: await api.listIntegrations?.(signal) };
 }
 
 interface IntegrationsProviderProps {
@@ -104,6 +121,10 @@ interface IntegrationsProviderProps {
   catalog: unknown;
   /** The last account change seen on the update stream; a new one lists again. */
   accountsEventUlid?: string;
+  /** The account whose catalog can be offered; another one lists again. */
+  catalogAccount?: string;
+  /** The offers are asked for only while they are on screen: the provider may be slow. */
+  offersShown?: boolean;
   openIntegrations?: (name?: string) => void;
   children: ReactNode;
 }
@@ -116,9 +137,13 @@ export function IntegrationsProvider({
   api,
   catalog,
   accountsEventUlid,
+  catalogAccount,
+  offersShown = false,
   openIntegrations,
   children,
 }: IntegrationsProviderProps) {
+  const offered =
+    offersShown && catalogAccount !== undefined && api.readIntegrations !== undefined;
   const [listed, setListed] = useState<Listed>();
   const [icons, setIcons] = useState<Record<string, string>>({});
   const requestedIcons = useRef<{ api: IntegrationsApi; keys: Set<string> }>(undefined);
@@ -126,21 +151,21 @@ export function IntegrationsProvider({
   useEffect(() => {
     if (!api.listIntegrations) return;
     const controller = new AbortController();
-    api.listIntegrations(controller.signal).then(
-      (statuses) => {
-        if (!controller.signal.aborted) setListed({ api, statuses });
+    readList(api, offered, controller.signal).then(
+      (list) => {
+        if (!controller.signal.aborted) setListed({ api, ...list });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
         setListed((current) => ({
+          ...current,
           api,
-          statuses: current?.statuses,
           error: error instanceof Error ? error.message : "Integrations unavailable",
         }));
       },
     );
     return () => controller.abort();
-  }, [api, catalog, accountsEventUlid]);
+  }, [api, catalog, accountsEventUlid, catalogAccount, offered]);
 
   const statuses = listed?.statuses;
   useEffect(() => {
@@ -187,11 +212,11 @@ export function IntegrationsProvider({
       }
       if (current.status === "failed") throw new Error(current.error ?? "The login failed");
       if (current.status === "connected" && api.listIntegrations) {
-        const statuses = await api.listIntegrations(signal);
-        if (!signal.aborted) setListed({ api, statuses });
+        const list = await readList(api, offered, signal);
+        if (!signal.aborted) setListed({ api, ...list });
       }
     },
-    [api],
+    [api, offered],
   );
   const disconnect = useCallback(
     async (name: string, slug?: string) => {
@@ -211,6 +236,8 @@ export function IntegrationsProvider({
       loaded: statuses !== undefined,
       statuses: statuses ?? [],
       error,
+      offered: listed?.offered,
+      offeredError: listed?.offeredError,
       status: (name) => byName.get(name),
       iconUrl: (name) => {
         const status = byName.get(name);
@@ -225,7 +252,18 @@ export function IntegrationsProvider({
       disconnect: api.disconnectIntegration ? disconnect : undefined,
       openIntegrations,
     };
-  }, [api, connect, disconnect, error, icons, login, openIntegrations, statuses]);
+  }, [
+    api,
+    connect,
+    disconnect,
+    error,
+    icons,
+    listed?.offered,
+    listed?.offeredError,
+    login,
+    openIntegrations,
+    statuses,
+  ]);
 
   return <IntegrationsContext.Provider value={view}>{children}</IntegrationsContext.Provider>;
 }

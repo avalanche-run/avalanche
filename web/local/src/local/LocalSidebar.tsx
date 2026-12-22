@@ -231,7 +231,10 @@ export function LocalSidebar({
 }: LocalSidebarProps) {
   const integrations = useIntegrationsView();
   const missing = integrations.statuses.filter(
-    (status) => status.requires_account && integrationAccountState(status) === "missing",
+    (status) =>
+      status.used_by.length > 0 &&
+      status.requires_account &&
+      integrationAccountState(status) === "missing",
   ).length;
   const { account, refreshLinks } = useCloud();
   // Project files hold the links, and saving one gives a new catalog.

@@ -235,7 +235,7 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
       {integrations && (
         <IntegrationsScreen
           focusName={integrations.focusName}
-          description="The outside services the flows declare. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown."
+          description={`The outside services the flows declare${presentation.integrationsAccount === undefined ? "" : ", then the catalog you can connect"}. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown.`}
           onClose={closeScreen}
           className={paneClass}
         />
@@ -293,6 +293,8 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
         api={api}
         catalog={state.catalog}
         accountsEventUlid={state.integrationAccountsEventUlid}
+        catalogAccount={presentation.integrationsAccount}
+        offersShown={integrations !== undefined}
         openIntegrations={openIntegrations}
       >
         <div className="avalanche-operator-ui">

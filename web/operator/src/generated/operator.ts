@@ -44,6 +44,13 @@ export interface ListIntegrationsRequestV2 {
      * @generated from protobuf field: string project = 1
      */
     project: string;
+    /**
+     * Also list what the installed provider offers and no workflow declares. It asks the
+     * provider; if that fails the document says why in offered_error.
+     *
+     * @generated from protobuf field: bool offered = 2
+     */
+    offered: boolean;
 }
 /**
  * integrations_json is an IntegrationStatusList document: {integrations: [...]}.
@@ -3591,12 +3598,14 @@ export const ControlMachineResponseV2 = new ControlMachineResponseV2$Type();
 class ListIntegrationsRequestV2$Type extends MessageType<ListIntegrationsRequestV2> {
     constructor() {
         super("avalanche.operator.ListIntegrationsRequestV2", [
-            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "offered", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<ListIntegrationsRequestV2>): ListIntegrationsRequestV2 {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.project = "";
+        message.offered = false;
         if (value !== undefined)
             reflectionMergePartial<ListIntegrationsRequestV2>(this, message, value);
         return message;
@@ -3608,6 +3617,9 @@ class ListIntegrationsRequestV2$Type extends MessageType<ListIntegrationsRequest
             switch (fieldNo) {
                 case /* string project */ 1:
                     message.project = reader.string();
+                    break;
+                case /* bool offered */ 2:
+                    message.offered = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3624,6 +3636,9 @@ class ListIntegrationsRequestV2$Type extends MessageType<ListIntegrationsRequest
         /* string project = 1; */
         if (message.project !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.project);
+        /* bool offered = 2; */
+        if (message.offered !== false)
+            writer.tag(2, WireType.Varint).bool(message.offered);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

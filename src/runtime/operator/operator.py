@@ -133,6 +133,7 @@ from .integration_accounts import (
     IntegrationConnectError,
     IntegrationProjectError,
     IntegrationStatus,
+    IntegrationStatusList,
     UnknownIntegrationError,
     check_credential_fits,
     integration_statuses,
@@ -3170,6 +3171,22 @@ class Operator:
         Read from discovery's stored declarations and the account table's names:
         no workflow is imported, no network is called and no credential is read.
         """
+        return self._integration_statuses(project).integrations
+
+    def integration_list(
+        self, project: str | None = None, *, offered: bool = False
+    ) -> IntegrationStatusList:
+        """The integrations with the projects to choose from for a built-in.
+
+        ``offered`` adds every other integration the installed provider offers.
+        """
+        listed = self._integration_statuses(project, offered=offered)
+        projects = self.connection_projects(undeclared=offered)
+        return listed.model_copy(update={"projects": projects})
+
+    def _integration_statuses(
+        self, project: str | None = None, *, offered: bool = False
+    ) -> IntegrationStatusList:
         descriptors: Iterable[WorkflowDescriptor] = self._registry.view.by_id.values()
         if project is not None:
             folder = self._named_project_folder(project)
@@ -3181,11 +3198,18 @@ class Operator:
                 account.name: account
                 for account in IntegrationAccountsTable.connected(connection)
             }
-        return integration_statuses(descriptors, connected, project=folder)
+        return integration_statuses(
+            descriptors, connected, offered=offered, project=folder
+        )
 
-    def connection_projects(self) -> tuple[str, ...]:
-        """The projects one must be named from to connect a built-in; empty without a choice."""
+    def connection_projects(self, *, undeclared: bool = False) -> tuple[str, ...]:
+        """The projects one must be named from to connect a built-in; empty without a choice.
+
+        Those whose flows use built-ins; for one no flow declares, every local project.
+        """
         used = self._built_in_projects()
+        if undeclared:
+            used = tuple(sorted({root.project for root in self._registry.configured_roots}))
         if len(used) < 2:
             return ()
         try:
@@ -3235,7 +3259,10 @@ class Operator:
         return None, folders.pop() if not used and len(folders) == 1 else None
 
     def _chosen_project(
-        self, name: str, project: str | None, command: Literal["connect", "disconnect"]
+        self,
+        status: IntegrationStatus,
+        project: str | None,
+        command: Literal["connect", "disconnect"],
     ) -> tuple[str | None, Path | None]:
         """The project whose connection to a built-in is changed, by name and folder.
 
@@ -3243,10 +3270,16 @@ class Operator:
         """
         if project is not None:
             return project, self._named_project_folder(project)
-        if choices := self.connection_projects():
+        undeclared = not status.used_by
+        if choices := self.connection_projects(undeclared=undeclared):
+            several = (
+                "There are several local projects"
+                if undeclared
+                else "Several projects use built-in integrations"
+            )
             raise IntegrationProjectError(
-                f"Several projects use built-in integrations: {', '.join(choices)}. Name one, "
-                f"for example: ava {command} {name} --project {choices[0]}"
+                f"{several}: {', '.join(choices)}. Name one, "
+                f"for example: ava {command} {status.name} --project {choices[0]}"
             )
         return self._only_project()
 
@@ -3275,16 +3308,16 @@ class Operator:
     def start_integration_login(
         self, request: StartIntegrationLoginRequest
     ) -> IntegrationLogin:
-        """Start a browser login for a declared integration.
+        """Start a browser login for a declared integration, or one the provider offers.
 
         Returns once the consent page's address is known. The caller opens it
         in a browser on this machine; the service sends the browser back to the
         operator's loopback listener, and the operator exchanges the result and
         stores the tokens, replacing the account the integration had.
         """
-        status = self._declared_integration(request.name, request.project)
+        status = self._known_integration(request.name, request.project)
         if isinstance(status.declaration, CatalogDeclaration):
-            _, folder = self._chosen_project(request.name, request.project, "connect")
+            _, folder = self._chosen_project(status, request.project, "connect")
             if request.client_id is not None or request.client_secret is not None:
                 raise IntegrationLoginError("Catalog logins do not accept client credentials.")
             provider = integration_provider(folder)
@@ -3358,6 +3391,16 @@ class Operator:
             )
         self.publish_update(IntegrationAccountsChanged())
 
+    def _known_integration(self, name: str, project: str | None = None) -> IntegrationStatus:
+        """A declared integration, else an entry the installed provider offers."""
+        try:
+            return self._declared_integration(name, project)
+        except UnknownIntegrationError:
+            for status in self._integration_statuses(project, offered=True).integrations:
+                if status.name == name:
+                    return status
+            raise
+
     def _declared_integration(self, name: str, project: str | None = None) -> IntegrationStatus:
         declared = {status.name: status for status in self.list_integrations(project)}
         status = declared.get(name)
@@ -3379,9 +3422,9 @@ class Operator:
         running keeps the account it was given. Removing an account that does
         not exist changes nothing.
         """
-        status = self._declared_integration(name, project)
+        status = self._known_integration(name, project)
         if isinstance(status.declaration, CatalogDeclaration):
-            project, folder = self._chosen_project(name, project, "disconnect")
+            project, folder = self._chosen_project(status, project, "disconnect")
             provider = integration_provider(folder)
             if isinstance(provider, NamedIntegrationProvider):
                 target = slug or name
@@ -3395,7 +3438,7 @@ class Operator:
                     )
                 provider.disconnect(name)
             self.publish_update(IntegrationAccountsChanged())
-            return self._declared_integration(status.name, project)
+            return self._known_integration(status.name, project)
         if slug is not None:
             raise UnknownIntegrationError("--slug is for catalog integrations only.")
         if project is not None:

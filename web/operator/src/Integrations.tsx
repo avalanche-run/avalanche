@@ -899,6 +899,8 @@ function NamedConnections({ status }: { status: IntegrationStatus }) {
   const [selected, setSelected] = useState<string>();
   const [error, setError] = useState<string>();
   const connection = status.connections?.find((item) => item.slug === selected);
+  // A catalog card has nothing to list until its first connection.
+  if (view.offered && !status.connections?.length) return null;
   return (
     <section
       aria-label={`${status.name} connections`}
@@ -1029,13 +1031,78 @@ export function IntegrationsScreen({
   const connecting = view.statuses.find(
     (status) => status.name === connectingName && integrationTakesAccount(status.declaration),
   )?.name;
+  // What the provider only offers is not missing an account.
+  const onlyOffered = (status: IntegrationStatus) =>
+    view.offered === true && status.used_by.length === 0;
+  const inVendorGrid = (status: IntegrationStatus) =>
+    status.declaration.kind === "catalog" &&
+    (!status.named_connections || (onlyOffered(status) && !status.connections?.length));
   const missing = view.statuses.filter(
-    (status) => integrationAccountState(status) === "missing" && status.requires_account,
+    (status) =>
+      integrationAccountState(status) === "missing" &&
+      status.requires_account &&
+      !onlyOffered(status),
   ).length;
 
   const reconnect = view.statuses.filter(
     (status) => integrationAccountState(status) === "reconnect_needed",
   ).length;
+  const grid = !declaredOnly && view.statuses.some(inVendorGrid) && (
+    <IntegrationVendorGrid
+      vendors={view.statuses.filter(inVendorGrid).map((status) => ({
+        name: status.name,
+        displayName: status.display_name ?? status.name,
+        connected: status.connected,
+        enabled: status.login.includes("browser"),
+      }))}
+      requestConnectorUrl="https://github.com/avalanche-run/avalanche/issues/new?title=Connector%20request"
+      renderVendor={(vendor) => {
+        const status = view.statuses.find((item) => item.name === vendor.name)!;
+        return (
+          <ul className="m-0 list-none p-0">
+            <IntegrationRow
+              status={status}
+              focused={status.name === focusName}
+              connecting={status.name === connecting}
+              onConnecting={(open) => setConnectingName(open ? status.name : undefined)}
+            />
+          </ul>
+        );
+      }}
+    />
+  );
+  const list = (
+    <ul
+      className={`m-0 list-none rounded border-line bg-panel p-0 ${declaredOnly || view.statuses.some((status) => !inVendorGrid(status)) ? "border" : ""}`}
+    >
+      {view.statuses
+        .filter((status) => declaredOnly || !inVendorGrid(status))
+        .map((status) =>
+          renderGrant && status.declaration.kind === "catalog" ? (
+            <li
+              key={status.name}
+              className="integration-row border-b border-line p-4"
+              data-integration={status.name}
+              data-account={integrationAccountState(status)}
+            >
+              <strong className="text-xs text-ink">{status.display_name ?? status.name}</strong>
+              <span className="ml-3 text-xs text-secondary">
+                {ACCOUNT_LABELS[integrationAccountState(status)]}
+              </span>
+              {renderGrant(status)}
+            </li>
+          ) : (
+            <IntegrationRow
+              key={status.name}
+              status={status}
+              focused={status.name === focusName}
+              connecting={status.name === connecting}
+              onConnecting={(open) => setConnectingName(open ? status.name : undefined)}
+            />
+          ),
+        )}
+    </ul>
+  );
 
   return (
     <section
@@ -1069,6 +1136,11 @@ export function IntegrationsScreen({
             Integrations could not be listed: {view.error}
           </p>
         )}
+        {view.offeredError && (
+          <p role="alert" className="m-0 text-xs text-error-ink">
+            The catalog could not be listed: {view.offeredError}
+          </p>
+        )}
         {!view.loaded && !view.error ? (
           <p role="status" className="m-0 text-xs text-muted">
             Loading integrations…
@@ -1086,80 +1158,18 @@ export function IntegrationsScreen({
                 {missing > 0 ? ` · ${missing} not connected` : ""}
                 {reconnect > 0 ? ` · ${reconnect} reconnect needed` : ""}
               </p>
-              {!declaredOnly &&
-                view.statuses.some(
-                  (status) =>
-                    status.declaration.kind === "catalog" && !status.named_connections,
-                ) && (
-                  <IntegrationVendorGrid
-                    vendors={view.statuses
-                      .filter(
-                        (status) =>
-                          status.declaration.kind === "catalog" && !status.named_connections,
-                      )
-                      .map((status) => ({
-                        name: status.name,
-                        displayName: status.display_name ?? status.name,
-                        connected: status.connected,
-                        enabled: status.login.includes("browser"),
-                      }))}
-                    requestConnectorUrl="https://github.com/avalanche-run/avalanche/issues/new?title=Connector%20request"
-                    renderVendor={(vendor) => {
-                      const status = view.statuses.find((item) => item.name === vendor.name)!;
-                      return (
-                        <ul className="m-0 list-none p-0">
-                          <IntegrationRow
-                            status={status}
-                            focused={status.name === focusName}
-                            connecting={status.name === connecting}
-                            onConnecting={(open) =>
-                              setConnectingName(open ? status.name : undefined)
-                            }
-                          />
-                        </ul>
-                      );
-                    }}
-                  />
-                )}
-              <ul
-                className={`m-0 list-none rounded border-line bg-panel p-0 ${declaredOnly || view.statuses.some((status) => status.declaration.kind !== "catalog" || status.named_connections) ? "border" : ""}`}
-              >
-                {view.statuses
-                  .filter(
-                    (status) =>
-                      declaredOnly ||
-                      status.declaration.kind !== "catalog" ||
-                      status.named_connections,
-                  )
-                  .map((status) =>
-                    renderGrant && status.declaration.kind === "catalog" ? (
-                      <li
-                        key={status.name}
-                        className="integration-row border-b border-line p-4"
-                        data-integration={status.name}
-                        data-account={integrationAccountState(status)}
-                      >
-                        <strong className="text-xs text-ink">
-                          {status.display_name ?? status.name}
-                        </strong>
-                        <span className="ml-3 text-xs text-secondary">
-                          {ACCOUNT_LABELS[integrationAccountState(status)]}
-                        </span>
-                        {renderGrant(status)}
-                      </li>
-                    ) : (
-                      <IntegrationRow
-                        key={status.name}
-                        status={status}
-                        focused={status.name === focusName}
-                        connecting={status.name === connecting}
-                        onConnecting={(open) =>
-                          setConnectingName(open ? status.name : undefined)
-                        }
-                      />
-                    ),
-                  )}
-              </ul>
+              {view.offered ? (
+                <>
+                  {view.statuses.some((status) => !inVendorGrid(status)) && list}
+                  {grid && <h2 className="m-0 mt-2 text-sm font-semibold text-ink">Catalog</h2>}
+                  {grid}
+                </>
+              ) : (
+                <>
+                  {grid}
+                  {list}
+                </>
+              )}
             </>
           )
         )}

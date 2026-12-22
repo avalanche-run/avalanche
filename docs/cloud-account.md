@@ -30,6 +30,19 @@ A welcome card offers the same choice the first time you open the UI in a browse
 The operator offers the account only on its own machine: open the UI at `localhost`.
 Through a proxy or from another computer the row says it is unavailable.
 
+## Use the integrations catalog
+
+Once you are connected, the **Integrations** page also lists the integrations that
+Avalanche Cloud offers and no flow declares yet. Connect one there, and a local run
+uses that account. A step still gets an integration only by declaring it, so an
+account you connect reaches no flow by itself. See [integrations](integrations.md).
+
+A connection belongs to the linked cloud project of the folder you started `ava dev`
+in. To connect one for a project, start `ava dev` in that project's folder.
+
+If the catalog cannot be listed, the page says why and still shows what your flows
+declare.
+
 ## Link a project
 
 Each project in the sidebar shows a cloud when it is linked to a cloud project. When

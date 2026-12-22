@@ -15,7 +15,7 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from avalanche.integrations import connect
 from avalanche.integrations.accounts import (
@@ -186,6 +186,8 @@ class IntegrationStatusList(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     integrations: tuple[IntegrationStatus, ...]
+    # Why the provider's own entries are missing; only in an answer that asked for them.
+    offered_error: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The local projects to choose from for a built-in; empty when there is no choice.
     projects: tuple[str, ...] = ()
 
@@ -205,12 +207,15 @@ def integration_statuses(
     descriptors: Iterable[WorkflowDescriptor],
     connected: Mapping[str, ConnectedAccount],
     *,
+    offered: bool = False,
     project: Path | None = None,
-) -> tuple[IntegrationStatus, ...]:
+) -> IntegrationStatusList:
     """One row per declared integration name, in name order.
 
     Steps that share a name share its account; the first declaration in
-    workflow order describes the row.
+    workflow order describes the row. With ``offered``, every other entry of the
+    provider gets a row too, used by no step: an account there reaches a step only
+    once the step declares the name.
     """
     declarations: dict[str, IntegrationDeclaration] = {}
     uses: dict[str, list[IntegrationUse]] = {}
@@ -231,7 +236,7 @@ def integration_statuses(
     provider_error = None
     named: dict[str, list[ConnectionStatus]] = {}
     supports_named = False
-    if any(isinstance(item, CatalogDeclaration) for item in declarations.values()):
+    if offered or any(isinstance(item, CatalogDeclaration) for item in declarations.values()):
         try:
             provider = integration_provider(project)
             entries = {entry.name: entry for entry in provider.entries()}
@@ -269,6 +274,9 @@ def integration_statuses(
         ) as exc:
             # Keep unrelated integrations usable when catalog setup is missing.
             provider_error = str(exc)
+    if offered:
+        for name in entries:
+            declarations.setdefault(name, CatalogDeclaration(name=name, allow=None))
     for name in sorted(declarations):
         declaration = declarations[name]
         account = connected.get(name)
@@ -304,7 +312,7 @@ def integration_statuses(
                 else None
                 if account is None
                 else account.connected_at,
-                used_by=tuple(uses[name]),
+                used_by=tuple(uses.get(name, ())),
                 display_name=(None if entry is None else entry.display_name)
                 if isinstance(declaration, CatalogDeclaration)
                 else declaration.display_name,
@@ -315,7 +323,9 @@ def integration_statuses(
                 named_connections=builtin and supports_named,
             )
         )
-    return tuple(statuses)
+    return IntegrationStatusList(
+        integrations=tuple(statuses), offered_error=provider_error if offered else None
+    )
 
 
 def check_credential_fits(status: IntegrationStatus, credential: ApiKeyCredential) -> None:

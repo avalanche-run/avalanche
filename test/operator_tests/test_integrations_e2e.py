@@ -1137,6 +1137,9 @@ class _CatalogService:
         self.named_logins: dict[str, dict] = {}
         self.connected = False
         self.connected_at: float | None = None
+        # A second entry, which no fixture flow declares.
+        self.undeclared_connected = False
+        self.login_names: dict[str, str] = {}
         self.sessions: list[dict[str, str | float]] = []
         self.connection_checks: list[str] = []
         self.logins: dict[str, str] = {}
@@ -1163,7 +1166,8 @@ class _CatalogService:
                                 "name": service.integration,
                                 "display_name": service.integration.title() + " proof",
                                 "icon_url": service.url + "/icon.png",
-                            }
+                            },
+                            {"name": "undeclared", "display_name": "Undeclared proof"},
                         ]
                     )
                 elif url.path == "/user":
@@ -1181,8 +1185,9 @@ class _CatalogService:
                                 else "connected",
                             }
                         ]
-                        if service.connected
-                        else []
+                        * service.connected
+                        + [{"name": "undeclared", "state": "connected"}]
+                        * service.undeclared_connected
                     )
                 elif url.path == "/named-login":
                     login_id = str(len(service.logins) + 1)
@@ -1235,9 +1240,18 @@ class _CatalogService:
                 elif url.path == "/login":
                     login_id = str(len(service.logins) + 1)
                     service.logins[login_id] = "waiting"
+                    service.login_names[login_id] = query["name"][0]
                     with service.journal.open("a") as journal:
                         journal.write(json.dumps({"event": "login", "id": login_id}) + "\n")
                     body = service.login_view(login_id)
+                elif (
+                    url.path == "/approve"
+                    and service.login_names.get(query["id"][0]) == "undeclared"
+                ):
+                    service.undeclared_connected = True
+                    service.logins[query["id"][0]] = "connected"
+                elif url.path == "/disconnect" and query["name"][0] == "undeclared":
+                    service.undeclared_connected = False
                 elif url.path == "/approve":
                     service.connected = True
                     service.connected_at = time.time()
@@ -1301,7 +1315,7 @@ class _CatalogService:
         return json.dumps(
             {
                 "login_id": login_id,
-                "name": self.integration,
+                "name": self.login_names.get(login_id, self.integration),
                 "status": "failed" if self.mode == "not_connected" else self.logins[login_id],
                 "authorization_url": f"{self.url}/approve?id={login_id}",
                 "error": str(
@@ -1447,6 +1461,29 @@ def test_catalog_provider_connect_run_restart_and_failures(tmp_path, catalog_pro
             listed = _connect(address, "--json")
             assert listed.returncode == 0 and json.loads(listed.stdout)[0]["connected"]
 
+            # What no flow declares is offered only when asked for, and can be connected.
+            def offered() -> dict:
+                request = pb.ListIntegrationsRequestV2(offered=True)
+                reply = provider._stub.ListIntegrations(request, timeout=30)
+                return json.loads(reply.integrations_json)
+
+            asana, extra = offered()["integrations"]
+            assert asana["connected"] and asana["used_by"]
+            assert (extra["name"], extra["display_name"]) == ("undeclared", "Undeclared proof")
+            assert not extra["connected"] and extra["used_by"] == []
+            login = provider.start_integration_login("undeclared")
+            urllib.request.urlopen(login.authorization_url, timeout=30).close()
+            assert provider.integration_login(login.login_id).status == "connected"
+            assert [row["connected"] for row in offered()["integrations"]] == [True, True]
+            assert [row.name for row in provider.list_integrations()] == ["asana"]
+            with pytest.raises(OperatorCallError, match="named 'unknown'"):
+                provider.start_integration_login("unknown")
+            service.mode = "signed_out"
+            failing = offered()
+            assert [row["name"] for row in failing["integrations"]] == ["asana"]
+            assert "not signed in" in failing["offered_error"]
+            service.mode = "ready"
+
             # All three agents use the same example unchanged, without an operator restart.
             for count, runtime in enumerate(("predict_rlm", "claude", "openai"), 1):
                 run = _finished(provider, f"on_{runtime}", journal, {"journal": str(journal)})
@@ -1458,6 +1495,9 @@ def test_catalog_provider_connect_run_restart_and_failures(tmp_path, catalog_pro
                 (answer,) = provider.get_run_result(run.run_id)
                 assert "refunds-0" in answer and "refunds-1" in answer
                 assert len(service.sessions) == count
+                # Connected, but no flow declares it: no run is given it.
+                assert service.undeclared_connected
+                assert service.sessions[-1]["names"] == "asana"
                 shown.append(repr(run))
             assert (
                 service.mcp.entries("call")
@@ -1473,6 +1513,9 @@ def test_catalog_provider_connect_run_restart_and_failures(tmp_path, catalog_pro
                 * 3
             )
             assert journal.read_text().splitlines() == ["body started"] * 3
+
+            assert provider.disconnect_integration("undeclared").account_state == "missing"
+            assert not service.undeclared_connected and service.connected
 
             # Definition-time names are sound, but remote tool names are checked at step start.
             clash = _finished(provider, "clash", journal, {"journal": str(journal)})

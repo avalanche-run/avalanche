@@ -129,6 +129,9 @@ message ListIntegrationsRequestV2 {
   // use built-ins, IntegrationListV2 names them in "projects", and starting or
   // disconnecting one needs a project.
   string project = 1;
+  // Also list what the installed provider offers and no workflow declares. It asks the
+  // provider; if that fails the document says why in offered_error.
+  bool offered = 2;
 }
 // integrations_json is an IntegrationStatusList document: {integrations: [...]}.
 // Each row has the IntegrationStatusV2.status_json schema below.
