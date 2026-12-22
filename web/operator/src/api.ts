@@ -97,7 +97,6 @@ import type {
   TokenUsageMsg,
   TraceDescriptorMsg,
   TraceHeaderMsg,
-  RunStepUsage,
 } from "./model";
 
 const TRACE_STATUSES: Partial<Record<AgentTraceStatusV2, AgentTraceStatus>> = {
@@ -416,11 +415,6 @@ export interface OperatorApi {
    * RerunRefusedError when refused. Optional: a host without it offers no rerun.
    */
   startRerun?(request: RerunRequest): Promise<string>;
-  /**
-   * The run's step time as the host charges it, with its price. Optional: without it
-   * the header shows the step time in the run summary, unpriced.
-   */
-  runStepUsage?(runId: string): Promise<RunStepUsage | undefined>;
   cancelRun(runId: string): Promise<void>;
   /** A state entry filters at the host; never return another state entry's cards/audits. */
   listRunWaits?(runId: string, entry?: number): Promise<WaitCard[]>;

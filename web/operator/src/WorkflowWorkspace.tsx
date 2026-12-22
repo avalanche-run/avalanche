@@ -39,9 +39,8 @@ import {
   runCostLabel,
   runCostTitle,
   runSkipsNote,
+  STEP_TIME_TITLE,
   stepTimeLabel,
-  stepUsageTitle,
-  type RunStepUsage,
 } from "./model";
 import { RunLogPane, stateEntryStep } from "./RunLogPane";
 import { stepScopeLabel } from "./ScopeChip";
@@ -997,7 +996,6 @@ export function WorkflowWorkspaceSurface({
   const inspectorOpen =
     nodeInspectorOpen || (sendOpen && run !== undefined) || decisionStateOpen || statePanelOpen;
   const displayedRunId = run?.summary?.runId;
-  const hostStepUsage = useHostStepUsage(api, displayedRunId, run?.summary?.status);
   // The run timeline: one chronological list of the run's events, the same for
   // flow and machine runs, in the bottom pane beside Logs.
   const settled = runStatusValue === undefined ? undefined : !runLive;
@@ -1753,13 +1751,7 @@ export function WorkflowWorkspaceSurface({
   // The run list's summary moves with each finished agent step; the snapshot's may lag.
   const headerRunSummary = run?.summary && (state.runs[run.summary.runId] ?? run.summary);
   const headerRunCost = headerRunSummary?.cost;
-  // A host that charges for step time answers it with its price; else the summary's.
-  const headerStepUsage: RunStepUsage | undefined =
-    hostStepUsage && hostStepUsage.runId === displayedRunId
-      ? hostStepUsage.usage
-      : headerRunSummary?.stepMs
-        ? { stepMs: headerRunSummary.stepMs, provisional: false }
-        : undefined;
+  const headerStepMs = headerRunSummary?.stepMs;
   const rerunOfRunId = run?.summary?.rerunOfRunId;
   const retryLink = machineInstance?.retry_of ?? machineInstance?.retried_by;
   const runSkips = run?.summary?.skips;
@@ -1785,7 +1777,7 @@ export function WorkflowWorkspaceSurface({
       className={`avalanche-operator-ui avalanche-workspace flex min-h-0 min-w-0 flex-col ${className}`}
       style={{ height: "100%" }}
     >
-      {workflow && showFlowHeader && (!flowNamedByHost || returnTo || headerStepUsage || headerRunCost) && (
+      {workflow && showFlowHeader && (!flowNamedByHost || returnTo || headerStepMs || headerRunCost) && (
         <header className="workspace-flow-header flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 font-mono text-xs text-ink">
           {returnTo && (
             <button
@@ -1822,22 +1814,18 @@ export function WorkflowWorkspaceSurface({
               </span>
             </>
           )}
-          {headerStepUsage && (
+          {!!headerStepMs && (
             <span
               className="run-step-time-header ml-auto inline-flex items-center gap-1.5 whitespace-nowrap"
-              title={stepUsageTitle(headerStepUsage)}
+              title={STEP_TIME_TITLE}
             >
               <span className="text-secondary">Step time</span>
-              <strong className="font-semibold">
-                {stepTimeLabel(headerStepUsage.stepMs)}
-                {headerStepUsage.costUsd !== undefined && ` · $${headerStepUsage.costUsd}`}
-                {headerStepUsage.provisional && "+"}
-              </strong>
+              <strong className="font-semibold">{stepTimeLabel(headerStepMs)}</strong>
             </span>
           )}
           {headerRunCost && (
             <span
-              className={`run-cost-header ${headerStepUsage ? "" : "ml-auto"} inline-flex items-center gap-1.5 whitespace-nowrap`}
+              className={`run-cost-header ${headerStepMs ? "" : "ml-auto"} inline-flex items-center gap-1.5 whitespace-nowrap`}
               title={runCostTitle(headerRunCost, headerRunSummary?.childRunCount)}
             >
               <span className="text-secondary">Run cost</span>
@@ -2382,29 +2370,4 @@ function hookRunLabel(hook: HookRun | undefined): string {
 /** Whether the host kept the data a state entry was entered with, so it can be retried from. */
 function entryDataRecorded(entry: MachineStateEntry): boolean {
   return entry.data !== undefined || entry.data_recorded === true;
-}
-
-/** The displayed run's step usage from a host that prices it; read again as its status moves. */
-function useHostStepUsage(
-  api: OperatorApi,
-  runId: string | undefined,
-  status: string | undefined,
-): { runId: string; usage: RunStepUsage } | undefined {
-  const [answer, setAnswer] = useState<{ runId: string; usage: RunStepUsage }>();
-  useEffect(() => {
-    if (!api.runStepUsage || !runId) return;
-    let live = true;
-    api.runStepUsage(runId).then(
-      (usage) => {
-        if (live) setAnswer(usage ? { runId, usage } : undefined);
-      },
-      () => {
-        if (live) setAnswer(undefined); // not allowed or unavailable: no priced line
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, runId, status]);
-  return answer;
 }
