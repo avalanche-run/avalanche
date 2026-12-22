@@ -779,6 +779,15 @@ MIGRATIONS += (
             "ALTER TABLE schedules ADD COLUMN project TEXT NOT NULL DEFAULT ''",
         ),
     ),
+    Migration(
+        version=29,
+        name="run step time",
+        statements=(
+            # Its steps' running time in ms, added as each ends. Earlier runs read back 0.
+            "ALTER TABLE runs ADD COLUMN step_ms INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (step_ms >= 0)",
+        ),
+    ),
 )
 
 LATEST_SCHEMA_VERSION = MIGRATIONS[-1].version

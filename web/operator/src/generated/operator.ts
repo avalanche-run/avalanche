@@ -1608,6 +1608,14 @@ export interface RunSummaryV2 {
      * @generated from protobuf field: optional string project = 26
      */
     project?: string;
+    /**
+     * Its steps' running time in ms, every attempt and map item counted, waits and
+     * child runs excluded; unset while no step has ended. Hosts that charge for step
+     * time price it themselves.
+     *
+     * @generated from protobuf field: optional uint64 step_ms = 27
+     */
+    stepMs?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSkipsV2
@@ -8016,7 +8024,8 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
             { no: 23, name: "child_run_count", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
             { no: 24, name: "cost_usd", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
             { no: 25, name: "cost_partial", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 26, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 26, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 27, name: "step_ms", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ }
         ]);
     }
     create(value?: PartialMessage<RunSummaryV2>): RunSummaryV2 {
@@ -8122,6 +8131,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
                 case /* optional string project */ 26:
                     message.project = reader.string();
                     break;
+                case /* optional uint64 step_ms */ 27:
+                    message.stepMs = reader.uint64().toString();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8212,6 +8224,9 @@ class RunSummaryV2$Type extends MessageType<RunSummaryV2> {
         /* optional string project = 26; */
         if (message.project !== undefined)
             writer.tag(26, WireType.LengthDelimited).string(message.project);
+        /* optional uint64 step_ms = 27; */
+        if (message.stepMs !== undefined)
+            writer.tag(27, WireType.Varint).uint64(message.stepMs);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

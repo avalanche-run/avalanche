@@ -3087,6 +3087,7 @@ class GrpcStateProvider:
                     run.parent_run_id = change.summary.parent_run_id
                     run.child_run_count = change.summary.child_run_count
                     run.cost = change.summary.cost
+                    run.step_ms = change.summary.step_ms
                     self._run_revisions[change.run_id] = change.revision
             elif isinstance(change, NodeStatusChanged):
                 node = run.nodes.get(change.node_id)
@@ -3445,6 +3446,7 @@ def _run_from_created(operator_instance_id: str, created: RunCreated) -> RunStat
         child_run_count=summary.child_run_count,
         cost=summary.cost,
         project=summary.project,
+        step_ms=summary.step_ms,
     )
     run.nodes = {
         item.node_id: NodeState(

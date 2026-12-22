@@ -299,6 +299,7 @@ def run_summary_to_v2(summary) -> pb.RunSummaryV2:
         cost_usd=summary.cost.usd,
         cost_partial=summary.cost.partial or None,
         project=summary.project or None,
+        step_ms=summary.step_ms or None,
     )
     if summary.skips is not None:
         message.skips.CopyFrom(
@@ -1167,6 +1168,7 @@ def run_summary_from_v2(msg: pb.RunSummaryV2) -> RunSummary:
             partial=msg.cost_partial,
         ),
         project=msg.project,
+        step_ms=msg.step_ms,
     )
 
 

@@ -360,6 +360,8 @@ export interface RunSummaryMsg {
   childRunCount?: number;
   /** Model cost the run's agent invocations reported; absent when none reported usage. */
   cost?: RunCost;
+  /** Its steps' running time in ms, retries and map items included; absent while none ended. */
+  stepMs?: number;
   /** Steps skipped with a reason, map items aside; absent when none was. */
   skips?: RunSkips;
 }
@@ -380,6 +382,34 @@ export function runCostLabel(cost: RunCost): string {
   const usd = cost.usd ?? 0;
   const total = usd > 0 && usd < 0.0001 ? "<$0.0001" : `$${usd.toFixed(4)}`;
   return cost.usd === undefined ? "$?" : cost.partial ? `${total}+` : total;
+}
+
+/**
+ * A run's step time as its host counts it, and its price where the host charges
+ * for step time (Delta). The local operator has no price: step time only.
+ */
+export interface RunStepUsage {
+  stepMs: number;
+  /** The price of that step time in USD, such as `"0.12"`; absent when the host charges none. */
+  costUsd?: string;
+  /** The host may still add time to it (a step running, or an hour not closed yet). */
+  provisional: boolean;
+}
+
+/** Step time such as `45 s` or `12.3 min`. */
+export function stepTimeLabel(stepMs: number): string {
+  return stepMs < 60_000
+    ? `${Math.floor(stepMs / 1000)} s`
+    : `${(Math.floor(stepMs / 6_000) / 10).toFixed(1)} min`;
+}
+
+/** The step-time tooltip in the page header. */
+export function stepUsageTitle(usage: RunStepUsage): string {
+  return [
+    "Time this run's steps ran, retries and map items included, waits left out",
+    ...(usage.costUsd !== undefined ? [`platform usage $${usage.costUsd}`] : []),
+    ...(usage.provisional ? ["may still grow"] : []),
+  ].join("; ");
 }
 
 /** A run cost's tooltip, in the page header and the expanded runs pane. */

@@ -19,6 +19,12 @@
   released earlier records the decision but fails printing its receipt; upgrade
   the CLI. There, the answer to a hold on an uncertain step accepts an optional
   `note`.
+- Added: the run page header shows the run's step time beside its model cost:
+  how long its steps ran, with retries and map items included and waits left
+  out. The local operator stores it with the run (`step_ms` in the run
+  summary), so it survives a restart; runs made earlier show none. The state
+  database moves to version 29 on the first start, and an older Avalanche
+  refuses to open it afterwards.
 - Changed: `ava init` writes the flow paths to `avalanche.toml`
   (`flows = ["src"]`) instead of `[tool.avalanche].flow_targets` in
   `pyproject.toml`. Projects made earlier keep working as they are.

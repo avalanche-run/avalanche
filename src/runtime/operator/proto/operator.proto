@@ -678,6 +678,10 @@ message RunSummaryV2 {
   // The project the run's flow belongs to, as FlowInfoV2.project; unset for a run
   // recorded before runs stored one whose flow file could not be found.
   optional string project = 26;
+  // Its steps' running time in ms, every attempt and map item counted, waits and
+  // child runs excluded; unset while no step has ended. Hosts that charge for step
+  // time price it themselves.
+  optional uint64 step_ms = 27;
 }
 
 message RunSkipsV2 {

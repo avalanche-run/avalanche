@@ -514,6 +514,8 @@ class _SummaryReducer:
     wait_kinds: dict[str, str] = field(default_factory=dict)
     wait_owners: dict[str, int] = field(default_factory=dict)
     running_nodes: set[str] = field(default_factory=set)
+    # Nodes expanded into items: the items carry the step time, not the group.
+    groups: set[str] = field(default_factory=set)
     failure_node: str | None = None
 
 
@@ -2199,6 +2201,7 @@ class Operator:
             child_run_count=run.child_run_count,
             cost=run.cost,
             project=run.project,
+            step_ms=run.step_ms,
         )
 
     def saved_output_index(self, run_id: str) -> SavedOutputIndex | None:
@@ -4429,6 +4432,7 @@ class Operator:
                             reducer.wait_owners[owner] = previous + 1
                             if previous == 0 and owner in reducer.running_nodes:
                                 run.running_outside_wait -= 1
+                                run.stop_step_clock(run.nodes[owner], time.monotonic())
                         else:
                             kind = reducer.wait_kinds.pop(node_id)
                             counts[WAIT_KIND_SLOT[kind]] -= 1
@@ -4439,6 +4443,8 @@ class Operator:
                                 del reducer.wait_owners[owner]
                                 if owner in reducer.running_nodes:
                                     run.running_outside_wait += 1
+                                    if owner not in reducer.groups:
+                                        run.nodes[owner].clock_from = time.monotonic()
                         run.open_waits = (counts[0], counts[1], counts[2], counts[3], counts[4])
                         summary_changed = True
                         mutated = True
@@ -4450,6 +4456,8 @@ class Operator:
                             changed_node_ids = expand_run(run, expansion)
                         except ValueError as exc:
                             raise _CoordinatorProtocolError("invalid nodes expansion") from exc
+                        reducer.groups.add(expansion.parent)
+                        run.nodes[expansion.parent].clock_from = None
                         status_node_ids = ()
                         mutated = True
                     elif event_type == "node_reused":
@@ -4476,6 +4484,9 @@ class Operator:
                                 f"{_bounded_ascii(event['node_id'])}"
                             )
                         if run.status != RunStatus.CANCELLED:
+                            # The next attempt starts with its own node_started.
+                            run.stop_step_clock(node, event["timestamp"])
+                            summary_changed = True
                             node.retry = StepRetry(
                                 attempt=event["attempt"],
                                 max_attempts=event["max_attempts"],
@@ -4525,6 +4536,13 @@ class Operator:
                                 reducer.failure_node = None
                                 run.error_code = run.error_step = run.error_message = None
                             summary_changed = True
+                            if status != NodeStatus.RUNNING:
+                                run.stop_step_clock(node, event["timestamp"])
+                            elif not (
+                                node.node_id in reducer.groups
+                                or node.node_id in reducer.wait_owners
+                            ):
+                                node.clock_from = event["timestamp"]
                             node.status = status
                             if status == NodeStatus.SUCCESS and "saved_output" in event:
                                 saved_output = _saved_output_from_event(event)
@@ -5222,6 +5240,7 @@ class Operator:
         changed = []
         for node in run.nodes.values():
             if node.status in (NodeStatus.PENDING, NodeStatus.RUNNING):
+                run.stop_step_clock(node, time.monotonic())
                 node.status = NodeStatus.SKIPPED
                 changed.append(node.node_id)
         return tuple(changed)

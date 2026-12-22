@@ -35,7 +35,14 @@ import { Inspector } from "./Inspector";
 import { RerunDialog } from "./RerunDialog";
 import { canRerunRun, type RerunRequest } from "./rerun";
 import type { FlowInfoMsg, InputFileAttachment, RunSnapshotMsg } from "./model";
-import { runCostLabel, runCostTitle, runSkipsNote } from "./model";
+import {
+  runCostLabel,
+  runCostTitle,
+  runSkipsNote,
+  stepTimeLabel,
+  stepUsageTitle,
+  type RunStepUsage,
+} from "./model";
 import { RunLogPane, stateEntryStep } from "./RunLogPane";
 import { stepScopeLabel } from "./ScopeChip";
 import { RunControls, type RunsPaused } from "./RunControls";
@@ -976,6 +983,7 @@ export function WorkflowWorkspaceSurface({
   const inspectorOpen =
     nodeInspectorOpen || (sendOpen && run !== undefined) || decisionStateOpen || statePanelOpen;
   const displayedRunId = run?.summary?.runId;
+  const hostStepUsage = useHostStepUsage(api, displayedRunId, run?.summary?.status);
   // The run timeline: one chronological list of the run's events, the same for
   // flow and machine runs, in the bottom pane beside Logs.
   const settled = runStatusValue === undefined ? undefined : !runLive;
@@ -1731,6 +1739,13 @@ export function WorkflowWorkspaceSurface({
   // The run list's summary moves with each finished agent step; the snapshot's may lag.
   const headerRunSummary = run?.summary && (state.runs[run.summary.runId] ?? run.summary);
   const headerRunCost = headerRunSummary?.cost;
+  // A host that charges for step time answers it with its price; else the summary's.
+  const headerStepUsage: RunStepUsage | undefined =
+    hostStepUsage && hostStepUsage.runId === displayedRunId
+      ? hostStepUsage.usage
+      : headerRunSummary?.stepMs
+        ? { stepMs: headerRunSummary.stepMs, provisional: false }
+        : undefined;
   const rerunOfRunId = run?.summary?.rerunOfRunId;
   const retryLink = machineInstance?.retry_of ?? machineInstance?.retried_by;
   const runSkips = run?.summary?.skips;
@@ -1784,9 +1799,22 @@ export function WorkflowWorkspaceSurface({
           <span className="text-secondary">
             {machineSpec ? "States and transitions" : "Steps and dependencies"}
           </span>
+          {headerStepUsage && (
+            <span
+              className="run-step-time-header ml-auto inline-flex items-center gap-1.5 whitespace-nowrap"
+              title={stepUsageTitle(headerStepUsage)}
+            >
+              <span className="text-secondary">Step time</span>
+              <strong className="font-semibold">
+                {stepTimeLabel(headerStepUsage.stepMs)}
+                {headerStepUsage.costUsd !== undefined && ` · $${headerStepUsage.costUsd}`}
+                {headerStepUsage.provisional && "+"}
+              </strong>
+            </span>
+          )}
           {headerRunCost && (
             <span
-              className="run-cost-header ml-auto inline-flex items-center gap-1.5 whitespace-nowrap"
+              className={`run-cost-header ${headerStepUsage ? "" : "ml-auto"} inline-flex items-center gap-1.5 whitespace-nowrap`}
               title={runCostTitle(headerRunCost, headerRunSummary?.childRunCount)}
             >
               <span className="text-secondary">Run cost</span>
@@ -2318,4 +2346,29 @@ function hookRunLabel(hook: HookRun | undefined): string {
 /** Whether the host kept the data a state entry was entered with, so it can be retried from. */
 function entryDataRecorded(entry: MachineStateEntry): boolean {
   return entry.data !== undefined || entry.data_recorded === true;
+}
+
+/** The displayed run's step usage from a host that prices it; read again as its status moves. */
+function useHostStepUsage(
+  api: OperatorApi,
+  runId: string | undefined,
+  status: string | undefined,
+): { runId: string; usage: RunStepUsage } | undefined {
+  const [answer, setAnswer] = useState<{ runId: string; usage: RunStepUsage }>();
+  useEffect(() => {
+    if (!api.runStepUsage || !runId) return;
+    let live = true;
+    api.runStepUsage(runId).then(
+      (usage) => {
+        if (live) setAnswer(usage ? { runId, usage } : undefined);
+      },
+      () => {
+        if (live) setAnswer(undefined); // not allowed or unavailable: no priced line
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, runId, status]);
+  return answer;
 }

@@ -319,6 +319,9 @@ class NodeState:
     error_code: str | None = None
     # Set from a step's first retry on; unset while it is on its first attempt.
     retry: StepRetry | None = None
+    # Since when its time counts toward the run's step_ms; unset while it does not
+    # run, waits or is a map group. In memory only.
+    clock_from: float | None = None
 
     @property
     def elapsed(self) -> float | None:
@@ -411,11 +414,20 @@ class RunState:
     child_run_count: int = 0
     # Model cost its agent invocations reported, added as each finishes; stored.
     cost: RunCost = RunCost()
+    # Its steps' running time in ms, every attempt and map item counted, waits left
+    # out; added as each stops (stop_step_clock); stored.
+    step_ms: int = 0
     # Steps skipped with a reason (ava.skip or an upstream skip), map items aside.
     skips: RunSkips | None = None
     # The steps counted in skips: a step skipped again (a resumed run re-runs it)
     # counts once.
     skipped_steps: set[str] = field(default_factory=set, repr=False, compare=False)
+
+    def stop_step_clock(self, node: NodeState, at: float) -> None:
+        """Add a step's running time up to ``at`` when it ends, retries, waits or is cut."""
+        if node.clock_from is not None:
+            self.step_ms += max(0, round((at - node.clock_from) * 1000))
+            node.clock_from = None
 
     def note_skip(self, node: NodeState) -> None:
         """Count a step that just ended skipped with a reason."""
@@ -578,6 +590,9 @@ class RunSummary:
     cost: RunCost = RunCost()
     # The project the run's flow belongs to; empty when it is not known.
     project: str = ""
+    # Its steps' running time in ms, every attempt and map item counted, waits and
+    # child runs excluded.
+    step_ms: int = 0
 
 
 @dataclass(frozen=True)
