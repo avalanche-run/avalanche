@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from avalanche.directory import safe_relative_path
-from avalanche.local_workspaces import LocalWorkspaceStore
+from avalanche.local_workspaces import LocalWorkspaceStore, WorkspaceRecord
 from avalanche.references import RUN_DIRECTORY_FOLDER, local_workspace_root, store_token
 from avalanche.workspace import SLUG_PATTERN, WorkspaceNotFound, validate_slug
 
@@ -37,6 +37,8 @@ class WorkspaceItem(BaseModel):
     slug: str
     head_version: int
     created_at: str
+    expire_after_seconds: int | None = None
+    expires_at: str | None = None
 
 
 class WorkspaceVersionItem(BaseModel):
@@ -96,6 +98,16 @@ def _store() -> LocalWorkspaceStore:
     return LocalWorkspaceStore()
 
 
+def _item(record: WorkspaceRecord) -> WorkspaceItem:
+    return WorkspaceItem(
+        slug=record.slug,
+        head_version=record.head_version,
+        created_at=record.created_at,
+        expire_after_seconds=record.expire_after_seconds,
+        expires_at=record.expires_at,
+    )
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -115,17 +127,11 @@ def create_workspace_router() -> APIRouter:
     def list_workspaces(
         prefix: Annotated[str, Query(max_length=64)] = "",
     ) -> WorkspaceList:
-        return WorkspaceList(
-            workspaces=[
-                WorkspaceItem(slug=w.slug, head_version=w.head_version, created_at=w.created_at)
-                for w in _store().list_workspaces(prefix)
-            ]
-        )
+        return WorkspaceList(workspaces=[_item(w) for w in _store().list_workspaces(prefix)])
 
     @router.get("/v1/workspaces/{slug}", summary="Get a workspace")
     def get_workspace(slug: str) -> WorkspaceItem:
-        w = _store().get(validate_slug(slug))
-        return WorkspaceItem(slug=w.slug, head_version=w.head_version, created_at=w.created_at)
+        return _item(_store().get(validate_slug(slug)))
 
     @router.delete("/v1/workspaces/{slug}", status_code=204, summary="Delete a workspace")
     def delete_workspace(slug: str) -> None:

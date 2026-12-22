@@ -4030,7 +4030,7 @@ class Operator:
         self._table_cleanup_thread.start()
 
     def _table_cleanup_loop(self) -> None:
-        """Sweep replaced table files and deleted workspaces' files until close.
+        """Sweep table files, expired workspaces and deleted ones' files until close.
 
         Runs now and every ten minutes.
 
@@ -4049,7 +4049,10 @@ class Operator:
             except Exception:
                 logger.exception("Table cleanup sweep failed; the next sweep retries")
             try:
-                removed = LocalWorkspaceStore().sweep(time.time())
+                workspaces = LocalWorkspaceStore()
+                if expired := workspaces.expire(time.time()):
+                    logger.info("Deleted %d expired workspaces", len(expired))
+                removed = workspaces.sweep(time.time())
                 if removed:
                     logger.info("Workspace cleanup deleted %d unused files", removed)
             except Exception:

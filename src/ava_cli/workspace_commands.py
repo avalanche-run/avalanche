@@ -102,11 +102,24 @@ def _list(args: argparse.Namespace) -> int:
     def run(args):
         rows = _store(args).list_workspaces(args.prefix or "")
         if args.json:
-            _print_json([{"slug": w.slug, "head_version": w.head_version} for w in rows])
+            _print_json(
+                [
+                    {
+                        "slug": w.slug,
+                        "head_version": w.head_version,
+                        "expire_after_seconds": w.expire_after_seconds,
+                        "expires_at": w.expires_at,
+                    }
+                    for w in rows
+                ]
+            )
         else:
             _print_rows(
-                ("SLUG", "HEAD", "CREATED"),
-                [(w.slug, str(w.head_version), w.created_at) for w in rows],
+                ("SLUG", "HEAD", "CREATED", "EXPIRES"),
+                [
+                    (w.slug, str(w.head_version), w.created_at, w.expires_at or "-")
+                    for w in rows
+                ],
             )
         return 0
 

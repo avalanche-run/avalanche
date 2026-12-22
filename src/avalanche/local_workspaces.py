@@ -58,7 +58,9 @@ WORKSPACES_FOLDER = "workspaces"
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS workspaces (
     slug TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    expire_after_seconds INTEGER,
+    used_at REAL
 );
 CREATE TABLE IF NOT EXISTS workspace_versions (
     slug TEXT NOT NULL REFERENCES workspaces(slug),
@@ -104,6 +106,15 @@ class WorkspaceRecord:
     slug: str
     created_at: str
     head_version: int
+    expire_after_seconds: int | None = None
+    used_at: float | None = None
+
+    @property
+    def expires_at(self) -> str | None:
+        """When it is deleted if nothing uses it before; ``None`` when it never is."""
+        if self.expire_after_seconds is None or self.used_at is None:
+            return None
+        return datetime.fromtimestamp(self.used_at + self.expire_after_seconds, UTC).isoformat()
 
 
 def _now() -> str:
@@ -143,6 +154,11 @@ class LocalWorkspaceStore:
             with closing(sqlite3.connect(self.root / "workspaces.sqlite", timeout=60)) as db:
                 db.execute("PRAGMA journal_mode=WAL")
                 db.executescript(_SCHEMA)
+                columns = {row[1] for row in db.execute("PRAGMA table_info(workspaces)")}
+                if "used_at" not in columns:  # a store from before expiry
+                    db.execute("ALTER TABLE workspaces ADD COLUMN expire_after_seconds INTEGER")
+                    db.execute("ALTER TABLE workspaces ADD COLUMN used_at REAL")
+                    db.commit()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -156,17 +172,19 @@ class LocalWorkspaceStore:
         """The workspaces whose slug starts with ``prefix``, in slug order."""
         with self._connect() as db:
             rows = db.execute(
-                "SELECT w.slug, w.created_at, MAX(v.version) FROM workspaces w "
+                "SELECT w.slug, w.created_at, MAX(v.version), "
+                "w.expire_after_seconds, w.used_at FROM workspaces w "
                 "JOIN workspace_versions v ON v.slug = w.slug "
                 "WHERE substr(w.slug, 1, ?) = ? GROUP BY w.slug ORDER BY w.slug",
                 (len(prefix), prefix),
             ).fetchall()
-        return [WorkspaceRecord(slug, created, head) for slug, created, head in rows]
+        return [WorkspaceRecord(*row) for row in rows]
 
     def find(self, slug: str) -> WorkspaceRecord | None:
         with self._connect() as db:
             row = db.execute(
-                "SELECT w.slug, w.created_at, MAX(v.version) FROM workspaces w "
+                "SELECT w.slug, w.created_at, MAX(v.version), "
+                "w.expire_after_seconds, w.used_at FROM workspaces w "
                 "JOIN workspace_versions v ON v.slug = w.slug "
                 "WHERE w.slug = ? GROUP BY w.slug",
                 (validate_slug(slug),),
@@ -230,7 +248,8 @@ class LocalWorkspaceStore:
         validate_slug(slug)
         with self._connect() as db:
             inserted = db.execute(
-                "INSERT OR IGNORE INTO workspaces VALUES (?, ?)", (slug, _now())
+                "INSERT OR IGNORE INTO workspaces (slug, created_at) VALUES (?, ?)",
+                (slug, _now()),
             ).rowcount
             if not inserted:
                 if exist_ok:
@@ -258,6 +277,39 @@ class LocalWorkspaceStore:
             if deleted:
                 db.execute("INSERT INTO workspace_deletions VALUES (?)", (time.time(),))
         return deleted
+
+    def use(self, slug: str, expire_after_seconds: int | None = None) -> None:
+        """Renew ``slug``'s expiry, after setting it (``0`` clears it) when given."""
+        with self._connect() as db:
+            if expire_after_seconds is None:
+                db.execute(
+                    "UPDATE workspaces SET used_at = ? "
+                    "WHERE slug = ? AND expire_after_seconds IS NOT NULL",
+                    (time.time(), slug),
+                )
+            else:
+                db.execute(
+                    "UPDATE workspaces SET used_at = ?, expire_after_seconds = ? "
+                    "WHERE slug = ?",
+                    (time.time(), expire_after_seconds or None, slug),
+                )
+
+    def expire(self, now: float) -> list[str]:
+        """Delete the workspaces unused for longer than their expiry; return their slugs."""
+        with self._connect() as db:
+            gone = [
+                slug
+                for (slug,) in db.execute(
+                    "DELETE FROM workspaces WHERE expire_after_seconds IS NOT NULL "
+                    "AND used_at + expire_after_seconds <= ? RETURNING slug",
+                    (now,),
+                ).fetchall()
+            ]
+            for slug in gone:
+                db.execute("DELETE FROM workspace_versions WHERE slug = ?", (slug,))
+            if gone:
+                db.execute("INSERT INTO workspace_deletions VALUES (?)", (now,))
+        return gone
 
     def sweep(self, now: float) -> int:
         """Remove file contents no version uses any more; return how many.
@@ -439,6 +491,7 @@ class _Mount:
     loaded: dict[str, tuple[int, int, StoredFile]]
     created_at: str | None
     """When the loaded workspace was created; ``None`` if this step creates it."""
+    expire_after_seconds: int | None = None
 
 
 @dataclass
@@ -449,12 +502,22 @@ class LocalWorkspaceAttempt:
     store: LocalWorkspaceStore | None = None
     mounts: dict[tuple[str, int | None], _Mount] = field(default_factory=dict)
 
-    def load(self, slug: str, version: int | None, *, create: bool) -> Workspace:
+    def load(
+        self,
+        slug: str,
+        version: int | None,
+        *,
+        create: bool,
+        expire_after_seconds: int | None = None,
+    ) -> Workspace:
         key = (slug, version)
-        if key in self.mounts:
-            return self.mounts[key].handle
         if self.store is None:
             self.store = LocalWorkspaceStore()
+        self.store.use(slug, expire_after_seconds)
+        if key in self.mounts:
+            if expire_after_seconds is not None:
+                self.mounts[key].expire_after_seconds = expire_after_seconds
+            return self.mounts[key].handle
         record = self.store.find(slug)
         head = None if record is None else record.head_version
         if head is None and not create:
@@ -475,7 +538,7 @@ class LocalWorkspaceAttempt:
         )
         handle = Workspace.bound(slug, loaded_version, folder, read_only=read_only)
         created_at = None if record is None else record.created_at
-        self.mounts[key] = _Mount(handle, folder, loaded, created_at)
+        self.mounts[key] = _Mount(handle, folder, loaded, created_at, expire_after_seconds)
         return handle
 
     def commit(self) -> list[tuple[str, int]]:
@@ -501,6 +564,8 @@ class LocalWorkspaceAttempt:
                 created_at=created_at,
                 created_by=self.created_by,
             )
+            # One created by this publish has no expiry yet, so set it here.
+            self.store.use(slug, mount.expire_after_seconds)
             published.append((slug, version))
         return published
 

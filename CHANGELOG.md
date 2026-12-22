@@ -5,6 +5,9 @@
 - Added: `ava.workspace_slug(*parts, prefix=...)` turns a key, such as an email or a
   customer id, into a valid workspace name for `ava.Workspace.load`. Keys that differ
   get different names. See [the guide](docs/api/workspaces.md#avaworkspace_slug).
+- Added: `ava.Workspace.load(..., expire_after=timedelta(days=90))` deletes a workspace
+  once nothing has loaded or saved it for that long. `"never"` clears it. Workspaces
+  without it are kept, as before. See [the guide](docs/api/workspaces.md#expiry).
 - Added: `ava workspaces delete NAME` and `ava workspaces delete --prefix PREFIX`
   delete workspaces with every version, after showing them and asking.
   `ava workspaces list --prefix PREFIX` lists the matching ones. The operator's REST

@@ -17,6 +17,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal, Protocol
 from uuid import UUID
@@ -164,14 +165,25 @@ class Workspace:
         return handle
 
     @classmethod
-    def load(cls, slug: str, *, version: int | None = None, create: bool = False) -> Workspace:
+    def load(
+        cls,
+        slug: str,
+        *,
+        version: int | None = None,
+        create: bool = False,
+        expire_after: timedelta | Literal["never"] | None = None,
+    ) -> Workspace:
         """Load the workspace ``slug`` inside step code.
 
         Loads the latest version, or ``version`` pinned read-only. The step's
         changes publish the next version when it succeeds. An unknown slug raises
         ``WorkspaceNotFound`` unless ``create=True``.
+
+        ``expire_after`` deletes the workspace once nothing has loaded or saved it
+        for that long. It is kept with the workspace: a load without it leaves it as
+        it is, and ``"never"`` clears it.
         """
-        return load_workspace(slug, version=version, create=create)
+        return load_workspace(slug, version=version, create=create, expire_after=expire_after)
 
     @property
     def path(self) -> Path:
@@ -260,11 +272,20 @@ def refuse_workspace_value(value: object, where: str, _depth: int = 0) -> None:
 class WorkspaceHost(Protocol):
     """What a host provides so steps can load workspaces."""
 
-    def load(self, slug: str, version: int | None, *, create: bool) -> Workspace:
+    def load(
+        self,
+        slug: str,
+        version: int | None,
+        *,
+        create: bool,
+        expire_after_seconds: int | None = None,
+    ) -> Workspace:
         """Mount ``version`` (latest when ``None``) for this attempt and return it bound.
 
         ``create`` makes an unknown slug load as an empty version 0 that is
         created on first publish. Raises :class:`WorkspaceNotFound` otherwise.
+        ``expire_after_seconds`` sets the workspace's expiry, ``0`` clears it and
+        ``None`` leaves it; every load and publish renews it.
         """
         ...
 
@@ -295,13 +316,43 @@ def workspace_host(host: WorkspaceHost) -> Iterator[WorkspaceHost]:
         _host.reset(token)
 
 
-def load_workspace(slug: str, *, version: int | None = None, create: bool = False) -> Workspace:
+MIN_EXPIRY_SECONDS = 60
+MAX_EXPIRY_SECONDS = 10 * 366 * 86400
+
+
+def expiry_seconds(expire_after: timedelta | Literal["never"] | None) -> int | None:
+    """``expire_after`` in whole seconds; ``0`` for ``"never"``, ``None`` when not given."""
+    if expire_after is None:
+        return None
+    if expire_after == "never":
+        return 0
+    if not isinstance(expire_after, timedelta):
+        raise TypeError('expire_after must be a datetime.timedelta or "never"')
+    seconds = int(expire_after.total_seconds())
+    if not MIN_EXPIRY_SECONDS <= seconds <= MAX_EXPIRY_SECONDS:
+        raise ValueError("expire_after must be between 1 minute and 10 years")
+    return seconds
+
+
+def load_workspace(
+    slug: str,
+    *,
+    version: int | None = None,
+    create: bool = False,
+    expire_after: timedelta | Literal["never"] | None = None,
+) -> Workspace:
     validate_slug(slug)
     if version is not None and (type(version) is not int or version < 0):
         raise ValueError("Workspace version must be a non-negative integer")
     if version is not None and create:
         raise ValueError("create=True cannot be combined with a pinned version")
-    return current_workspace_host().load(slug, version, create=create)
+    if version is not None and expire_after is not None:
+        raise ValueError("expire_after cannot be combined with a pinned version")
+    expiry = expiry_seconds(expire_after)
+    host = current_workspace_host()
+    if expiry is None:
+        return host.load(slug, version, create=create)
+    return host.load(slug, version, create=create, expire_after_seconds=expiry)
 
 
 # --- Host-neutral merge (same rules and reasons as Delta's ``_merge_trees``) ---

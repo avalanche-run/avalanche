@@ -22,7 +22,13 @@ def remember(note: str) -> int:
 ## `ava.Workspace.load`
 
 ```python
-ava.Workspace.load(slug: str, *, version: int | None = None, create: bool = False) -> ava.Workspace
+ava.Workspace.load(
+    slug: str,
+    *,
+    version: int | None = None,
+    create: bool = False,
+    expire_after: timedelta | Literal["never"] | None = None,
+) -> ava.Workspace
 ```
 
 Call it inside step code only.
@@ -32,6 +38,7 @@ Call it inside step code only.
 | `slug` | The workspace name: lowercase letters, digits, `-` and `_`, starting with a letter, at most 64 characters. Another name raises `ValueError`. |
 | `version` | Load this version read-only. Omitted: load the latest version for writing. |
 | `create` | Create the workspace (version 0, empty) if it does not exist. Cannot be combined with `version`. |
+| `expire_after` | Delete the workspace once nothing has loaded or saved it for this long. See [Expiry](#expiry). Cannot be combined with `version`. |
 
 The returned handle has:
 
@@ -155,6 +162,32 @@ options. The API has `GET /v1/orgs/{org}/workspaces?prefix=`,
 of a deleted workspace is free again within about a minute, not at once. Until then
 creating it answers `409 workspace_deleting`, and a step that loads it with
 `create=True` waits.
+
+## Expiry
+
+A flow that keeps a workspace per customer or ticket can have the unused ones
+deleted:
+
+```python
+from datetime import timedelta
+
+memory = ava.Workspace.load(slug, create=True, expire_after=timedelta(days=90))
+```
+
+- Every load and every save starts the period again. Nothing is deleted before the
+  whole period has passed without either. Listing or downloading does not count.
+- The setting is kept with the workspace. A load without `expire_after` leaves it as
+  it is, another value replaces it, and `expire_after="never"` clears it. A
+  workspace that never had one is never deleted.
+- An expired workspace is deleted with every version, as `workspaces delete` does.
+  Loading its name with `create=True` starts a new, empty one.
+- Use a period longer than your longest step. A step that holds a workspace past
+  its period cannot save into it, and its attempt fails with `workspace_not_found`.
+- The shortest period is 1 minute, the longest 10 years. Deletion follows within about
+  ten minutes locally. On Delta it follows within a minute plus a tenth of the
+  period, at most an hour.
+
+`ava workspaces list` shows when each workspace expires.
 
 ## Inspecting workspaces
 
