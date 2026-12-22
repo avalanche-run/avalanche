@@ -53,7 +53,9 @@ Its result is a `list` of answers in item order. Each item is answered at `<slug
 ### The outcome type
 
 Subclass `ava.Event` and add fields. Use `Literal` for choices so the form offers exactly those
-values, and plain typed fields for anything the person types.
+values, and plain typed fields for anything the person types. When the type has one field and
+that field has choices (a `Literal`, an `Enum` or a `bool`), the web UI shows the choices as
+buttons and one click answers: use this for a control that only moves the process forward or back.
 
 ```python
 class RefundReview(ava.Event):
@@ -74,7 +76,7 @@ add a field for it to that type (required, or optional with a default).
 
 | From | How |
 |---|---|
-| Web UI | Open the run, select the decision, fill the form, submit. |
+| Web UI | Open the run, select the decision, fill the form, submit; or click the choice when the answer is only a choice. |
 | CLI | `ava run decide RUN_ID ADDRESS 'JSON' --idempotency-key ID [--connect HOST:PORT]` |
 | REST | `POST /api/v1/runs/{run_id}/decisions/{address}` with header `Idempotency-Key: ID` and body `{"outcome": {...}}` |
 

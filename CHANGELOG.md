@@ -86,6 +86,10 @@
   `create_topic >> write_greeting >> print_greeting`, so a new project runs without
   a model or an API key. The generated `README.md` shows how to add an agent step
   and lists the runtimes and their credentials. Existing projects are unchanged.
+- Changed: when a decision's answer type has one field and that field has
+  choices (a `Literal`, an `Enum` or a `bool`), the web UI shows the choices as
+  buttons and one click answers. A form with other fields now offers an `Enum`
+  or `bool` field as a list of its choices too.
 - Changed (breaking): on Avalanche Cloud a decision is answered with its outcome
   alone. The decide request, the receipt and the run history no longer carry a
   reason, and `delta runs decide` no longer takes `--reason`. A `delta` CLI

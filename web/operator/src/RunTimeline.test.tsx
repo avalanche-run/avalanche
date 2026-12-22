@@ -538,8 +538,11 @@ describe("run timeline in the bottom pane", () => {
     const artifact = await screen.findByRole("region", { name: "Reviewed artifact" });
     expect(artifact).toHaveTextContent('"diff": "+ fix lint"');
     expect(artifact).toHaveTextContent('"files": 2');
-    fireEvent.change(screen.getByLabelText("kind"), { target: { value: '"approve"' } });
-    fireEvent.click(screen.getByRole("button", { name: "Submit decision" }));
+    // The answer is only the verdict: each choice is a button, and one click answers.
+    const verdict = screen.getByRole("group", { name: "kind" });
+    expect(screen.queryByRole("button", { name: "Submit decision" })).toBeNull();
+    expect(within(verdict).getByRole("button", { name: "reject" })).toBeEnabled();
+    fireEvent.click(within(verdict).getByRole("button", { name: "approve" }));
     await waitFor(() =>
       expect(submitDecision).toHaveBeenCalledWith(
         "run-m",

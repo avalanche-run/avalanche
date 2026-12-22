@@ -54,28 +54,50 @@ export function decisionSpec(raw: unknown): DecisionSpec | undefined {
 }
 
 /**
- * What a person picks: the outcome's first required enum field (its options, such as
- * approve / request changes), and the other fields they may add ("feedback").
+ * The values a field lets a person pick from: an enum's (its own, or a local `$ref`
+ * to one, as a Python Enum is spelled) or a boolean's. Undefined: a free field.
+ */
+export function fieldChoices(schema: JsonSchema, property: unknown): JsonValue[] | undefined {
+  if (!isRecord(property)) return undefined;
+  const ref =
+    typeof property.$ref === "string"
+      ? /^#\/\$defs\/(.+)$/.exec(property.$ref)?.[1]
+      : undefined;
+  const target =
+    ref === undefined ? property : isRecord(schema.$defs) ? schema.$defs[ref] : undefined;
+  if (!isRecord(target)) return undefined;
+  if (Array.isArray(target.enum)) return target.enum as JsonValue[];
+  return target.type === "boolean" ? [true, false] : undefined;
+}
+
+/** A choice as the page words it: a string as is, any other value as JSON. */
+export function choiceText(value: JsonValue): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+/**
+ * What a person picks: the outcome's first required field with choices (its options,
+ * such as approve / request changes), and the other fields they may add ("feedback").
+ * `values` are the options as the answer carries them.
  */
 export function decisionChoices(schema: JsonSchema): {
   field?: string;
   options: string[];
+  values: JsonValue[];
   extras: string[];
 } {
   const properties = schema.properties ?? {};
   const required = schema.required ?? [];
-  const enums = Object.entries(properties).filter(
-    ([, property]) => isRecord(property) && Array.isArray(property.enum),
-  );
-  const [field, property] =
-    enums.find(([name]) => required.includes(name)) ?? enums[0] ?? ([] as never[]);
-  const options =
-    field && isRecord(property) && Array.isArray(property.enum)
-      ? property.enum.map((option) => String(option))
-      : [];
+  const choices = Object.entries(properties).flatMap(([name, property]) => {
+    const values = fieldChoices(schema, property);
+    return values ? [[name, values] as const] : [];
+  });
+  const [field, values = []] =
+    choices.find(([name]) => required.includes(name)) ?? choices[0] ?? ([] as never[]);
   return {
     ...(field ? { field } : {}),
-    options,
+    options: values.map(choiceText),
+    values,
     extras: Object.keys(properties).filter((name) => name !== field),
   };
 }
@@ -199,13 +221,11 @@ export function outcomeSummary(
   field: string | undefined,
 ): { choice?: string; extras: [string, string][] } {
   if (!outcome) return { extras: [] };
-  const text = (value: JsonValue) =>
-    typeof value === "string" ? value : JSON.stringify(value);
   return {
-    ...(field && outcome[field] != null ? { choice: text(outcome[field]) } : {}),
+    ...(field && outcome[field] != null ? { choice: choiceText(outcome[field]) } : {}),
     extras: Object.entries(outcome)
       .filter(([name, value]) => name !== field && value !== "" && value != null)
-      .map(([name, value]) => [name, text(value)]),
+      .map(([name, value]) => [name, choiceText(value)]),
   };
 }
 

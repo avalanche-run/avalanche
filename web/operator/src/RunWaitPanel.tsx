@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { choiceText, decisionChoices, fieldChoices } from "./decisionGate";
 import type { JsonSchema, JsonValue, Schema } from "./stepInterface";
 
 export interface WaitCard {
@@ -54,7 +55,8 @@ export function JsonBlock({ label, value }: { label: string; value: JsonValue })
 /**
  * Answers a pending decision wait, showing the artifact under review first (never
  * answered blind). Uses the pinned server schema and server-side validation, never
- * a payload reviewer ID; the idempotency key is kept for retries.
+ * a payload reviewer ID; the idempotency key is kept for retries. When the answer is
+ * only a verdict (one field, with choices), each choice is a button that answers.
  */
 export function DecisionForm({
   card,
@@ -77,11 +79,22 @@ export function DecisionForm({
   const fields = Object.entries(properties).sort(
     ([a], [b]) => Number(required.includes(b)) - Number(required.includes(a)),
   );
-  async function decide(event: React.FormEvent) {
-    event.preventDefault();
+  const verdict = decisionChoices(card.schema);
+  const verdictOnly = fields.length === 1 && verdict.field !== undefined;
+  async function send(outcome: () => Record<string, unknown>) {
     setBusy(true);
     setError("");
     try {
+      await submit(outcome(), key);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Decision could not be accepted");
+    } finally {
+      setBusy(false);
+    }
+  }
+  function decide(event: React.FormEvent) {
+    event.preventDefault();
+    void send(() => {
       const outcome: Record<string, unknown> = {};
       for (const [name, raw] of Object.entries(values)) {
         // An optional field left empty is not part of the answer.
@@ -92,24 +105,54 @@ export function DecisionForm({
             ? raw
             : JSON.parse(raw);
       }
-      await submit(outcome, key);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Decision could not be accepted");
-    } finally {
-      setBusy(false);
-    }
+      return outcome;
+    });
+  }
+  const artifact = card.show !== null && card.show !== undefined && (
+    <JsonBlock label="Reviewed artifact" value={card.show} />
+  );
+  const refused = error && (
+    <p role="alert" className="m-0 text-[10px] text-cancel-ink">
+      {error}
+    </p>
+  );
+  if (verdictOnly) {
+    const name = verdict.field!;
+    const schema = properties[name];
+    const title = (typeof schema === "boolean" ? undefined : schema.title) ?? name;
+    return (
+      <div className="grid max-w-xl gap-2.5 pt-1">
+        {artifact}
+        <div role="group" aria-label={name} className="grid gap-1.5">
+          <span className="text-[10px] font-medium text-ink">{title}</span>
+          <div className="flex flex-wrap gap-2">
+            {verdict.values.map((choice) => (
+              <button
+                key={JSON.stringify(choice)}
+                type="button"
+                className="cursor-pointer rounded border border-acid bg-panel px-3 py-1.5 text-[10px] font-medium text-ink hover:bg-acid hover:text-panel disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={busy}
+                onClick={() => void send(() => ({ [name]: choice }))}
+              >
+                {choice === true ? "Yes" : choice === false ? "No" : choiceText(choice)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {refused}
+      </div>
+    );
   }
   return (
-    <form onSubmit={(event) => void decide(event)} className="grid max-w-xl gap-2.5 pt-1">
-      {card.show !== null && card.show !== undefined && (
-        <JsonBlock label="Reviewed artifact" value={card.show} />
-      )}
+    <form onSubmit={decide} className="grid max-w-xl gap-2.5 pt-1">
+      {artifact}
       {fields.map(([name, schema]) => {
         const field = typeof schema === "boolean" ? undefined : schema;
+        const choices = fieldChoices(card.schema, schema);
         return (
           <label key={name} className="grid gap-1 text-[10px] font-medium text-ink">
             {field?.title ?? name}
-            {field?.enum ? (
+            {choices ? (
               <select
                 aria-label={name}
                 className="h-8 min-w-0 rounded border border-line bg-panel px-2 text-[10px] font-normal text-ink outline-acid placeholder:text-input-muted"
@@ -118,9 +161,9 @@ export function DecisionForm({
                 onChange={(event) => setValues({ ...values, [name]: event.target.value })}
               >
                 <option value="">Choose…</option>
-                {field.enum.map((choice) => (
+                {choices.map((choice) => (
                   <option key={JSON.stringify(choice)} value={JSON.stringify(choice)}>
-                    {typeof choice === "string" ? choice : JSON.stringify(choice)}
+                    {choiceText(choice)}
                   </option>
                 ))}
               </select>
@@ -144,11 +187,7 @@ export function DecisionForm({
       >
         {busy ? "Submitting…" : "Submit decision"}
       </button>
-      {error && (
-        <p role="alert" className="m-0 text-[10px] text-cancel-ink">
-          {error}
-        </p>
-      )}
+      {refused}
     </form>
   );
 }
