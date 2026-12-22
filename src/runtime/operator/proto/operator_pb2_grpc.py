@@ -5,7 +5,7 @@ import warnings
 
 from . import operator_pb2 as operator__pb2
 
-GRPC_GENERATED_VERSION = '1.78.0'
+GRPC_GENERATED_VERSION = '1.75.1'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -18,7 +18,7 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + ' but the generated code in operator_pb2_grpc.py depends on'
+        + f' but the generated code in operator_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
@@ -215,6 +215,36 @@ class OperatorServiceV2Stub(object):
                 '/avalanche.operator.OperatorServiceV2/WatchRunStatus',
                 request_serializer=operator__pb2.WatchRunStatusRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.RunStatusEnvelopeV2.FromString,
+                _registered_method=True)
+        self.GetCloudAccount = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/GetCloudAccount',
+                request_serializer=operator__pb2.GetCloudAccountRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudAccountV2.FromString,
+                _registered_method=True)
+        self.StartCloudSignIn = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/StartCloudSignIn',
+                request_serializer=operator__pb2.StartCloudSignInRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudSignInV2.FromString,
+                _registered_method=True)
+        self.GetCloudSignIn = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/GetCloudSignIn',
+                request_serializer=operator__pb2.GetCloudSignInRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudSignInV2.FromString,
+                _registered_method=True)
+        self.SignOutCloud = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/SignOutCloud',
+                request_serializer=operator__pb2.SignOutCloudRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudAccountV2.FromString,
+                _registered_method=True)
+        self.ListCloudProjects = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/ListCloudProjects',
+                request_serializer=operator__pb2.ListCloudProjectsRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudProjectListV2.FromString,
+                _registered_method=True)
+        self.LinkCloudProject = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/LinkCloudProject',
+                request_serializer=operator__pb2.LinkCloudProjectRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudProjectV2.FromString,
                 _registered_method=True)
 
 
@@ -473,6 +503,50 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetCloudAccount(self, request, context):
+        """The cloud account, served by an installed plug-in. Without one GetCloudAccount
+        answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
+        call ever carries a credential.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartCloudSignIn(self, request, context):
+        """Start a browser sign-in. The caller opens the page on the operator's machine.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetCloudSignIn(self, request, context):
+        """How far a sign-in is, after waiting up to wait_seconds for it to end.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SignOutCloud(self, request, context):
+        """Remove the stored sign-in. Signing out twice succeeds.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListCloudProjects(self, request, context):
+        """The cloud projects a local project can be linked to.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def LinkCloudProject(self, request, context):
+        """Link a local project to a cloud project, creating that one when none is given.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_OperatorServiceV2Servicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -645,6 +719,36 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.WatchRunStatus,
                     request_deserializer=operator__pb2.WatchRunStatusRequestV2.FromString,
                     response_serializer=operator__pb2.RunStatusEnvelopeV2.SerializeToString,
+            ),
+            'GetCloudAccount': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetCloudAccount,
+                    request_deserializer=operator__pb2.GetCloudAccountRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudAccountV2.SerializeToString,
+            ),
+            'StartCloudSignIn': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartCloudSignIn,
+                    request_deserializer=operator__pb2.StartCloudSignInRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudSignInV2.SerializeToString,
+            ),
+            'GetCloudSignIn': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetCloudSignIn,
+                    request_deserializer=operator__pb2.GetCloudSignInRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudSignInV2.SerializeToString,
+            ),
+            'SignOutCloud': grpc.unary_unary_rpc_method_handler(
+                    servicer.SignOutCloud,
+                    request_deserializer=operator__pb2.SignOutCloudRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudAccountV2.SerializeToString,
+            ),
+            'ListCloudProjects': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListCloudProjects,
+                    request_deserializer=operator__pb2.ListCloudProjectsRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudProjectListV2.SerializeToString,
+            ),
+            'LinkCloudProject': grpc.unary_unary_rpc_method_handler(
+                    servicer.LinkCloudProject,
+                    request_deserializer=operator__pb2.LinkCloudProjectRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudProjectV2.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -1577,6 +1681,168 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/WatchRunStatus',
             operator__pb2.WatchRunStatusRequestV2.SerializeToString,
             operator__pb2.RunStatusEnvelopeV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetCloudAccount(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/GetCloudAccount',
+            operator__pb2.GetCloudAccountRequestV2.SerializeToString,
+            operator__pb2.CloudAccountV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartCloudSignIn(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/StartCloudSignIn',
+            operator__pb2.StartCloudSignInRequestV2.SerializeToString,
+            operator__pb2.CloudSignInV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetCloudSignIn(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/GetCloudSignIn',
+            operator__pb2.GetCloudSignInRequestV2.SerializeToString,
+            operator__pb2.CloudSignInV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SignOutCloud(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/SignOutCloud',
+            operator__pb2.SignOutCloudRequestV2.SerializeToString,
+            operator__pb2.CloudAccountV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListCloudProjects(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/ListCloudProjects',
+            operator__pb2.ListCloudProjectsRequestV2.SerializeToString,
+            operator__pb2.CloudProjectListV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def LinkCloudProject(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/LinkCloudProject',
+            operator__pb2.LinkCloudProjectRequestV2.SerializeToString,
+            operator__pb2.CloudProjectV2.FromString,
             options,
             channel_credentials,
             insecure,

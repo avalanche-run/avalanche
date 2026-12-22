@@ -4,6 +4,16 @@
 import type { RpcTransport } from "@protobuf-ts/runtime-rpc";
 import type { ServiceInfo } from "@protobuf-ts/runtime-rpc";
 import { OperatorServiceV2 } from "./operator";
+import type { CloudProjectV2 } from "./operator";
+import type { LinkCloudProjectRequestV2 } from "./operator";
+import type { CloudProjectListV2 } from "./operator";
+import type { ListCloudProjectsRequestV2 } from "./operator";
+import type { SignOutCloudRequestV2 } from "./operator";
+import type { GetCloudSignInRequestV2 } from "./operator";
+import type { CloudSignInV2 } from "./operator";
+import type { StartCloudSignInRequestV2 } from "./operator";
+import type { CloudAccountV2 } from "./operator";
+import type { GetCloudAccountRequestV2 } from "./operator";
 import type { RunStatusEnvelopeV2 } from "./operator";
 import type { WatchRunStatusRequestV2 } from "./operator";
 import type { ReadRunOutputArtifactRequestV2 } from "./operator";
@@ -279,6 +289,44 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: WatchRunStatus
      */
     watchRunStatus(input: WatchRunStatusRequestV2, options?: RpcOptions): ServerStreamingCall<WatchRunStatusRequestV2, RunStatusEnvelopeV2>;
+    /**
+     * The cloud account, served by an installed plug-in. Without one GetCloudAccount
+     * answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
+     * call ever carries a credential.
+     *
+     * @generated from protobuf rpc: GetCloudAccount
+     */
+    getCloudAccount(input: GetCloudAccountRequestV2, options?: RpcOptions): UnaryCall<GetCloudAccountRequestV2, CloudAccountV2>;
+    /**
+     * Start a browser sign-in. The caller opens the page on the operator's machine.
+     *
+     * @generated from protobuf rpc: StartCloudSignIn
+     */
+    startCloudSignIn(input: StartCloudSignInRequestV2, options?: RpcOptions): UnaryCall<StartCloudSignInRequestV2, CloudSignInV2>;
+    /**
+     * How far a sign-in is, after waiting up to wait_seconds for it to end.
+     *
+     * @generated from protobuf rpc: GetCloudSignIn
+     */
+    getCloudSignIn(input: GetCloudSignInRequestV2, options?: RpcOptions): UnaryCall<GetCloudSignInRequestV2, CloudSignInV2>;
+    /**
+     * Remove the stored sign-in. Signing out twice succeeds.
+     *
+     * @generated from protobuf rpc: SignOutCloud
+     */
+    signOutCloud(input: SignOutCloudRequestV2, options?: RpcOptions): UnaryCall<SignOutCloudRequestV2, CloudAccountV2>;
+    /**
+     * The cloud projects a local project can be linked to.
+     *
+     * @generated from protobuf rpc: ListCloudProjects
+     */
+    listCloudProjects(input: ListCloudProjectsRequestV2, options?: RpcOptions): UnaryCall<ListCloudProjectsRequestV2, CloudProjectListV2>;
+    /**
+     * Link a local project to a cloud project, creating that one when none is given.
+     *
+     * @generated from protobuf rpc: LinkCloudProject
+     */
+    linkCloudProject(input: LinkCloudProjectRequestV2, options?: RpcOptions): UnaryCall<LinkCloudProjectRequestV2, CloudProjectV2>;
 }
 // Breaking migration: the previous full-state run APIs are replaced by bounded
 // summary, snapshot, detail, and typed update APIs below. Remote operators and
@@ -592,5 +640,61 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
     watchRunStatus(input: WatchRunStatusRequestV2, options?: RpcOptions): ServerStreamingCall<WatchRunStatusRequestV2, RunStatusEnvelopeV2> {
         const method = this.methods[33], opt = this._transport.mergeOptions(options);
         return stackIntercept<WatchRunStatusRequestV2, RunStatusEnvelopeV2>("serverStreaming", this._transport, method, opt, input);
+    }
+    /**
+     * The cloud account, served by an installed plug-in. Without one GetCloudAccount
+     * answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
+     * call ever carries a credential.
+     *
+     * @generated from protobuf rpc: GetCloudAccount
+     */
+    getCloudAccount(input: GetCloudAccountRequestV2, options?: RpcOptions): UnaryCall<GetCloudAccountRequestV2, CloudAccountV2> {
+        const method = this.methods[34], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetCloudAccountRequestV2, CloudAccountV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * Start a browser sign-in. The caller opens the page on the operator's machine.
+     *
+     * @generated from protobuf rpc: StartCloudSignIn
+     */
+    startCloudSignIn(input: StartCloudSignInRequestV2, options?: RpcOptions): UnaryCall<StartCloudSignInRequestV2, CloudSignInV2> {
+        const method = this.methods[35], opt = this._transport.mergeOptions(options);
+        return stackIntercept<StartCloudSignInRequestV2, CloudSignInV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * How far a sign-in is, after waiting up to wait_seconds for it to end.
+     *
+     * @generated from protobuf rpc: GetCloudSignIn
+     */
+    getCloudSignIn(input: GetCloudSignInRequestV2, options?: RpcOptions): UnaryCall<GetCloudSignInRequestV2, CloudSignInV2> {
+        const method = this.methods[36], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetCloudSignInRequestV2, CloudSignInV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * Remove the stored sign-in. Signing out twice succeeds.
+     *
+     * @generated from protobuf rpc: SignOutCloud
+     */
+    signOutCloud(input: SignOutCloudRequestV2, options?: RpcOptions): UnaryCall<SignOutCloudRequestV2, CloudAccountV2> {
+        const method = this.methods[37], opt = this._transport.mergeOptions(options);
+        return stackIntercept<SignOutCloudRequestV2, CloudAccountV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * The cloud projects a local project can be linked to.
+     *
+     * @generated from protobuf rpc: ListCloudProjects
+     */
+    listCloudProjects(input: ListCloudProjectsRequestV2, options?: RpcOptions): UnaryCall<ListCloudProjectsRequestV2, CloudProjectListV2> {
+        const method = this.methods[38], opt = this._transport.mergeOptions(options);
+        return stackIntercept<ListCloudProjectsRequestV2, CloudProjectListV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * Link a local project to a cloud project, creating that one when none is given.
+     *
+     * @generated from protobuf rpc: LinkCloudProject
+     */
+    linkCloudProject(input: LinkCloudProjectRequestV2, options?: RpcOptions): UnaryCall<LinkCloudProjectRequestV2, CloudProjectV2> {
+        const method = this.methods[39], opt = this._transport.mergeOptions(options);
+        return stackIntercept<LinkCloudProjectRequestV2, CloudProjectV2>("unary", this._transport, method, opt, input);
     }
 }

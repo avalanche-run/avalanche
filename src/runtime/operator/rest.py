@@ -138,6 +138,21 @@ class _ActivityQuery(_PageQuery):
     order: Literal["forward", "newest_first"] = "forward"
 
 
+class _CloudSignInQuery(_Query):
+    wait_seconds: float = Field(default=0.0, ge=0.0, le=20.0)
+
+
+class _LinkCloudProject(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    project: str = Field(min_length=1, description="The local project, as named on its flows.")
+    cloud_project_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The cloud project; omitted creates one with the local project's name.",
+    )
+
+
 class _EvaluationsQuery(_Query):
     node_id: str = ""
 
@@ -630,6 +645,61 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
     @router.post("/v1/runs/{run_id}/machine/timers:fire-next")
     def fire_machine_timer(run_id: str) -> JsonValue:
         return machine_control(op="fire_next", run_id=run_id)
+
+    # Left out of the published API description until a plug-in fills the slot.
+    @router.get("/v1/cloud/account", include_in_schema=False)
+    def get_cloud_account(query: Annotated[_Query, Query()]) -> Response:
+        return _protobuf_response(
+            stub.GetCloudAccount(pb.GetCloudAccountRequestV2(), timeout=_RPC_TIMEOUT_SECONDS)
+        )
+
+    @router.post("/v1/cloud/sign-ins", status_code=201, include_in_schema=False)
+    def start_cloud_sign_in(query: Annotated[_Query, Query()]) -> Response:
+        return _protobuf_response(
+            stub.StartCloudSignIn(pb.StartCloudSignInRequestV2(), timeout=_RPC_TIMEOUT_SECONDS),
+            HTTPStatus.CREATED,
+        )
+
+    @router.get("/v1/cloud/sign-ins/{sign_in_id}", include_in_schema=False)
+    def get_cloud_sign_in(
+        sign_in_id: str, query: Annotated[_CloudSignInQuery, Query()]
+    ) -> Response:
+        return _protobuf_response(
+            stub.GetCloudSignIn(
+                pb.GetCloudSignInRequestV2(
+                    sign_in_id=sign_in_id, wait_seconds=query.wait_seconds
+                ),
+                timeout=_RPC_TIMEOUT_SECONDS,
+            )
+        )
+
+    @router.post("/v1/cloud/account:sign-out", include_in_schema=False)
+    def sign_out_cloud(query: Annotated[_Query, Query()]) -> Response:
+        return _protobuf_response(
+            stub.SignOutCloud(pb.SignOutCloudRequestV2(), timeout=_RPC_TIMEOUT_SECONDS)
+        )
+
+    @router.get("/v1/cloud/projects", include_in_schema=False)
+    def list_cloud_projects(query: Annotated[_Query, Query()]) -> Response:
+        return _protobuf_response(
+            stub.ListCloudProjects(
+                pb.ListCloudProjectsRequestV2(), timeout=_RPC_TIMEOUT_SECONDS
+            )
+        )
+
+    @router.post("/v1/cloud/links", status_code=201, include_in_schema=False)
+    def link_cloud_project(
+        payload: _LinkCloudProject, query: Annotated[_Query, Query()]
+    ) -> Response:
+        return _protobuf_response(
+            stub.LinkCloudProject(
+                pb.LinkCloudProjectRequestV2(
+                    project=payload.project, cloud_project_id=payload.cloud_project_id
+                ),
+                timeout=_RPC_TIMEOUT_SECONDS,
+            ),
+            HTTPStatus.CREATED,
+        )
 
     app.include_router(router)
     app.include_router(create_workspace_router())

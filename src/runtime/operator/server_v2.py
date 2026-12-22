@@ -13,7 +13,8 @@ import json
 import queue
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal
@@ -25,6 +26,11 @@ from ulid import ULID
 from avalanche._dataflow import DataflowError, DataflowNotFoundError, DataflowSpec
 from avalanche._frames import MAX_PREVIEW_ROWS, FrameRef
 from avalanche._tables import NotQuarantinedError, TableNotFoundError
+from avalanche.cloud_account import (
+    CloudAccountError,
+    CloudAccountUnavailableError,
+    UnknownCloudSignInError,
+)
 from avalanche.integrations.providers import (
     ProviderNotInstalledError,
     ProviderNotSignedInError,
@@ -36,6 +42,7 @@ from avalanche.reruns import RerunRefusedError
 from avalanche.run_input import RunInputInvalidError
 from avalanche.runtime import File, Rerun
 
+from .cloud_account import UnknownLocalProjectError
 from .convert_v2 import (
     DETAIL_URI_SCHEME,
     RERUN_MODES,
@@ -45,6 +52,9 @@ from .convert_v2 import (
     TRACE_URI_SCHEME,
     agent_event_activity_to_v2,
     classifier_event_activity_to_v2,
+    cloud_account_to_v2,
+    cloud_project_to_v2,
+    cloud_sign_in_to_v2,
     flow_list_to_v2,
     log_activity_to_v2,
     rerun_refusal_to_v2,
@@ -100,6 +110,19 @@ _ContinuationRegistryKey = tuple[
     str,
     str,
 ]
+
+
+@contextmanager
+def _cloud_account_errors(context: grpc.ServicerContext) -> Iterator[None]:
+    """Answer a failed cloud-account call with its message and the matching status."""
+    try:
+        yield
+    except (UnknownCloudSignInError, UnknownLocalProjectError) as exc:
+        context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
+    except CloudAccountUnavailableError as exc:
+        context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+    except CloudAccountError as exc:
+        context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
 
 
 @dataclass(frozen=True)
@@ -1228,6 +1251,37 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         except (UnknownIntegrationError, IntegrationIconError) as exc:
             context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
         return pb.IntegrationIconV2(media_type=icon.media_type, content=icon.content)
+
+    # ── Cloud account ─────────────────────────────────────
+
+    def GetCloudAccount(self, request, context):  # noqa: N802
+        with _cloud_account_errors(context):
+            return cloud_account_to_v2(self._op.cloud_account.status())
+
+    def StartCloudSignIn(self, request, context):  # noqa: N802
+        with _cloud_account_errors(context):
+            return cloud_sign_in_to_v2(self._op.cloud_account.start_sign_in())
+
+    def GetCloudSignIn(self, request, context):  # noqa: N802
+        wait_seconds = min(max(request.wait_seconds, 0.0), 30.0)
+        with _cloud_account_errors(context):
+            return cloud_sign_in_to_v2(
+                self._op.cloud_account.sign_in(request.sign_in_id, wait_seconds)
+            )
+
+    def SignOutCloud(self, request, context):  # noqa: N802
+        with _cloud_account_errors(context):
+            return cloud_account_to_v2(self._op.cloud_account.sign_out())
+
+    def ListCloudProjects(self, request, context):  # noqa: N802
+        with _cloud_account_errors(context):
+            projects = self._op.cloud_account.projects()
+            return pb.CloudProjectListV2(projects=map(cloud_project_to_v2, projects))
+
+    def LinkCloudProject(self, request, context):  # noqa: N802
+        project_id = request.cloud_project_id if request.HasField("cloud_project_id") else None
+        with _cloud_account_errors(context):
+            return cloud_project_to_v2(self._op.link_cloud_project(request.project, project_id))
 
     def _start_response(self, run_id: str) -> pb.StartRunResponseV2:
         with self._op._state_store.transaction() as connection:

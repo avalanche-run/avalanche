@@ -60,6 +60,7 @@ from avalanche.classifier.models import (
     ClassifierInvocation,
     NoulAnswer,
 )
+from avalanche.cloud_account import CloudProject
 from avalanche.evaluations import EvaluationDeclaration
 from avalanche.integrations import oauth
 from avalanche.integrations.accounts import (
@@ -91,6 +92,7 @@ from avalanche.step_interface import StepInterface
 
 from ._signals import shutdown_cleanup
 from .catalog_connections import resolve_catalog_connections
+from .cloud_account import CloudAccountSlot
 from .dataflows import (
     DataflowRefreshes,
     DataflowState,
@@ -755,6 +757,7 @@ class Operator:
         self._logins = IntegrationLogins(login_port, self._store_login)
         self._catalog_logins: dict[str, tuple[IntegrationProvider, str]] = {}
         self._catalog_logins_lock = threading.Lock()
+        self.cloud_account = CloudAccountSlot()
         # One refresh at a time per account: a service may replace the refresh
         # token on use, so two refreshes with the same one would lose the login.
         self._account_refresh_locks: dict[str, threading.Lock] = {}
@@ -3263,6 +3266,12 @@ class Operator:
                 "connected_at": None,
                 "account_state": "missing" if status.login else "none",
             }
+        )
+
+    def link_cloud_project(self, name: str, project_id: str | None) -> CloudProject:
+        """Link a project this operator scans to a cloud project, or to a new one."""
+        return self.cloud_account.link_project(
+            self._registry.configured_roots, name, project_id
         )
 
     def integration_icon(self, name: str) -> IntegrationIcon:

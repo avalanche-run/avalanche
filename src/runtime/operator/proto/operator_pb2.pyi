@@ -44,6 +44,20 @@ class PageOrderV2(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     PAGE_ORDER_V2_FORWARD: _ClassVar[PageOrderV2]
     PAGE_ORDER_V2_NEWEST_FIRST: _ClassVar[PageOrderV2]
+
+class CloudAccountStateV2(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CLOUD_ACCOUNT_STATE_V2_UNSPECIFIED: _ClassVar[CloudAccountStateV2]
+    CLOUD_ACCOUNT_STATE_V2_NOT_AVAILABLE: _ClassVar[CloudAccountStateV2]
+    CLOUD_ACCOUNT_STATE_V2_SIGNED_OUT: _ClassVar[CloudAccountStateV2]
+    CLOUD_ACCOUNT_STATE_V2_SIGNED_IN: _ClassVar[CloudAccountStateV2]
+
+class CloudSignInStatusV2(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CLOUD_SIGN_IN_STATUS_V2_UNSPECIFIED: _ClassVar[CloudSignInStatusV2]
+    CLOUD_SIGN_IN_STATUS_V2_WAITING: _ClassVar[CloudSignInStatusV2]
+    CLOUD_SIGN_IN_STATUS_V2_SIGNED_IN: _ClassVar[CloudSignInStatusV2]
+    CLOUD_SIGN_IN_STATUS_V2_FAILED: _ClassVar[CloudSignInStatusV2]
 RUN_RERUN_MODE_V2_AUTORUN: RunRerunModeV2
 RUN_RERUN_MODE_V2_LAZY: RunRerunModeV2
 START_RUN_TRIGGER_V2_API: StartRunTriggerV2
@@ -64,6 +78,14 @@ AGENT_EVENT_KIND_V2_RUN_STARTED: AgentEventKindV2
 AGENT_EVENT_KIND_V2_PROMPT_SENT: AgentEventKindV2
 PAGE_ORDER_V2_FORWARD: PageOrderV2
 PAGE_ORDER_V2_NEWEST_FIRST: PageOrderV2
+CLOUD_ACCOUNT_STATE_V2_UNSPECIFIED: CloudAccountStateV2
+CLOUD_ACCOUNT_STATE_V2_NOT_AVAILABLE: CloudAccountStateV2
+CLOUD_ACCOUNT_STATE_V2_SIGNED_OUT: CloudAccountStateV2
+CLOUD_ACCOUNT_STATE_V2_SIGNED_IN: CloudAccountStateV2
+CLOUD_SIGN_IN_STATUS_V2_UNSPECIFIED: CloudSignInStatusV2
+CLOUD_SIGN_IN_STATUS_V2_WAITING: CloudSignInStatusV2
+CLOUD_SIGN_IN_STATUS_V2_SIGNED_IN: CloudSignInStatusV2
+CLOUD_SIGN_IN_STATUS_V2_FAILED: CloudSignInStatusV2
 
 class ControlMachineRequestV2(_message.Message):
     __slots__ = ("request_json",)
@@ -1632,3 +1654,69 @@ class RunStatusEnvelopeV2(_message.Message):
     cursor: LifecycleCursorV2
     scope_ref: ScopeReferenceV2
     def __init__(self, event_ulid: _Optional[str] = ..., run_created: _Optional[_Union[RunCreatedV2, _Mapping]] = ..., run_status_changed: _Optional[_Union[RunStatusChangedV2, _Mapping]] = ..., reset_required: _Optional[_Union[ResetRequiredV2, _Mapping]] = ..., node_status_changed: _Optional[_Union[NodeStatusChangedV2, _Mapping]] = ..., activity_appended: _Optional[_Union[ActivityAppendedV2, _Mapping]] = ..., flow_list_changed: _Optional[_Union[FlowListChangedV2, _Mapping]] = ..., flow_reload_status: _Optional[_Union[FlowReloadStatusV2, _Mapping]] = ..., catalog_reload_required: _Optional[_Union[CatalogReloadRequiredV2, _Mapping]] = ..., nodes_expanded: _Optional[_Union[RunNodesExpandedV2, _Mapping]] = ..., integration_accounts_changed: _Optional[_Union[IntegrationAccountsChangedV2, _Mapping]] = ..., cursor: _Optional[_Union[LifecycleCursorV2, _Mapping]] = ..., scope_ref: _Optional[_Union[ScopeReferenceV2, _Mapping]] = ...) -> None: ...
+
+class GetCloudAccountRequestV2(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class CloudAccountV2(_message.Message):
+    __slots__ = ("state", "organization")
+    STATE_FIELD_NUMBER: _ClassVar[int]
+    ORGANIZATION_FIELD_NUMBER: _ClassVar[int]
+    state: CloudAccountStateV2
+    organization: str
+    def __init__(self, state: _Optional[_Union[CloudAccountStateV2, str]] = ..., organization: _Optional[str] = ...) -> None: ...
+
+class StartCloudSignInRequestV2(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class GetCloudSignInRequestV2(_message.Message):
+    __slots__ = ("sign_in_id", "wait_seconds")
+    SIGN_IN_ID_FIELD_NUMBER: _ClassVar[int]
+    WAIT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    sign_in_id: str
+    wait_seconds: float
+    def __init__(self, sign_in_id: _Optional[str] = ..., wait_seconds: _Optional[float] = ...) -> None: ...
+
+class CloudSignInV2(_message.Message):
+    __slots__ = ("sign_in_id", "authorization_url", "status", "error")
+    SIGN_IN_ID_FIELD_NUMBER: _ClassVar[int]
+    AUTHORIZATION_URL_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    sign_in_id: str
+    authorization_url: str
+    status: CloudSignInStatusV2
+    error: str
+    def __init__(self, sign_in_id: _Optional[str] = ..., authorization_url: _Optional[str] = ..., status: _Optional[_Union[CloudSignInStatusV2, str]] = ..., error: _Optional[str] = ...) -> None: ...
+
+class SignOutCloudRequestV2(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class ListCloudProjectsRequestV2(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class CloudProjectV2(_message.Message):
+    __slots__ = ("project_id", "name")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    project_id: str
+    name: str
+    def __init__(self, project_id: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
+
+class CloudProjectListV2(_message.Message):
+    __slots__ = ("projects",)
+    PROJECTS_FIELD_NUMBER: _ClassVar[int]
+    projects: _containers.RepeatedCompositeFieldContainer[CloudProjectV2]
+    def __init__(self, projects: _Optional[_Iterable[_Union[CloudProjectV2, _Mapping]]] = ...) -> None: ...
+
+class LinkCloudProjectRequestV2(_message.Message):
+    __slots__ = ("project", "cloud_project_id")
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    CLOUD_PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    cloud_project_id: str
+    def __init__(self, project: _Optional[str] = ..., cloud_project_id: _Optional[str] = ...) -> None: ...

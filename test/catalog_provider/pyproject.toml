@@ -9,6 +9,9 @@ proof = "avalanche_test_catalog_provider:Provider"
 [project.entry-points."avalanche.named_integration_providers"]
 proof = "avalanche_test_catalog_provider:Provider"
 
+[project.entry-points."avalanche.cloud_accounts"]
+proof = "avalanche_test_catalog_provider.cloud_account:Account"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/avalanche_test_catalog_provider"]
 

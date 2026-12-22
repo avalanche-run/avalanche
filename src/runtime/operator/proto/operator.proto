@@ -90,6 +90,20 @@ service OperatorServiceV2 {
   rpc ReadRunOutputArtifact(ReadRunOutputArtifactRequestV2)
       returns (stream RunOutputArtifactChunkV2);
   rpc WatchRunStatus(WatchRunStatusRequestV2) returns (stream RunStatusEnvelopeV2);
+  // The cloud account, served by an installed plug-in. Without one GetCloudAccount
+  // answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
+  // call ever carries a credential.
+  rpc GetCloudAccount(GetCloudAccountRequestV2) returns (CloudAccountV2);
+  // Start a browser sign-in. The caller opens the page on the operator's machine.
+  rpc StartCloudSignIn(StartCloudSignInRequestV2) returns (CloudSignInV2);
+  // How far a sign-in is, after waiting up to wait_seconds for it to end.
+  rpc GetCloudSignIn(GetCloudSignInRequestV2) returns (CloudSignInV2);
+  // Remove the stored sign-in. Signing out twice succeeds.
+  rpc SignOutCloud(SignOutCloudRequestV2) returns (CloudAccountV2);
+  // The cloud projects a local project can be linked to.
+  rpc ListCloudProjects(ListCloudProjectsRequestV2) returns (CloudProjectListV2);
+  // Link a local project to a cloud project, creating that one when none is given.
+  rpc LinkCloudProject(LinkCloudProjectRequestV2) returns (CloudProjectV2);
 }
 
 
@@ -1159,4 +1173,58 @@ message RunStatusEnvelopeV2 {
   // Complete baseline position for this exact event; retain it to resume.
   LifecycleCursorV2 cursor = 5;
   ScopeReferenceV2 scope_ref = 10;
+}
+
+// ── Cloud account ───────────────────────────────────────
+
+enum CloudAccountStateV2 {
+  CLOUD_ACCOUNT_STATE_V2_UNSPECIFIED = 0;
+  // No plug-in is installed.
+  CLOUD_ACCOUNT_STATE_V2_NOT_AVAILABLE = 1;
+  CLOUD_ACCOUNT_STATE_V2_SIGNED_OUT = 2;
+  CLOUD_ACCOUNT_STATE_V2_SIGNED_IN = 3;
+}
+
+message GetCloudAccountRequestV2 {}
+message CloudAccountV2 {
+  CloudAccountStateV2 state = 1;
+  // The organization's name, when signed in and known.
+  optional string organization = 2;
+}
+
+message StartCloudSignInRequestV2 {}
+message GetCloudSignInRequestV2 {
+  string sign_in_id = 1;
+  // At most 30 seconds.
+  double wait_seconds = 2;
+}
+
+enum CloudSignInStatusV2 {
+  CLOUD_SIGN_IN_STATUS_V2_UNSPECIFIED = 0;
+  CLOUD_SIGN_IN_STATUS_V2_WAITING = 1;
+  CLOUD_SIGN_IN_STATUS_V2_SIGNED_IN = 2;
+  CLOUD_SIGN_IN_STATUS_V2_FAILED = 3;
+}
+
+message CloudSignInV2 {
+  string sign_in_id = 1;
+  string authorization_url = 2;
+  CloudSignInStatusV2 status = 3;
+  optional string error = 4;
+}
+
+message SignOutCloudRequestV2 {}
+
+message ListCloudProjectsRequestV2 {}
+message CloudProjectV2 {
+  string project_id = 1;
+  string name = 2;
+}
+message CloudProjectListV2 { repeated CloudProjectV2 projects = 1; }
+
+message LinkCloudProjectRequestV2 {
+  // The local project, named as on its flows.
+  string project = 1;
+  // Unset: create a cloud project with the local project's name.
+  optional string cloud_project_id = 2;
 }

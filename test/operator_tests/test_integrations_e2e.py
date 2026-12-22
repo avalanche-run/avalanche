@@ -41,6 +41,7 @@ from avalanche.integrations import (
     IntegrationNotConnectedError,
     MCPDeclaration,
 )
+from avalanche.project_file import load_project_file
 from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.models import NodeStatus, RunState, RunStatus, WorkflowInfo
 from runtime.operator.proto import operator_pb2 as pb
@@ -175,12 +176,14 @@ def _operator(
     log: Path,
     fixture: Path = _FIXTURE,
     *options: str,
+    web_port: int | None = None,
 ) -> Iterator[GrpcStateProvider]:
     """Run ``ava operator`` on a fixture until the block ends."""
     port = address.rsplit(":", 1)[1]
     command = [
         sys.executable, "-m", "ava_cli", "operator", str(fixture),
-        "--port", port, "--webhook-port", "0", "--no-web", "--state-db", str(state_db),
+        "--port", port, "--webhook-port", "0", "--state-db", str(state_db),
+        *(["--no-web"] if web_port is None else ["--web-port", str(web_port)]),
         *options,
     ]  # fmt: skip
     with log.open("a") as output:
@@ -2141,7 +2144,11 @@ def test_catalog_without_provider_imports_lists_and_reports_setup_once(tmp_path)
     address = f"127.0.0.1:{_free_port()}"
     journal = tmp_path / "body.txt"
     log = tmp_path / "operator.log"
-    with _operator(tmp_path / "catalog.db", address, {}, log, fixture) as provider:
+    web_port = _free_port()
+    with _operator(
+        tmp_path / "catalog.db", address, {}, log, fixture, web_port=web_port
+    ) as provider:
+        _prove_no_cloud_account(web_port)
         (status,) = provider.list_integrations()
         message = status.provider_error
         assert message == (
@@ -2227,7 +2234,12 @@ def test_catalog_provider_selection_is_explicit(
     fixture = _FIXTURES / "catalog_tools_flow.py"
     state_db, log = tmp_path / "catalog.db", tmp_path / "operator.log"
     try:
-        with _operator(state_db, address, environment, log, fixture) as provider:
+        web_port = _free_port()
+        with _operator(
+            state_db, address, environment, log, fixture, web_port=web_port
+        ) as provider:
+            code, refused = _cloud(web_port, "GET", "account")
+            assert code == 409 and "alternate, proof" in refused["error"]["message"]
             (status,) = provider.list_integrations()
             assert status.provider_error
             assert "alternate, proof" in status.provider_error
@@ -2245,6 +2257,147 @@ def test_catalog_provider_selection_is_explicit(
             assert status.display_name == "Asana proof"
     finally:
         service.close()
+    _prove_cloud_account(tmp_path, catalog_provider_path)
+
+
+def _cloud(
+    web_port: int, method: str, path: str, body: dict[str, str] | None = None
+) -> tuple[int, dict]:
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{web_port}/api/v1/cloud/{path}",
+        method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as refused:
+        return refused.code, json.load(refused)
+
+
+def _prove_no_cloud_account(web_port: int) -> None:
+    """Without a plug-in the slot says so, and refuses what would need one."""
+    code, account = _cloud(web_port, "GET", "account")
+    assert code == 200 and account["state"] == "CLOUD_ACCOUNT_STATE_V2_NOT_AVAILABLE"
+    assert "organization" not in account
+    for method, path, body in (
+        ("POST", "sign-ins", {}),
+        ("GET", "sign-ins/any", None),
+        ("POST", "account:sign-out", {}),
+        ("GET", "projects", None),
+        ("POST", "links", {"project": "fixtures"}),
+    ):
+        code, refused = _cloud(web_port, method, path, body)
+        assert (code, refused["error"]["code"]) == (409, "FAILED_PRECONDITION"), path
+        assert "not available" in refused["error"]["message"]
+
+
+def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
+    """Sign in, link projects, meet each failure and restart, on a real operator."""
+    account = tmp_path / "account"
+    account.mkdir()
+    projects = {name: tmp_path / "work" / name for name in ("orders", "billing")}
+    for name, folder in projects.items():
+        folder.mkdir(parents=True)
+        (folder / "avalanche.toml").write_text('flows = ["flow.py"]\n')
+        (folder / "flow.py").write_text(
+            "import avalanche as ava\n"
+            "@ava.step\ndef one(): return 1\n"
+            f"@ava.workflow\ndef {name}_flow(): return one()\n"
+        )
+    log = tmp_path / "cloud.log"
+    environment = {"PYTHONPATH": plug_in, "CLOUD_ACCOUNT_PROOF_DIR": str(account)}
+
+    def operator(web_port: int):
+        return _operator(
+            tmp_path / "cloud.db",
+            f"127.0.0.1:{_free_port()}",
+            environment,
+            log,
+            tmp_path / "work",
+            web_port=web_port,
+        )
+
+    web_port = _free_port()
+    with operator(web_port):
+        assert _cloud(web_port, "GET", "account")[1]["state"].endswith("SIGNED_OUT")
+        code, refused = _cloud(web_port, "GET", "projects")
+        assert code == 409 and refused["error"]["message"] == "Sign in first."
+
+        code, denied = _cloud(web_port, "POST", "sign-ins", {})
+        assert code == 201 and denied["status"].endswith("WAITING")
+        assert denied["authorization_url"].startswith("https://cloud.example/approve")
+        (account / denied["sign_in_id"]).write_text("denied")
+        failed = _cloud(web_port, "GET", f"sign-ins/{denied['sign_in_id']}")[1]
+        assert failed["status"].endswith("FAILED") and "denied" in failed["error"]
+        assert _cloud(web_port, "GET", "account")[1]["state"].endswith("SIGNED_OUT")
+
+        sign_in = _cloud(web_port, "POST", "sign-ins", {})[1]["sign_in_id"]
+        # The wait ends when the person approves, long before its limit.
+        approve = threading.Timer(1.0, (account / sign_in).write_text, ["Acme"])
+        approve.start()
+        started = time.monotonic()
+        done = _cloud(web_port, "GET", f"sign-ins/{sign_in}?wait_seconds=20")[1]
+        assert done["status"].endswith("SIGNED_IN") and time.monotonic() - started < 10
+        assert _cloud(web_port, "GET", "sign-ins/unknown")[0] == 404
+        signed_in = _cloud(web_port, "GET", "account")[1]
+        assert signed_in["state"].endswith("SIGNED_IN")
+        assert signed_in["organization"] == "Acme"
+
+        listed = _cloud(web_port, "GET", "projects")[1]["projects"]
+        assert listed == [{"project_id": "proj_existing", "name": "Existing"}]
+        code, linked = _cloud(
+            web_port,
+            "POST",
+            "links",
+            {"project": "orders", "cloud_project_id": "proj_existing"},
+        )
+        assert code == 201 and linked["name"] == "Existing"
+        assert _cloud(web_port, "POST", "links", {"project": "billing"})[1] == {
+            "project_id": "proj_new",
+            "name": "billing",
+        }
+        for name, project_id in (("orders", "proj_existing"), ("billing", "proj_new")):
+            linked_file = load_project_file(projects[name] / "avalanche.toml")
+            assert linked_file.cloud.project == project_id
+
+        before = {
+            name: (folder / "avalanche.toml").read_text() for name, folder in projects.items()
+        }
+        for body, expected in (
+            ({"project": "orders", "cloud_project_id": "proj_other"}, 409),
+            ({"project": "../orders"}, 404),
+            ({"project": str(tmp_path)}, 404),
+            ({"project": "orders", "folder": "/"}, 400),
+        ):
+            assert _cloud(web_port, "POST", "links", body)[0] == expected, body
+        (account / "offline").touch()
+        code, offline = _cloud(web_port, "GET", "projects")
+        assert code == 503 and offline["error"]["message"] == "The cloud is unreachable."
+        assert before == {
+            name: (folder / "avalanche.toml").read_text() for name, folder in projects.items()
+        }
+
+        # An unexpected plug-in error never shows its text, to a caller or in the log.
+        (account / "broken").touch()
+        code, broken = _cloud(web_port, "GET", "account")
+        assert code == 503 and "proof-secret" not in json.dumps(broken)
+        (account / "broken").unlink()
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{web_port}/api/openapi.json", timeout=30
+        ) as response:
+            assert not any("cloud" in path for path in json.load(response)["paths"])
+
+    # The plug-in keeps the sign-in, so it outlives the operator.
+    web_port = _free_port()
+    with operator(web_port) as provider:
+        assert _cloud(web_port, "GET", "account")[1]["organization"] == "Acme"
+        assert len(provider.list_workflows()) == 2
+        for _ in range(2):
+            code, out = _cloud(web_port, "POST", "account:sign-out", {})
+            assert code == 200 and out["state"].endswith("SIGNED_OUT")
+    assert "proof-secret" not in log.read_text()
 
 
 def test_catalog_release_artifact_and_stale_gate(tmp_path):

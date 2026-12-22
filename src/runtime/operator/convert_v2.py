@@ -14,6 +14,7 @@ from pydantic import JsonValue, TypeAdapter
 from avalanche.agent.declaration import AgentDeclaration
 from avalanche.agent.native import TraceHeaderNative
 from avalanche.agent.trace import AgentTraceStatus, RunCost, TokenUsage
+from avalanche.cloud_account import CloudAccountStatus, CloudProject, CloudSignIn
 from avalanche.integrations.declaration import StepIntegrations
 from avalanche.mapping import MapSpec
 from avalanche.policies import StepPolicy, WaitSpec
@@ -1505,3 +1506,38 @@ def operator_update_envelope_from_v2(
         operator_instance_id=instance,
         update=OperatorUpdate(sequence=0, event_ulid=event_ulid, change=change),
     )
+
+
+def cloud_account_to_v2(status: CloudAccountStatus | None) -> pb.CloudAccountV2:
+    if status is None:
+        return pb.CloudAccountV2(state=pb.CLOUD_ACCOUNT_STATE_V2_NOT_AVAILABLE)
+    return pb.CloudAccountV2(
+        state=(
+            pb.CLOUD_ACCOUNT_STATE_V2_SIGNED_IN
+            if status.signed_in
+            else pb.CLOUD_ACCOUNT_STATE_V2_SIGNED_OUT
+        ),
+        organization=status.organization,
+    )
+
+
+_CLOUD_SIGN_IN_STATUSES = MappingProxyType(
+    {
+        "waiting": pb.CLOUD_SIGN_IN_STATUS_V2_WAITING,
+        "signed_in": pb.CLOUD_SIGN_IN_STATUS_V2_SIGNED_IN,
+        "failed": pb.CLOUD_SIGN_IN_STATUS_V2_FAILED,
+    }
+)
+
+
+def cloud_sign_in_to_v2(sign_in: CloudSignIn) -> pb.CloudSignInV2:
+    return pb.CloudSignInV2(
+        sign_in_id=sign_in.sign_in_id,
+        authorization_url=sign_in.authorization_url,
+        status=_CLOUD_SIGN_IN_STATUSES[sign_in.status],
+        error=sign_in.error,
+    )
+
+
+def cloud_project_to_v2(project: CloudProject) -> pb.CloudProjectV2:
+    return pb.CloudProjectV2(project_id=project.project_id, name=project.name)
