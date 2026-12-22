@@ -219,7 +219,7 @@ uv run delta runs download "$RUN" --out ./out
 
 | Command | Meaning |
 | --- | --- |
-| `delta runs start FLOW --input JSON [--file FIELD=PATH] [--deployment DPL] [--sid ID]` | Start a run on the flow's current deployment; prints the run ID. `--input` is required (use `{}`), except with `--rerun-of`. `--sid` makes a retry of the same request return the same run. |
+| `delta runs start FLOW --input JSON [--file FIELD=PATH] [--dir FIELD=DIR] [--deployment DPL] [--sid ID]` | Start a run on the flow's current deployment; prints the run ID. `--input` is required (use `{}`), except with `--rerun-of`. `--sid` makes a retry of the same request return the same run. |
 | `delta runs start FLOW --rerun-of RUN --from SLUG [--only] [--input JSON]` | Rerun from a step, reusing earlier results. |
 | `delta runs list [--flow] [--status] [--deployment] [--after RUN]` | Runs of the project. |
 | `delta runs get RUN`, `history RUN`, `events RUN` | Snapshot, machine transitions, event stream. |

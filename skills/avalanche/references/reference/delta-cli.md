@@ -427,6 +427,7 @@ Start a run of a deployed flow and print its run ID. Name the flow as `FLOW` or 
 | `--from SLUG` (repeatable) | none | Step to rerun from; repeatable. Earlier steps reuse their saved results. |
 | `--only` | off | Rerun only the --from steps, not the steps after them. |
 | `--file FIELD=PATH` (repeatable) | none | Upload and bind a local file to an input field; repeatable. |
+| `--dir FIELD=DIR` | none | Upload a local folder as the run's directory and pass it as the `ava.Directory` input `FIELD`. |
 | `--deployment DEPLOYMENT` | none | Deployment ID; default: the flow's current deployment (see `delta flows get`). |
 | `--sid SID` | none | Retry-stable ID; default: a fresh cli-<hex> value. |
 
@@ -436,6 +437,7 @@ Common options: `--org`, `--project`, `--api-url`, `--token`.
 delta runs start review_order --input '{"order_id": "A1"}'
 delta runs start daily_digest
 delta runs start summarize_report --file report=./report.pdf
+delta runs start index_repository --dir repo=./checkout
 delta runs start summarize_report --rerun-of RUN_ID --from write_summary
 ```
 
