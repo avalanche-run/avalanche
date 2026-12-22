@@ -36,7 +36,8 @@ What it creates:
 | `avalanche.toml` | The project file: `flows = ["src"]` names the folder `ava dev` scans |
 | `pyproject.toml` | Depends on `avalanche-ai[agents]` |
 | `src/start_flow/flow.py` | A starter workflow of three plain Python steps: a source, a step, a destination. Needs no key |
-| `.agent/skills/avalanche/` | This skill |
+| `.agents/skills/avalanche/` | This skill |
+| `.claude/skills/avalanche` | A link to it, because Claude Code reads only this folder |
 | `AGENTS.md`, `README.md` | Project conventions for coding agents; how to run the starter and add an agent step |
 | `.venv/`, `uv.lock`, `.git/`, `.gitignore` | Environment, lock file, a new repository with nothing committed |
 

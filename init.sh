@@ -387,8 +387,13 @@ EOF
   fi
   [[ -f "$AVALANCHE_SKILL_SOURCE/SKILL.md" ]] ||
     fail "Bundled Avalanche authoring skill is missing: $AVALANCHE_SKILL_SOURCE"
-  mkdir -p "$staging_root/.agent/skills"
-  cp -R "$AVALANCHE_SKILL_SOURCE" "$staging_root/.agent/skills/avalanche"
+  mkdir -p "$staging_root/.agents/skills" "$staging_root/.claude/skills"
+  cp -R "$AVALANCHE_SKILL_SOURCE" "$staging_root/.agents/skills/avalanche"
+  # Claude Code reads only .claude/skills. The link is relative, so it survives a clone.
+  if ! ln -s ../../.agents/skills/avalanche "$staging_root/.claude/skills/avalanche" 2>/dev/null; then
+    rmdir "$staging_root/.claude/skills" "$staging_root/.claude"
+    printf 'Skipped .claude/skills/avalanche, which Claude Code reads: symbolic links do not work here.\n' >&2
+  fi
 
   printf '.env\n.avalanche/\n' >>"$staging_root/.gitignore"
 
@@ -421,7 +426,8 @@ for module, relative_checkout in checkouts:
     print(module_path)
 '
     fi
-    test -f .agent/skills/avalanche/SKILL.md
+    test -f .agents/skills/avalanche/SKILL.md
+    [[ ! -d .claude ]] || test -f .claude/skills/avalanche/SKILL.md
 
     .venv/bin/python -B -c '
 import importlib.util
@@ -473,7 +479,7 @@ report_success() {
     predict_rlm_branch=$(git -C "$workspace_root/.trampoline-ai/predict-rlm" branch --show-current)
     printf 'Avalanche branch: %s\n' "$avalanche_branch"
     printf 'PredictRLM branch: %s\n' "$predict_rlm_branch"
-    printf 'Avalanche skill: %s\n' ".agent/skills/avalanche"
+    printf 'Avalanche skill: %s\n' ".agents/skills/avalanche"
   else
     printf 'Avalanche dependency: published avalanche-ai\n'
   fi

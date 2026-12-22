@@ -108,9 +108,12 @@ key structure is:
 
 ```text
 .
-├── .agent/
+├── .agents/
 │   └── skills/
 │       └── avalanche/                # Avalanche workflow creation skill
+├── .claude/
+│   └── skills/
+│       └── avalanche                 # link to that skill, for Claude Code
 ├── src/                              # workflows live here
 │   └── start_flow/
 │       └── flow.py                   # included example workflow

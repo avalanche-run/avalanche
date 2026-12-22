@@ -19,7 +19,8 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 
 ```text
 .
-├── .agent/skills/avalanche/   # this skill, copied from the installed package
+├── .agents/skills/avalanche/  # this skill, copied from the installed package
+├── .claude/skills/avalanche   # relative link to it, for Claude Code
 ├── .git/                      # new repository, nothing committed yet
 ├── .gitignore                 # uv's Python ignores, plus .env
 ├── .venv/                     # created by `uv sync`
@@ -41,7 +42,10 @@ Run in an empty directory. Anything already there, hidden files included, stops 
 | `src/start_flow/flow.py` | `create_topic >> write_greeting >> print_greeting`, all plain Python: a run needs no key and returns `Hello world from Avalanche!` |
 | `.gitignore` | ignores `.venv`, build output and `.env` |
 | `AGENTS.md`, `README.md` | project conventions; how to run the starter and add an agent step |
-| `.agent/skills/avalanche/` | the authoring skill |
+| `.agents/skills/avalanche/` | the authoring skill |
+| `.claude/skills/avalanche` | a relative link to it, because Claude Code reads only `.claude/skills`. Edit the skill in `.agents/skills`. `delta deploy` leaves the link out and says so; `delta` 0.20.96 and older refuse the project |
+
+On Windows, Git may check that link out as a small text file: `ava dev` and `delta deploy` still work, but Claude Code does not find the skill until you replace the file with a copy of `.agents/skills/avalanche`.
 
 `ava init --editable-deps` also clones Avalanche and PredictRLM into `.trampoline-ai/` (ignored by git) and points `[tool.uv.sources]` at the clones as editable dependencies.
 

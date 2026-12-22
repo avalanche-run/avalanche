@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Changed: `ava init` installs the Avalanche skill in `.agents/skills/avalanche`,
+  which Codex and other coding agents read, instead of `.agent/skills/avalanche`. It
+  also makes `.claude/skills/avalanche` a relative link to it, for Claude Code. Where
+  symbolic links do not work, it skips the link and says so. `delta` 0.20.96 and older
+  refuse to deploy a project with the link (`selected symlink at
+  '.claude/skills/avalanche'`): run `uv sync --upgrade-package avalanche-ai
+  --upgrade-package trampoline-delta`. Existing projects are not moved.
 - Added: deploy a project from the local operator's web UI. The project's Deployments tab has
   a Deploy button, which first says what the deploy will do: the cloud project, the flows,
   the `[env]` names with no value in the cloud, and the schedules that turn on. It sends no
