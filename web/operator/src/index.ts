@@ -51,16 +51,12 @@ export type {
   IntegrationGrantProject,
 } from "./IntegrationCatalog";
 export type { IntegrationsPanelProps } from "./Integrations";
-export { OrganizationConnectionsPanel, ProjectConnectionsPanel } from "./OrgConnections";
+export { ProjectConnectionsPanel } from "./OrgConnections";
 export type {
   ConnectionKind,
   ConnectionInstanceState,
-  ConnectionTarget,
+  ConnectionLoginApi,
   OrgConnection,
-  OrgConnectionAssignment,
-  OrgConnectionInstance,
-  OrgConnectionsApi,
-  OrgConnectionsDocument,
   ProjectConnectionRow,
 } from "./OrgConnections";
 export type { IntegrationsApi } from "./integrationsView";

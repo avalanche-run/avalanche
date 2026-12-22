@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Removed (operator-ui): `OrganizationConnectionsPanel` and its types. No host uses it;
+  `ProjectConnectionsPanel` stays, and takes a `ConnectionLoginApi`. The local UI is
+  unchanged.
 - Added: a step accepts its outside services as `connections=[...]`, and a built-in
   its account as `account="..."`. `integrations=` and `connection=` are the older names
   of the same arguments and keep working. Giving both names at once is an
