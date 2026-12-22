@@ -131,6 +131,9 @@ What `delta deploy [PATH]` does:
 It prints the deployment ID, one line per flow (`- <flow-slug>: <workflow name> (<file>)`) and a
 link to the project in the console. Give the user that link.
 
+The local operator's web UI deploys too, without the CLI's `--env-file`: **Deploy** on the project's
+**Deployments** tab. See [move-to-avalanche-cloud.md](../guides/move-to-avalanche-cloud.md#or-deploy-from-the-local-web-ui).
+
 | Related command | Meaning |
 | --- | --- |
 | `delta init [PATH] [--org] [--project] [--name] [--flow-path P]` | Create or bind a project and write its link to `avalanche.toml` without deploying. Also adds `litellm` to `[tool.uv] exclude-dependencies`. |

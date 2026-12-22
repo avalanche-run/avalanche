@@ -275,6 +275,22 @@
   user-select: all;
 }
 
+.local-shell .shell-dialog dl {
+  display: grid;
+  margin: 0;
+  gap: 4px;
+}
+
+.local-shell .shell-dialog dt {
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.local-shell .shell-dialog dd {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
 .local-shell .shell-dialog label {
   display: grid;
   gap: 6px;

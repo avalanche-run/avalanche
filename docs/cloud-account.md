@@ -51,6 +51,24 @@ you are connected, a project without a link has **Link**: choose one of the
 organization's projects, or create one with the project's name. The link is written to
 `[cloud]` in the project's `avalanche.toml`, a file you commit. Linking deploys nothing.
 
+## Deploy a project
+
+A deploy copies the project to the cloud, where it runs without your machine. Open the
+project's **Deployments** tab and select **Deploy**. If you are not connected, or the project
+has no link, it asks for that first. Then one screen says what the deploy will do:
+
+- the cloud project and the flows;
+- the names the flows list under `[env]` in `avalanche.toml` that have no value in the cloud
+  yet. A deploy sends names, never a value: runs of a flow that lists a missing one fail
+  until you set it there;
+- the schedules that turn on. Switch them off here if they should run in one place only.
+
+Nothing is sent before you confirm. The tab then shows the progress, or where the deploy
+stopped and why. The deploy continues if you leave the page.
+
+Afterwards the tab shows when the project was last deployed, by anyone, with **Open in
+cloud** and **Set env values**. Runs on this machine keep using the code in the folder.
+
 ## Write a plug-in
 
 A plug-in is a class or function without arguments, registered in the Python entry-point

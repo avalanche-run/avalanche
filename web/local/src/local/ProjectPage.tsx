@@ -23,7 +23,7 @@ import {
 import { useMemo, useState, type ReactNode } from "react";
 
 import { goTo, projectAddress, type ProjectTab, type ProjectView } from "./address";
-import { HOSTING_GUIDE } from "./brand";
+import { Deployments } from "./Deployments";
 import { ProjectSettings } from "./ProjectSettings";
 import { Panel, RunButton, runsOf, RunsTable } from "./RunsTable";
 import "./project.css";
@@ -242,21 +242,6 @@ function Schedules({
   );
 }
 
-function Deployments() {
-  return (
-    <Panel label="Deployments">
-      <p>
-        Runs on this operator use the code in the project&apos;s folder: save a file, and the
-        next run uses it. There is nothing to deploy here. A deployment is a copy of the project
-        on Avalanche Cloud, which <code>delta deploy</code> makes.{" "}
-        <a href={HOSTING_GUIDE} target="_blank" rel="noreferrer">
-          Host on Avalanche Cloud
-        </a>
-      </p>
-    </Panel>
-  );
-}
-
 /** One project, with the cloud console's tabs. The address holds the tab and its view. */
 export function ProjectPage({
   api,
@@ -316,7 +301,7 @@ export function ProjectPage({
           onOpenRun={(runId, workflowId) => onSelect({ kind: "run", workflowId, runId })}
         />
       )}
-      {tab === "deployments" && <Deployments />}
+      {tab === "deployments" && <Deployments api={api} project={project} />}
       {tab === "settings" && (
         <ProjectSettings
           api={api}

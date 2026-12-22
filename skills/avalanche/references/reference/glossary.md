@@ -42,7 +42,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Cron | The schedule expression of `@ava.workflow(cron=...)`. | [triggers.md](../connect/triggers.md) |
 | Decision | A wait for a person's typed answer, declared with `ava.decision`. The answer is an instance of an `ava.Event` subclass. | [approvals.md](../orchestration/approvals.md) |
 | Decision state | A state of a machine declared with `ava.decision`: it runs no work, shows a card and leaves by the answer. | [state-machines.md](../building-blocks/state-machines.md#decision-states) |
-| Deployment | On Avalanche Cloud, one uploaded build of a project (`delta deploy`). Each flow has a current deployment; `promote` and `rollback` change it. | [cloud.md](../run/cloud.md) |
+| Deployment | On Avalanche Cloud, one uploaded build of a project (`delta deploy`, or **Deploy** in the local web UI). Each flow has a current deployment; `promote` and `rollback` change it. | [cloud.md](../run/cloud.md) |
 | Destination (dest) | A step declared with `@ava.dest`: sends data out. Shown as the end of a flow. | [python-steps.md](../building-blocks/python-steps.md) |
 | Discovery | How the operator finds workflows: it imports the scanned files and collects every `@ava.workflow` and `@ava.machine`. | [local.md](../run/local.md) |
 | Emits | The event names a step may return, declared with `emits=`. | [state-machines.md](../building-blocks/state-machines.md) |
@@ -68,7 +68,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Organization | On Avalanche Cloud, the account that owns projects. | [cloud.md](../run/cloud.md) |
 | Outcome | The typed answer of a decision. Also, an "unknown outcome": an outside call that may or may not have happened (`ava.OutcomeUnknownError`). | [approvals.md](../orchestration/approvals.md) |
 | Flow name | The workflow's name in lower case with `-` between words: `price_orders` is `price-orders`. Unique in a project, and the same locally and on Avalanche Cloud. | [workflows.md](../building-blocks/workflows.md) |
-| Project | Locally, the folder with `avalanche.toml` and the workflows. On Avalanche Cloud, the unit a folder deploys to (`delta.toml` binds the two). |
+| Project | Locally, the folder with `avalanche.toml` and the workflows. On Avalanche Cloud, the unit a folder deploys to (`[cloud]` in `avalanche.toml` links the two). |
 | Project file | `avalanche.toml`, at the root of a project. Its `flows` list names the files and folders that hold the workflows. | [project-layout.md](project-layout.md) |
 | Receipt | The record returned when an event, decision or machine event is accepted. | [operator-api.md](operator-api.md) |
 | Rerun | A new run that reuses the saved outputs of some steps of an earlier run and executes the rest again (`ava run FLOW --rerun-of RUN_ID --from SLUG`). | [debugging.md](../guides/debugging.md) |

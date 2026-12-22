@@ -129,6 +129,68 @@
   color: var(--color-error-ink);
 }
 
+.local-shell .project-panel > :is(h2, ol) + p[role="alert"] {
+  padding-top: 16px;
+}
+
+.local-shell .project-panel > p + p {
+  padding-top: 0;
+}
+
+.local-shell .project-panel > p a + a {
+  margin-left: 12px;
+}
+
+.local-shell .project-actions {
+  padding: 0 16px 16px;
+}
+
+.local-shell .project-page .project-actions button {
+  height: 36px;
+  padding: 0 14px;
+  background: var(--shell-accent);
+  color: #fefefe;
+}
+
+.local-shell .project-deploy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 16px 16px 0;
+  color: var(--shell-muted);
+  list-style: none;
+}
+
+.local-shell .project-deploy li::before {
+  margin-right: 8px;
+  content: "○";
+}
+
+.local-shell .project-deploy li[aria-current] {
+  color: var(--shell-accent);
+}
+
+.local-shell .project-deploy li[aria-current]::before {
+  content: "●";
+}
+
+.local-shell .project-deploy li[data-done] {
+  color: var(--shell-ink);
+}
+
+.local-shell .project-deploy li[data-done]::before {
+  content: "✓";
+}
+
+.local-shell .project-deploy li[data-failed] {
+  color: var(--color-error-ink);
+}
+
+.local-shell .project-deploy li[data-failed]::before {
+  content: "✕";
+}
+
 /* Screens of the operator UI, which scroll by themselves on a page of their own. */
 .local-shell .project-page :is(.avalanche-operator-ui, .integrations-panel, .dataflows-panel) {
   height: auto;

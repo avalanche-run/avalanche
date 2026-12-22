@@ -216,7 +216,7 @@ Run:
 | The local operator and reading runs from the command line | [local.md](references/run/local.md) |
 | Tests in pytest; key-free runs on the operator | [testing.md](references/run/testing.md) |
 | Running the operator as a service | [self-hosting.md](references/run/self-hosting.md) |
-| Avalanche Cloud: deploy, runs, secrets, limits | [cloud.md](references/run/cloud.md) |
+| Avalanche Cloud: deploy from the CLI or the local web UI, runs, secrets, limits | [cloud.md](references/run/cloud.md) |
 | The hosted connector (MCP): run and deploy without a `delta` session | [connector.md](references/run/connector.md) |
 | Templates and share pages | [templates-and-sharing.md](references/run/templates-and-sharing.md) |
 

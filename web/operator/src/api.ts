@@ -33,8 +33,14 @@ import {
 } from "./integrationAccounts";
 import {
   cloudAccountFrom,
+  cloudDeployFrom,
+  cloudDeploymentFrom,
+  cloudDeployPreviewFrom,
   cloudSignInFrom,
   type CloudAccount,
+  type CloudDeploy,
+  type CloudDeployment,
+  type CloudDeployPreview,
   type CloudLink,
   type CloudProject,
   type CloudSignIn,
@@ -1217,6 +1223,38 @@ export class GrpcWebOperatorApi implements OperatorApi {
   /** Without `cloudProjectId`, uses or creates the cloud project of the local one's name. */
   async linkCloudProject(project: string, cloudProjectId?: string): Promise<CloudProject> {
     return this.client.linkCloudProject({ project, cloudProjectId }).response;
+  }
+
+  /** Runs the project's code to find its flows, and changes nothing in the cloud. */
+  async previewCloudDeploy(project: string, signal?: AbortSignal): Promise<CloudDeployPreview> {
+    return cloudDeployPreviewFrom(
+      await this.client.previewCloudDeploy({ project }, { abort: signal }).response,
+    );
+  }
+
+  /** Returns the project's running deploy when there is one. */
+  async startCloudDeploy(project: string): Promise<CloudDeploy> {
+    return cloudDeployFrom(await this.client.startCloudDeploy({ project }).response);
+  }
+
+  /** Waits up to 20 seconds for the deploy's next step or end. */
+  async getCloudDeploy(deployId: string, signal?: AbortSignal): Promise<CloudDeploy> {
+    return cloudDeployFrom(
+      await this.client.getCloudDeploy({ deployId, waitSeconds: 20 }, { abort: signal })
+        .response,
+    );
+  }
+
+  /** The newest deployment of a linked project, whoever made it. */
+  async getLastCloudDeployment(
+    project: string,
+    signal?: AbortSignal,
+  ): Promise<CloudDeployment | undefined> {
+    const { deployment } = await this.client.getLastCloudDeployment(
+      { project },
+      { abort: signal },
+    ).response;
+    return deployment && cloudDeploymentFrom(deployment);
   }
 
   async connectIntegration(

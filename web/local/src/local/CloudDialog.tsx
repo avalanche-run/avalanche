@@ -8,7 +8,7 @@ const INSTALL = "uv add --dev trampoline-delta";
 const GUIDE = "https://docs.avalanche.run/run/cloud/overview";
 
 /** A modal box; Escape, the cross and a click beside it close it. */
-function Dialog({
+export function Dialog({
   title,
   onClose,
   children,
@@ -136,8 +136,8 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
         state === "signed_out" && (
           <>
             <p>
-              Sign in to use the integrations catalog here, and to link your projects to
-              Avalanche Cloud. Your flows keep running on this machine.
+              Sign in to use the integrations catalog here, and to link and deploy your projects
+              to Avalanche Cloud. Your flows keep running on this machine.
             </p>
             <footer>
               <button type="button" className="shell-primary" onClick={connect}>
@@ -218,7 +218,15 @@ export function WelcomeDialog({
 }
 
 /** Choose the cloud project a local project is linked to, or see which it is. */
-export function LinkDialog({ project, onClose }: { project: string; onClose: () => void }) {
+export function LinkDialog({
+  project,
+  onClose,
+  onLinked = onClose,
+}: {
+  project: string;
+  onClose: () => void;
+  onLinked?: () => void;
+}) {
   const { account, links, projects, link } = useCloud();
   const linkedId = links[project]?.cloudProjectId;
   const [listed, setListed] = useState<CloudProject[]>();
@@ -249,7 +257,7 @@ export function LinkDialog({ project, onClose }: { project: string; onClose: () 
     event.preventDefault();
     setLinking(true);
     setError(undefined);
-    link(project, value || undefined).then(onClose, (failure: unknown) => {
+    link(project, value || undefined).then(onLinked, (failure: unknown) => {
       setLinking(false);
       setError(failureText(failure));
     });

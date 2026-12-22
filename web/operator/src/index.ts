@@ -9,7 +9,15 @@ export type {
   FlowEnvironment,
   QuarantinedCommit,
 } from "./api";
-export type { CloudAccount, CloudLink, CloudProject, CloudSignIn } from "./cloudAccount";
+export type {
+  CloudAccount,
+  CloudDeploy,
+  CloudDeployment,
+  CloudDeployPreview,
+  CloudLink,
+  CloudProject,
+  CloudSignIn,
+} from "./cloudAccount";
 // The Data flows list with its Refresh buttons; hosts mount it over their own adapter.
 export { DataflowsScreen } from "./Dataflows";
 export type {

@@ -13,7 +13,7 @@ from the machine: its files, its logins and its environment.
 
 ## What moves and what stays
 
-| | Moves with `delta deploy` | What to do |
+| | Moves with a deploy | What to do |
 | --- | --- | --- |
 | Workflow code and locked dependencies | Yes | Nothing |
 | Cron schedules declared in code | Yes, and they are on at once | Turn them off locally first (step 4) |
@@ -97,6 +97,21 @@ uv run delta runs get "$RUN" --json
 `delta init` starts nothing. The deploy stores each variable in the file as a secret of the project.
 Commit `avalanche.toml`. Compare the result with a local run of the same input before you go on.
 
+#### Or deploy from the local web UI
+
+A person can do this step without commands. With `trampoline-delta` in the project (step 2),
+`ava dev` shows a **Deployments** tab on the project's page:
+
+1. Turn off the project's schedules on its **Schedules** tab.
+2. Select **Deploy** on the **Deployments** tab. It asks to connect to Avalanche Cloud and to link
+   the project when that is not done yet.
+3. Read the confirm screen: the cloud project, the flows, the declared names with no value in the
+   cloud, and the schedules that turn on. Then confirm.
+4. Select **Set env values** and set the missing names in the console.
+
+The web UI sends no value, so runs of a flow with a missing name fail until it is set, those of a
+schedule that turns on too. To give the first deploy its values, use `--env-file` as above.
+
 To change a variable later, use `uv run delta env set NAME --secret`, with the value on stdin. It
 needs the project, so it works only after `delta init`.
 
@@ -118,6 +133,7 @@ finished. Keep using `ava dev` to change and test the workflows, then `delta dep
   create a project, and `delta env set` needs one.
 - Never commit `.env*` files or copy them into code or `avalanche.toml`. `delta deploy` leaves them out.
 - `delta login` needs a person. An agent asks the user to run it.
+- An agent deploys with `delta deploy`. The web UI's Deploy button is for a person.
 
 ## See also
 
