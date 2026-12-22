@@ -243,6 +243,7 @@ from .run_processes import (
 )
 from .run_topology import expand_run
 from .run_worker import run_worker
+from .schedule_moves import move_stored_schedules
 from .source import is_watch_path_included, resolve_live_source, resolve_watch_roots
 from .state import DEFAULT_STATE_DB, OperatorStateStore, StateDbPath, StateStoreError
 from .state.agent_events import RunAgentEventsTable
@@ -869,7 +870,7 @@ class Operator:
             self._notification_shutdown_thread: threading.Thread | None = None
             self._notification_queue: queue.Queue[_RunNotifications | None] = queue.Queue()
             self._notification_thread: threading.Thread | None = None
-            self._assign_stored_projects()
+            self._place_stored_flows()
             interrupted_runs = self._load_runs()
             # Before webhooks, the watcher or the scheduler can start a run whose
             # own evaluations would otherwise look like leftovers.
@@ -958,10 +959,12 @@ class Operator:
         root.mkdir(mode=0o700, exist_ok=True)
         return InputFileStaging(root, keep_used_files=True)
 
-    def _assign_stored_projects(self) -> None:
-        """Record the project of runs and schedules stored before rows had one.
+    def _place_stored_flows(self) -> None:
+        """Match runs and schedules an earlier start stored with the flows of this scan.
 
-        A flow this scan cannot place keeps none and is looked for at the next start.
+        Rows stored before they had a project get one; a flow this scan cannot place
+        keeps none and is looked for at the next start. A schedule whose flow has a new
+        ID moves to it.
         """
         path = self._state_store.path
         roots = self._registry.configured_roots
@@ -977,6 +980,13 @@ class Operator:
                 )
                 if project:
                     assign_project(connection, workflow_id, project)
+            move_stored_schedules(
+                connection,
+                self._registry.view.by_id,
+                roots,
+                self._workflow_paths,
+                launch_folder,
+            )
 
     def _load_runs(self) -> tuple[tuple[str, RunProcess | None], ...]:
         """Restore stored runs and sequences; return the runs left unfinished."""

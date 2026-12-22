@@ -208,6 +208,32 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
     return tuple(roots)
 
 
+def stored_flow_files(
+    workflow_id: str,
+    roots: tuple[ConfiguredRoot, ...],
+    paths: list[str],
+    launch_folder: Path | None,
+) -> tuple[Path, ...]:
+    """Existing files a workflow ID stored by an earlier start may name, likeliest first.
+
+    The ID's file is relative to the folder scanned then, which may since be scanned as
+    several roots or through its project file. The file is looked for as an ID of this
+    scan, then below each given path and the folder the operator starts in.
+    """
+    relative_file = workflow_id.rsplit("::", 1)[0]
+    files = []
+    for root in roots:
+        prefix = f"{root.alias}/" if len(roots) > 1 else ""
+        if relative_file.startswith(prefix):
+            files.append(root.path / relative_file.removeprefix(prefix))
+    given = [_existing_target(_split_alias(value)[1]) for value in paths]
+    bases = [target.parent if target.is_file() else target for target in given]
+    if launch_folder is not None:
+        bases.append(launch_folder)
+    files.extend(base / relative_file for base in bases)
+    return tuple(file for file in files if file.is_file())
+
+
 def stored_flow_project(
     workflow_id: str,
     roots: tuple[ConfiguredRoot, ...],
@@ -216,13 +242,9 @@ def stored_flow_project(
 ) -> str:
     """The project of a flow known only by the workflow ID an earlier start stored.
 
-    The ID's file is relative to the folder scanned then, which may since be scanned as
-    several roots or through its project file. The file is looked for as an ID of this
-    scan, then below each given path and the folder the operator starts in. A file that
-    is gone counts where it would lie below the launch folder. Empty when no scanned
-    project holds it.
+    A file that is gone counts where it would lie below the launch folder. Empty when
+    no scanned project holds it.
     """
-    relative_file = workflow_id.rsplit("::", 1)[0]
     folders: dict[Path, str] = {}
     for root in roots:
         project = project_for(root.target)
@@ -232,19 +254,12 @@ def stored_flow_project(
         holding = [folder for folder in folders if file.is_relative_to(folder)]
         return folders[max(holding, key=lambda folder: len(folder.parts))] if holding else ""
 
-    for root in roots:
-        prefix = f"{root.alias}/" if len(roots) > 1 else ""
-        if relative_file.startswith(prefix):
-            if (root.path / relative_file.removeprefix(prefix)).is_file():
-                return root.project
-    given = [_existing_target(_split_alias(value)[1]) for value in paths]
-    bases = [target.parent if target.is_file() else target for target in given]
-    if launch_folder is not None:
-        bases.append(launch_folder)
-    for base in bases:
-        if (base / relative_file).is_file() and (project := owner(base / relative_file)):
+    for file in stored_flow_files(workflow_id, roots, paths, launch_folder):
+        if project := owner(file):
             return project
-    return "" if launch_folder is None else owner(launch_folder / relative_file)
+    if launch_folder is None:
+        return ""
+    return owner(launch_folder / workflow_id.rsplit("::", 1)[0])
 
 
 def _existing_target(raw_path: str) -> Path:

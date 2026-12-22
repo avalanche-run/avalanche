@@ -135,6 +135,16 @@ class SchedulesTable:
         )
 
     @staticmethod
+    def move(
+        connection: sqlite3.Connection, workflow_id: str, new_id: str, *, project: str
+    ) -> None:
+        """Give a stored schedule, whole, to the ID its flow has now."""
+        connection.execute(
+            f"UPDATE {_TABLE} SET workflow_id = ?, project = ? WHERE workflow_id = ?",
+            (new_id, project, workflow_id),
+        )
+
+    @staticmethod
     def write_last_triggered(
         connection: sqlite3.Connection,
         workflow_id: str,

@@ -41,6 +41,9 @@
   `ava run list` shows it as a last column. The first start after the upgrade
   finds the project of earlier runs and schedules from their flow files; an
   earlier Avalanche version can then no longer open the state database.
+- Fixed: a cron schedule stays on, with its input and last run, when its flow's
+  ID changes because you added an `avalanche.toml` or moved the flow file. When
+  the flow of a schedule that is on is not found, startup logs a warning.
 - Changed: `ava.call` and `ava.start_run` with a flow name choose the flow in the
   caller's own project first when several projects have that name.
 - Added: `ava flow list` shows each flow's `PROJECT` and `FLOW` name

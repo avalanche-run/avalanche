@@ -142,7 +142,7 @@ the workflow and nothing is verified: there is no signature or token check.
 ### Cron schedule
 
 ```bash
-ava schedule list [--connect HOST:PORT]                     # JSON: selector, cron, enabled, input, next_run_at, last_run_at
+ava schedule list [--project NAME] [--connect HOST:PORT]    # JSON: selector, project, flow_name, cron, enabled, input, next_run_at, last_run_at
 ava schedule enable SELECTOR [--input JSON] [--connect HOST:PORT]
 ava schedule disable SELECTOR [--connect HOST:PORT]
 ```

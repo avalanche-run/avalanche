@@ -193,9 +193,14 @@ def test_the_state_of_a_workflow_that_is_gone_returns_with_it(flows, state_db):
         operator.close()
 
 
+@pytest.mark.parametrize("change", ["none", "project file", "moved file"])
 def test_a_restart_in_the_minute_a_schedule_fired_waits_for_its_next_occurrence(
-    flows, state_db
+    tmp_path, state_db, change
 ):
+    flows = tmp_path / "team"
+    source = flows / "orders" / "src" / "flows.py"
+    source.parent.mkdir(parents=True)
+    _write(source)
     now = datetime(2026, 11, 2, 9, 0, 10)
     operator = _open(flows, state_db)
     try:
@@ -208,12 +213,20 @@ def test_a_restart_in_the_minute_a_schedule_fired_waits_for_its_next_occurrence(
         (fired,) = operator.list_runs(selector)
         _wait_terminal(operator, fired.run_id)
         last_run_at = _greeting(operator).last_run_at
+        workflow_id = _greeting(operator).workflow_id
     finally:
         operator.close()
 
+    # Both give the same flow another ID.
+    if change == "project file":
+        (flows / "orders" / "avalanche.toml").write_text('flows = ["src"]\n')
+    elif change == "moved file":
+        source.rename(source.with_name("greetings.py"))
     operator = _open(flows, state_db)
     try:
         operator._scheduler._clock = lambda: now
+        assert (_greeting(operator).workflow_id == workflow_id) == (change == "none")
+        assert _greeting(operator).schedule_input == {"name": "Ada"}
         assert _greeting(operator).last_run_at == last_run_at
         operator._scheduler._check_schedules()
         assert operator._scheduler.last_triggered(_greeting(operator).workflow_id) == (

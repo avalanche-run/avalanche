@@ -107,6 +107,13 @@ Each run and schedule keeps the project of its flow. The first start after an
 upgrade from a version that did not store it finds the project from each one's
 flow file. A run whose flow file is gone may stay without a project.
 
+A schedule stays with its flow when the flow's ID changes, for example because
+you added an `avalanche.toml` or moved the flow file: the next start finds the
+flow by its file and function, or else by its project and flow name, and keeps
+the on/off state, input and last run. Runs missed while the operator was stopped
+are not made up. When a schedule is on and its flow is not found, startup logs a
+warning and keeps the schedule stored until the flow is back.
+
 A run that was unfinished when the operator stopped is **not resumed**: the next
 start stops any of its processes still running, then marks the run and its
 unfinished steps failed with "Operator restarted before the run finished; it was
