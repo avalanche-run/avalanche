@@ -56,36 +56,57 @@ separate workspace per customer, user or ticket without creating them ahead of
 time.
 
 ```python
-import re
-
 import avalanche as ava
-
-
-def customer_slug(customer_id: str) -> str:
-    # Workspace names allow lowercase letters, digits, "-" and "_" only.
-    return "customer-" + re.sub(r"[^a-z0-9_-]+", "-", customer_id.lower())[:55]
 
 
 @ava.step
 def answer(customer_id: str, question: str) -> str:
-    memory = ava.Workspace.load(customer_slug(customer_id), create=True)
+    slug = ava.workspace_slug(customer_id, prefix="customer")
+    memory = ava.Workspace.load(slug, create=True)
     notes = memory.path / "notes.md"
     history = notes.read_text() if notes.exists() else ""
     notes.write_text(history + f"- {question}\n")
     return f"{memory.slug} v{memory.version}"
 ```
 
-- A computed name follows the same rule as a literal one. An invalid name
-  raises `ValueError` before anything is loaded, so normalize the key first
-  (the `customer-` prefix also makes the name start with a letter).
-  Normalizing can map two keys to one name (`ACME Corp` and `acme-corp`), so
-  key on a stable id where you have one.
+- `ava.workspace_slug` turns any key into a valid name (see
+  [below](#avaworkspace_slug)). A name you compute yourself follows the same
+  rule as a literal one: an invalid name raises `ValueError` before anything is
+  loaded.
 - Names are one namespace per organization: two flows that load
   `customer-acme` share the same workspace.
 - Runs for the same key at the same time merge as usual: changes to
   different files merge into the next version; changes to the same file fail
   the later step with `workspace_conflict`; a publish that loses 8 attempts
   fails with `workspace_contended`, which a retry can resolve.
+
+### `ava.workspace_slug`
+
+```python
+ava.workspace_slug(*parts: str | int | UUID, prefix: str | None = None) -> str
+```
+
+Returns a valid workspace name for a key, and always the same name for the same
+call, on any machine and Python version.
+
+| Call | Name |
+| --- | --- |
+| `workspace_slug("acme", prefix="customer")` | `customer-acme` |
+| `workspace_slug("acme-corp", prefix="customer")` | `customer-acme-corp` |
+| `workspace_slug("ACME Corp", prefix="customer")` | `customer-acme-corp-2a9eeadb6208db05` |
+| `workspace_slug("ana@example.com", prefix="user")` | `user-ana-example-com-d85ead668f26c212` |
+| `workspace_slug("acme", 42, prefix="ticket")` | `ticket-acme-42` |
+
+- A key that is already valid is kept as it is. When the key has to change or be
+  cut to fit 64 characters, a hash of the original key is appended, so two keys
+  never share a name.
+- Different keys get different names when they are passed the same way: the same
+  `prefix` and the same number of parts. Use a different prefix for each kind of
+  key.
+- `prefix` starts with a letter and has at most 32 characters. It also groups
+  the names: every customer's workspace starts with `customer-`.
+- An empty key raises `ValueError`. Another type (`float`, `bool`, `None`)
+  raises `TypeError`.
 
 ## Errors
 

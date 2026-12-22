@@ -10,6 +10,8 @@ step attempt with :func:`workspace_host`.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -17,6 +19,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
+from uuid import UUID
 
 SLUG_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 MAX_PUBLISH_ATTEMPTS = 8
@@ -35,6 +38,70 @@ def validate_slug(slug: str) -> str:
             "start with a letter, at most 64 characters"
         )
     return slug
+
+
+_SLUG_DIGEST = 16
+_KEPT_PART = re.compile(r"[a-z0-9_-]+")
+_LOOKS_HASHED = re.compile(rf"-[0-9a-f]{{{_SLUG_DIGEST}}}$")
+_SLUG_PREFIX = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+
+
+def workspace_slug(*parts: str | int | UUID, prefix: str | None = None) -> str:
+    """Turn a key (an email, a customer id, a title) into a valid workspace slug.
+
+    A key that already fits is kept: ``workspace_slug("acme", prefix="customer")``
+    is ``customer-acme``. Otherwise the key is lowercased, other characters become
+    ``-``, and a hash of the original key is appended, so ``ACME Corp`` and
+    ``acme-corp`` get different slugs. The same call always returns the same slug.
+    Slugs differ for different keys passed the same way: same ``prefix``, same
+    number of parts.
+    """
+    if not parts:
+        raise ValueError("workspace_slug() needs at least one key part")
+    if prefix is not None and _SLUG_PREFIX.fullmatch(prefix) is None:
+        raise ValueError(
+            f"Invalid workspace slug prefix {prefix!r}: use lowercase letters, digits, "
+            "'-' and '_', start with a letter, at most 32 characters"
+        )
+    keys = [_slug_key(part) for part in parts]
+    head = "" if prefix is None else f"{prefix}-"
+    kept = head + "-".join(keys)
+    if (
+        all(_KEPT_PART.fullmatch(key) for key in keys)
+        and not any("-" in key for key in keys[:-1])
+        and SLUG_PATTERN.fullmatch(kept)
+        and not _LOOKS_HASHED.search(kept)
+    ):
+        return kept
+    # ASCII rules only: Unicode tables change between Python versions, slugs must not.
+    digest = hashlib.sha256(json.dumps(keys).encode("ascii")).hexdigest()[:_SLUG_DIGEST]
+    stem = "-".join(re.sub(r"[^a-z0-9_]+", "-", _ascii_lower(key)).strip("-") for key in keys)
+    stem = re.sub(r"-{2,}", "-", stem).strip("-")
+    if not head and not re.match(r"[a-z]", stem):
+        stem = f"k-{stem}" if stem else "k"
+    body = (head + stem)[: 64 - 1 - _SLUG_DIGEST].rstrip("-")
+    return f"{body}-{digest}"
+
+
+def _slug_key(part: str | int | UUID) -> str:
+    if isinstance(part, str):
+        key = str.__str__(part)
+    elif isinstance(part, UUID):
+        key = str(part)
+    elif isinstance(part, int) and not isinstance(part, bool):
+        key = int.__repr__(part)
+    else:
+        raise TypeError(
+            f"workspace_slug() takes str, int or UUID key parts, not {type(part).__name__}; "
+            "convert it to a string that never changes for the same key"
+        )
+    if not key:
+        raise ValueError("workspace_slug() key parts cannot be empty")
+    return key
+
+
+def _ascii_lower(key: str) -> str:
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in key)
 
 
 class WorkspaceNotFound(LookupError):  # noqa: N818 (name fixed by the design note)

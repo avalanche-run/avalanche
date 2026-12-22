@@ -82,6 +82,7 @@ from .workspace import (
     WorkspaceHost,
     WorkspaceNotFound,
     workspace_host,
+    workspace_slug,
 )
 
 __version__ = "0.0.0.dev0"
@@ -219,6 +220,7 @@ __all__ = [
     "WorkspaceHost",
     "WorkspaceNotFound",
     "workspace_host",
+    "workspace_slug",
     "Rerun",
     "RunContext",
     "RunHandle",
