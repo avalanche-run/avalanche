@@ -274,7 +274,7 @@ export function RunListPanel({
     .slice(pageOffset, pageOffset + visibleRunCount)
     .map((summary) =>
       summary.status === "waiting"
-        ? waitingOnLabel(summary.waitingOn)
+        ? (summary.errorMessage ?? waitingOnLabel(summary.waitingOn))
         : (summary.errorMessage ?? (summary.skips ? runSkipsNote(summary.skips) : "")),
     );
   const noteWidth = Math.max(fontSize, (listWidth ?? 300) - 46);

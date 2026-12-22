@@ -79,6 +79,13 @@
   the same size no longer keeps its older code in `ava dev` and in runs until the
   next edit. Project code is always loaded from its source, and `ava dev` and runs
   no longer write `__pycache__` for it. Installed packages keep Python's cache.
+- Fixed: a state machine no longer stops at a state whose agent step has a runtime
+  that cannot be copied, such as `PredictRLM(interpreter=DirectPythonBackend())`.
+  The operator uses the state's steps as they are.
+- Fixed: a state entry that cannot start says why. The UI shows "Could not start"
+  with the error and **Retry entry**, `GET /api/v1/runs/RUN_ID/machine` returns it
+  as `error`, and the run has `error_code` and `error_message`. Before, the run
+  only showed as waiting and the cause was in its log.
 - Added: `ava flow list` shows each flow's `PROJECT` and `FLOW` name
   (`project` and `flow_name` with `--json`), and `GET /api/v1/flows` and
   `DiscoverFlows` return both. The name is the one Avalanche Cloud uses, from

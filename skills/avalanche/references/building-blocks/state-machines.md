@@ -428,7 +428,8 @@ Under `ava operator` this route answers `Timer fast-forward is available only in
   Cloud, `delta machine retry RUN_ID --from N` does the same.
 - A step of a state's entry work that fails after its retries fails the run with that step's error
   (`ava run show` reports `failed`). `ava run retry RUN_ID --entry` refuses a failed run; it only
-  retries an entry interrupted by an operator restart or code that would not load.
+  retries an entry interrupted by an operator restart or that could not start, such as code that
+  would not load. The run shows that error, and stays `waiting` until the retry.
 - Calling `.test()` inside a running event loop raises `RuntimeError: use machine.test_async/asend/
   aadvance_time inside an event loop`.
 - An exhausted stub fails with `NonRetryableError: stub exhausted for step <name>`: give one value per

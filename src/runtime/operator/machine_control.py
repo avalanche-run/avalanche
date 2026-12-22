@@ -75,6 +75,8 @@ class MachineHead(BaseModel):
     pending_events: list[dict[str, JsonValue]]
     receipts: list[MachineEventReceipt]
     reason: str | None = None
+    # Why the current entry's work could not start. Left out when unset.
+    error: str | None = Field(default=None, exclude_if=lambda value: value is None)
     read_state: Literal["retained", "expired"] = "retained"
     # A retry from a state entry: the run and entry this run was started from, and
     # the run that retried this one. Left out when unset.
@@ -143,6 +145,7 @@ def machine_head(op: Operator, run_id: str) -> MachineHead:
         pending_events=[row.model_dump(mode="json", exclude={"size_bytes"}) for row in inbox],
         receipts=receipts,
         reason=record.reason,
+        error=record.error,
         read_state=read_state,
         retry_of=record.retry_of,
         retried_by=record.retried_by,

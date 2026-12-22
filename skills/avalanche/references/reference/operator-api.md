@@ -311,6 +311,7 @@ Response `200`:
 | `due` | epoch seconds of the next timer, or null |
 | `finished` | true once a final state's work is done |
 | `machine_spec` | the definition: `initial`, `states` (`work`, `initial`, `final`, `defer`, `transitions`, `timers`), `work_graphs` |
+| `error` | why the current entry's work could not start; absent otherwise. Retry the entry after fixing it |
 | `pending_events`, `receipts`, `reason`, `read_state`, `deployment_id`, `version` | buffered events, accepted receipts, failure reason, bookkeeping |
 
 #### `POST /runs/{run_id}/machine/events/{name}`

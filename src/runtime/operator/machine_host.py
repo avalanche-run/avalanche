@@ -140,6 +140,8 @@ class StateEntryFinished:
     reaction: int | None = None
     # The exit hook run ended ("entry N, exit").
     exit: bool = False
+    # Why the work ended without running a step.
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -223,6 +225,8 @@ class UnknownRunKeyError(KeyError):
         return str(self.args[0])
 
 
+# Characters kept of the error that stopped an entry from starting; the log has it all.
+_ENTRY_ERROR_LIMIT = 2_000
 _ENTRY_ADDRESS = re.compile(r"e([1-9][0-9]*)\.(.+)")
 
 
@@ -595,7 +599,7 @@ class MachineHost:
         # starts, always persist its state entry row; a source race becomes an interrupted
         # spawned state entry, never a state entry number with no journal row.
         spec = record.spec
-        record.reason = None
+        record.reason = record.error = None
         record.outcome = None
         record.internal_event = None
         record.internal_consumed = False
@@ -705,7 +709,7 @@ class MachineHost:
             return
         try:
             self.op.start_run(record.machine, run_id=record.run_id, _machine_state_entry=record)
-        except Exception:
+        except Exception as exc:
             # Admission/entry already committed. A launch failure cannot erase
             # that journal or turn an accepted timer/send into a fatal host error.
             logger.exception(
@@ -714,7 +718,14 @@ class MachineHost:
                 record.entry,
             )
             self.queue.put(
-                StateEntryFinished(record.run_id, record.entry, "failed", None, None)
+                StateEntryFinished(
+                    record.run_id,
+                    record.entry,
+                    "failed",
+                    None,
+                    None,
+                    error=f"{type(exc).__name__}: {exc}",
+                )
             )
 
     @staticmethod
@@ -1853,6 +1864,8 @@ class MachineHost:
                 # its process was lost): the outcome is unknown, so hold the run for a
                 # Retry entry, as after a restart.
                 record.reason = "outcome_unknown"
+                if command.error is not None:
+                    record.error = command.error[:_ENTRY_ERROR_LIMIT]
                 entry.disposition = "indeterminate"
                 status = RunStatus.WAITING
 

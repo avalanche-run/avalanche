@@ -90,6 +90,8 @@ export interface MachineInstance {
    * stays `waiting`; the reason is the only sign.
    */
   reason?: string | null;
+  /** Why the current entry's work could not start (local operator), with `outcome_unknown`. */
+  error?: string | null;
   /** Host-resolved definition for this run (pinned for deployment-based hosts). */
   machine_spec?: MachineSpec;
   /** Local operator extension; receipt admission is distinct from later event facts. */
@@ -121,9 +123,13 @@ export const MACHINE_HELD_REASONS: Record<string, { title: string; detail: strin
 };
 /** The entry of `MACHINE_HELD_REASONS` for an unfinished run the host holds. */
 export function machineHeld(instance: MachineInstance) {
-  return instance.finished || !instance.reason
-    ? undefined
-    : MACHINE_HELD_REASONS[instance.reason];
+  if (instance.finished || !instance.reason) return undefined;
+  if (instance.reason === "outcome_unknown" && instance.error)
+    return {
+      title: "Could not start",
+      detail: `${instance.error}. Fix it, then retry the entry, or cancel the run`,
+    };
+  return MACHINE_HELD_REASONS[instance.reason];
 }
 export interface MachineStateEntryNode {
   state: string;

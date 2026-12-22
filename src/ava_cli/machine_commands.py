@@ -178,7 +178,7 @@ def run_command(argv: list[str]) -> int:
                         )
                         if run.status == "waiting" and run.HasField("waiting_on"):
                             waits = run.waiting_on
-                            note = waiting_on_label(
+                            note = run.error_message or waiting_on_label(
                                 (
                                     waits.operator,
                                     waits.decision,

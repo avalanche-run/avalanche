@@ -81,6 +81,9 @@ class InstanceRecord(JournalModel):
     internal_event: str | None = None
     internal_consumed: bool = False
     reason: str | None = None
+    # Why the current entry's work could not start, for reason outcome_unknown. Left out
+    # when unset, as after an operator restart.
+    error: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The answer of the decision state this entry was entered from, handed to the
     # entry hook after the state's data. Left out when unset.
     received: JsonValue = Field(default=None, exclude_if=lambda value: value is None)

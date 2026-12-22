@@ -23,6 +23,7 @@ from runtime.operator import operator as operator_module
 from runtime.operator import run_processes
 from runtime.operator.client import GrpcStateProvider
 from runtime.operator.input_files import InputFileStaging, StagedInputFile
+from runtime.operator.machine_control import machine_head
 from runtime.operator.models import (
     NodeState,
     NodeStatus,
@@ -2101,7 +2102,9 @@ def _machine_record(op, run_id):
 
 def test_machine_state_entry_import_failure_is_interrupted_and_retryable(tmp_path):
     fixture = tmp_path / "machine.py"
-    source = (Path(__file__).parents[1] / "fixtures" / "local_machine.py").read_text()
+    fixtures = Path(__file__).parents[1] / "fixtures"
+    source = (fixtures / "local_machine.py").read_text()
+    source += (fixtures / "agent_machine.py").read_text()
     fixture.write_text(source.replace("seconds=2", "seconds=4"))
     op = _operator(fixture, tmp_path / "state.db")
     try:
@@ -2119,7 +2122,14 @@ def test_machine_state_entry_import_failure_is_interrupted_and_retryable(tmp_pat
         fixture.write_text("def invalid syntax:\n")
         _wait_until(lambda: _machine_record(op, run_id).phase in {"interrupted", "closed"})
         assert _machine_record(op, run_id).phase == "interrupted"
-        assert op.get_run(run_id).status is RunStatus.WAITING
+        # The run waits for the retry and says why its entry did not start.
+        held = op.get_run(run_id)
+        assert held.status is RunStatus.WAITING
+        assert (held.error_code, held.error_message) == (
+            "flow_load_failed",
+            "SyntaxError while loading machine.py; see run activity",
+        )
+        assert machine_head(op, run_id).error.startswith("SyntaxError: expected '('")
         interrupted_state_entry = _machine_record(op, run_id).entry
 
         def retry_refused(reason):
@@ -2211,6 +2221,14 @@ def test_machine_state_entry_import_failure_is_interrupted_and_retryable(tmp_pat
         op._machine_host.retry(run_id)
         assert _wait_terminal(op, run_id).status is RunStatus.SUCCESS
         assert _machine_record(op, run_id).entry == 4
+        assert op.get_run(run_id).error_message is None
+        assert machine_head(op, run_id).error is None
+        # A state's agent step may run on a backend that cannot be copied.
+        judged = op.start_run("agent_review", input={"ticket": 19})
+        _wait_until(lambda: op.get_run(judged).status is RunStatus.WAITING)
+        op._machine_host.send(judged, "approved", {}, "judge")
+        assert _wait_terminal(op, judged).status is RunStatus.SUCCESS
+        assert op.get_run_result(judged) == "close 19"
         assert op.fatal_error is None
     finally:
         op.close()

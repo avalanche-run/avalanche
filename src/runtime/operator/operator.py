@@ -486,7 +486,11 @@ class _MachineRunHandle(_RunHandle):
     state_entry_finished: StateEntryFinished | None = None
 
     def finished(
-        self, status: str, output: JsonValue = None, event: str | None = None
+        self,
+        status: str,
+        output: JsonValue = None,
+        event: str | None = None,
+        error: str | None = None,
     ) -> StateEntryFinished:
         """The end of this coordinator's work: the entry hook, a reaction or the exit hook."""
         record = self.machine_state_entry
@@ -499,6 +503,7 @@ class _MachineRunHandle(_RunHandle):
             event,
             hook.number if hook is not None and hook.hook == "reaction" else None,
             exit=hook is not None and hook.hook == "exit",
+            error=error,
         )
 
 
@@ -3560,12 +3565,16 @@ class Operator:
             if run is None or run.status in TERMINAL_RUN_STATUSES:
                 notifications = None
             else:
-                if not isinstance(handle, _MachineRunHandle):
+                # A machine run goes on: its host holds a failed entry for a retry, and a
+                # reaction or exit hook that fails is reported on its own line only.
+                machine = isinstance(handle, _MachineRunHandle)
+                if not machine:
                     run.status = RunStatus.CANCELLED if cancelled else RunStatus.FAILED
                     run.ended_at = time.monotonic()
-                    if code is not None and not cancelled:
-                        run.error_code = code
-                        run.error_message = summary
+                hook = machine and handle.machine_state_entry.hook is not None
+                if code is not None and not cancelled and not hook:
+                    run.error_code = code
+                    run.error_message = summary
                 log_entry = None
                 if not cancelled:
                     self._append_log_locked(run, entry)
@@ -3583,7 +3592,10 @@ class Operator:
             self._wait_for_notifications(notifications)
         self._refresh_ended(run_id)
         if isinstance(handle, _MachineRunHandle):
-            self._machine_host.queue.put(handle.finished("failed"))
+            cause = exc.error if isinstance(exc, _PreparationFailedError) else str(exc)
+            self._machine_host.queue.put(
+                handle.finished("failed", error=None if cancelled else cause)
+            )
 
     def wait_control(self, run_id: str, request: WaitControlRequest) -> WaitControlResponse:
         with self._lock:

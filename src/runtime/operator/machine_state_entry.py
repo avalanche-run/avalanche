@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from copy import deepcopy
+from copy import copy
 
-from avalanche.dag import NodeFuture, Workflow
+from avalanche.dag import NodeFuture, ParallelTasks, Workflow
 from avalanche.waits import WaitNode
 
 
@@ -13,45 +13,73 @@ def qualify_state_entry(workflow: Workflow, entry: int, run: str | None = None) 
     """Prefix the node ids with the state entry, then with the hook run when given.
 
     ``run`` is ``r{M}`` for reaction run M and ``x`` for the exit hook run.
+
+    The machine keeps the work it was built with, under its own node ids. Only what
+    carries a node id is copied: the graph, its references and its wait nodes. The
+    steps are shared with everything they hold, such as an agent step's runtime, which
+    may own locks, queues or processes that cannot be copied.
     """
-    graph = deepcopy(workflow)
     prefix = f"e{entry}." if run is None else f"e{entry}.{run}."
-    identities = {node_id: prefix + node_id for node_id in graph.nodes}
-    seen: set[int] = set()
-
-    def qualify(value: object) -> None:
-        if id(value) in seen:
-            return
-        seen.add(id(value))
-        if isinstance(value, NodeFuture):
-            value.future_id = identities[value.future_id]
-            for argument in value.args:
-                qualify(argument)
-            for argument in value.kwargs.values():
-                qualify(argument)
-            for incoming in value._incoming_refs:
-                qualify(incoming)
-            qualify(value.chain_end)
-        elif isinstance(value, (list, tuple)):
-            for item in value:
-                qualify(item)
-        elif isinstance(value, dict):
-            for item in value.values():
-                qualify(item)
-
-    for ref in graph.nodes.values():
-        qualify(ref)
-    qualify(graph.returns)
-    graph.graph = defaultdict(
+    identities = {node_id: prefix + node_id for node_id in workflow.nodes}
+    edges = defaultdict(
         list,
         {
             identities[parent]: [identities[child] for child in children]
-            for parent, children in graph.graph.items()
+            for parent, children in workflow.graph.items()
         },
     )
-    graph.nodes = {identities[node_id]: ref for node_id, ref in graph.nodes.items()}
-    for ref in graph.nodes.values():
-        ref.graph_ref = graph.graph
+    # Each value seen, with its copy, or itself while its contents are visited.
+    copies: dict[int, tuple[object, object]] = {}
+
+    def qualified(value: object) -> object:
+        if id(value) in copies:
+            return copies[id(value)][1]
+        if isinstance(value, NodeFuture):
+            ref = copy(value)
+            copies[id(value)] = (value, ref)
+            ref.future_id = identities[value.future_id]
+            ref.graph_ref = edges
+            if isinstance(value.node, WaitNode):
+                ref.node = wait_node(value.node)
+            ref.args = tuple(qualified(item) for item in value.args)
+            ref.kwargs = {key: qualified(item) for key, item in value.kwargs.items()}
+            ref._incoming_refs = [qualified(item) for item in value._incoming_refs]
+            ref.chain_start = qualified(value.chain_start)
+            ref.chain_end = qualified(value.chain_end)
+            return ref
+        if isinstance(value, ParallelTasks):
+            group = copy(value)
+            copies[id(value)] = (value, group)
+            group.graph_ref = edges
+            group.branches = [qualified(item) for item in value.branches]
+            group.chain_start = qualified(value.chain_start)
+            return group
+        copies[id(value)] = (value, value)
+        result = value
+        if isinstance(value, dict):
+            items = {key: qualified(item) for key, item in value.items()}
+            if any(items[key] is not item for key, item in value.items()):
+                result = items
+        elif isinstance(value, (list, tuple)):
+            members = [qualified(item) for item in value]
+            if any(new is not old for new, old in zip(members, value, strict=True)):
+                result = (
+                    type(value)(*members) if hasattr(value, "_fields") else type(value)(members)
+                )
+        copies[id(value)] = (value, result)
+        return result
+
+    def wait_node(node: WaitNode) -> WaitNode:
+        if id(node) not in copies:
+            copies[id(node)] = (node, copy(node))
+        return copies[id(node)][1]
+
+    graph = copy(workflow)
+    graph.graph = edges
+    graph.nodes = {
+        identities[node_id]: qualified(ref) for node_id, ref in workflow.nodes.items()
+    }
+    graph.returns = qualified(workflow.returns)
     graph.node_slugs = {identities[node_id]: slug for node_id, slug in graph.node_slugs.items()}
     graph.node_waits = {
         identities[node_id]: spec.model_copy(
