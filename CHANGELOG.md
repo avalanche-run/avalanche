@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Changed: when the flows of several projects use built-ins and the integration provider
+  tells projects apart, `ava connect NAME` and `ava disconnect NAME` need
+  `--project NAME`. Without it they are refused and name the projects; before, they
+  used the project of the folder `ava dev` was started in. `ava connect` then lists
+  each project's connections. With one project nothing changes.
 - Changed: with several projects on one local operator, a run uses the connections of
   its own flow's project when the integration provider supports it, through the new
   optional `for_project(root)` method. Before, every run used the project of the folder

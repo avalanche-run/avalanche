@@ -124,8 +124,10 @@ class ControlMachineResponseV2(_message.Message):
     def __init__(self, result_json: _Optional[str] = ...) -> None: ...
 
 class ListIntegrationsRequestV2(_message.Message):
-    __slots__ = ()
-    def __init__(self) -> None: ...
+    __slots__ = ("project",)
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    def __init__(self, project: _Optional[str] = ...) -> None: ...
 
 class IntegrationListV2(_message.Message):
     __slots__ = ("integrations_json",)
@@ -166,12 +168,14 @@ class IntegrationLoginV2(_message.Message):
     def __init__(self, login_json: _Optional[str] = ...) -> None: ...
 
 class DisconnectIntegrationRequestV2(_message.Message):
-    __slots__ = ("name", "connection_slug")
+    __slots__ = ("name", "connection_slug", "project")
     NAME_FIELD_NUMBER: _ClassVar[int]
     CONNECTION_SLUG_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
     name: str
     connection_slug: str
-    def __init__(self, name: _Optional[str] = ..., connection_slug: _Optional[str] = ...) -> None: ...
+    project: str
+    def __init__(self, name: _Optional[str] = ..., connection_slug: _Optional[str] = ..., project: _Optional[str] = ...) -> None: ...
 
 class GetIntegrationIconRequestV2(_message.Message):
     __slots__ = ("name",)

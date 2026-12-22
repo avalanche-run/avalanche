@@ -97,7 +97,11 @@ const integrationStatus = z.strictObject({
   ),
 });
 
-const integrationStatusList = z.strictObject({ integrations: z.array(integrationStatus) });
+const integrationStatusList = z.strictObject({
+  integrations: z.array(integrationStatus),
+  /** The local projects to choose from for a built-in; empty when there is no choice. */
+  projects: z.array(z.string()),
+});
 
 const integrationLogin = z.strictObject({
   login_id: z.string(),

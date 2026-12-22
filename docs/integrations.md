@@ -173,9 +173,16 @@ outside any project uses the folder it was scanned from.
 The project is read when a run starts. A run keeps the connections it started with until
 it ends, even if its flow's project changes while it waits for an approval.
 
-With one project, `ava connect`, `ava disconnect` and the connection lists use that project
-too. With several they use the folder `ava dev` was started in. A provider without
-`for_project` gives every flow the same connections.
+When the flows of one project use built-ins, `ava connect` and `ava disconnect` use that
+project. When the flows of several do, name it:
+
+```sh
+ava connect slack --project shop
+```
+
+Without `--project` the command is refused and lists the projects. `ava connect` alone lists
+each project's connections. A provider without `for_project` gives every flow the same
+connections, so there is no project to name.
 
 ### How a run gets its connection
 

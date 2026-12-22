@@ -1133,7 +1133,7 @@ export class GrpcWebOperatorApi implements OperatorApi {
 
   async listIntegrations(signal?: AbortSignal): Promise<IntegrationStatus[]> {
     const response = await this.client.listIntegrations(
-      {},
+      { project: "" },
       signal ? { abort: signal } : undefined,
     ).response;
     return parseIntegrationStatusList(response.integrationsJson);
@@ -1183,6 +1183,7 @@ export class GrpcWebOperatorApi implements OperatorApi {
     const response = await this.client.disconnectIntegration({
       name,
       connectionSlug: slug ?? "",
+      project: "",
     }).response;
     return parseIntegrationStatus(response.statusJson);
   }

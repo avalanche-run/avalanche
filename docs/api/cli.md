@@ -236,6 +236,7 @@ of one. It talks to a running operator; the default is `localhost:7433`.
 | `--header NAME` | none | Request header a remote MCP server expects its key in (implies `--api-key`); without it the key is sent as `Authorization: Bearer <key>`. A Connector declares its own header and refuses this option. An MCP server started with `command=` takes no account. |
 | `--client-secret` | off | Ask for the secret of the client an MCP server's declaration names with `client_id=`. |
 | `--no-browser` | off | Print the login address instead of opening a browser. |
+| `--project NAME` | none | Local project of a built-in, for `ava disconnect` too. Needed when the flows of several projects use built-ins; without it the command is refused and lists them. |
 | `--json` | off | Emit JSON instead of text. |
 
 Without `NAME`, each row shows the integration's name, its kind (`connector` or

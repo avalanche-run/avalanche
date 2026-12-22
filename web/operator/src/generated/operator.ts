@@ -35,6 +35,15 @@ export interface ControlMachineResponseV2 {
  * @generated from protobuf message avalanche.operator.ListIntegrationsRequestV2
  */
 export interface ListIntegrationsRequestV2 {
+    /**
+     * A local project's name: only what its flows declare, with that project's
+     * built-in connections. Empty for every flow. When the flows of several projects
+     * use built-ins, IntegrationListV2 names them in "projects", and starting or
+     * disconnecting one needs a project.
+     *
+     * @generated from protobuf field: string project = 1
+     */
+    project: string;
 }
 /**
  * integrations_json is an IntegrationStatusList document: {integrations: [...]}.
@@ -132,6 +141,12 @@ export interface DisconnectIntegrationRequestV2 {
      * @generated from protobuf field: string connection_slug = 2
      */
     connectionSlug: string;
+    /**
+     * The local project of a catalog connection; empty when there is only one.
+     *
+     * @generated from protobuf field: string project = 3
+     */
+    project: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.GetIntegrationIconRequestV2
@@ -3538,10 +3553,13 @@ export const ControlMachineResponseV2 = new ControlMachineResponseV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ListIntegrationsRequestV2$Type extends MessageType<ListIntegrationsRequestV2> {
     constructor() {
-        super("avalanche.operator.ListIntegrationsRequestV2", []);
+        super("avalanche.operator.ListIntegrationsRequestV2", [
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
     }
     create(value?: PartialMessage<ListIntegrationsRequestV2>): ListIntegrationsRequestV2 {
         const message = globalThis.Object.create((this.messagePrototype!));
+        message.project = "";
         if (value !== undefined)
             reflectionMergePartial<ListIntegrationsRequestV2>(this, message, value);
         return message;
@@ -3551,6 +3569,9 @@ class ListIntegrationsRequestV2$Type extends MessageType<ListIntegrationsRequest
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
+                case /* string project */ 1:
+                    message.project = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -3563,6 +3584,9 @@ class ListIntegrationsRequestV2$Type extends MessageType<ListIntegrationsRequest
         return message;
     }
     internalBinaryWrite(message: ListIntegrationsRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project = 1; */
+        if (message.project !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3868,13 +3892,15 @@ class DisconnectIntegrationRequestV2$Type extends MessageType<DisconnectIntegrat
     constructor() {
         super("avalanche.operator.DisconnectIntegrationRequestV2", [
             { no: 1, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "connection_slug", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "connection_slug", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<DisconnectIntegrationRequestV2>): DisconnectIntegrationRequestV2 {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.name = "";
         message.connectionSlug = "";
+        message.project = "";
         if (value !== undefined)
             reflectionMergePartial<DisconnectIntegrationRequestV2>(this, message, value);
         return message;
@@ -3889,6 +3915,9 @@ class DisconnectIntegrationRequestV2$Type extends MessageType<DisconnectIntegrat
                     break;
                 case /* string connection_slug */ 2:
                     message.connectionSlug = reader.string();
+                    break;
+                case /* string project */ 3:
+                    message.project = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3908,6 +3937,9 @@ class DisconnectIntegrationRequestV2$Type extends MessageType<DisconnectIntegrat
         /* string connection_slug = 2; */
         if (message.connectionSlug !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.connectionSlug);
+        /* string project = 3; */
+        if (message.project !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.project);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

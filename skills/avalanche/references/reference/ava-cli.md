@@ -521,9 +521,10 @@ Without `NAME`: list the integrations the discovered workflows declare and wheth
 | `--no-browser` | off | Print the login address instead of opening a browser. |
 | `--slug SLUG` | none | Immutable catalog connection slug (defaults to NAME). |
 | `--per-user` | off | Connect the starting human's account. |
+| `--project NAME` | none | Local project of a built-in. Needed when the flows of several projects use built-ins; without it the command exits 1 and lists them. |
 | `--json` | off | Emit JSON. |
 
-Output: List: `NAME<TAB>KIND<TAB>ACCOUNT<TAB>USED BY` (`ACCOUNT` is `connected`, `not connected`, `reconnect needed`, `missing` or `no account`), or `No discovered workflow declares an integration.` `--json`: records with `name`, `kind`, `display_name`, `requires_account`, `login`, `connected`, `connected_at`, `account_state`, `icon_url`, `provider_error`, `connections`, `named_connections`, `used_by`. Connect: `Connected NAME.` Exit 1 with the reason for an unknown name or an option that does not fit the integration's kind.
+Output: List: `NAME<TAB>KIND<TAB>ACCOUNT<TAB>USED BY` (`ACCOUNT` is `connected`, `not connected`, `reconnect needed`, `missing` or `no account`), or `No discovered workflow declares an integration.` With several projects to choose from, a `PROJECT` column comes first and a built-in has a line for each. `--json`: records with `name`, `project` (null unless given or one of several), `kind`, `display_name`, `requires_account`, `login`, `connected`, `connected_at`, `account_state`, `icon_url`, `provider_error`, `connections`, `named_connections`, `used_by`. Connect: `Connected NAME.` Exit 1 with the reason for an unknown name or an option that does not fit the integration's kind.
 
 ```bash
 uv run ava connect
@@ -540,6 +541,7 @@ Remove the stored account of a declared integration.
 | --- | --- | --- |
 | `NAME` | required | Integration name. |
 | `--slug SLUG` | none | Catalog connection to disconnect. |
+| `--project NAME` | none | Local project of a built-in, as for `ava connect`. |
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Emit JSON. |
 

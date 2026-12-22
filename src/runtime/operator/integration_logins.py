@@ -63,6 +63,8 @@ class StartIntegrationLoginRequest(BaseModel):
     # server or its declaration; only its secret, when it has one, is given here.
     client_id: str | None = None
     client_secret: str | None = Field(default=None, repr=False)
+    # The local project of a built-in; needed when several projects use built-ins.
+    project: str | None = None
 
 
 class IntegrationLogin(BaseModel):

@@ -120,7 +120,13 @@ service OperatorServiceV2 {
 message ControlMachineRequestV2 { string request_json = 1; }
 message ControlMachineResponseV2 { string result_json = 1; }
 
-message ListIntegrationsRequestV2 {}
+message ListIntegrationsRequestV2 {
+  // A local project's name: only what its flows declare, with that project's
+  // built-in connections. Empty for every flow. When the flows of several projects
+  // use built-ins, IntegrationListV2 names them in "projects", and starting or
+  // disconnecting one needs a project.
+  string project = 1;
+}
 // integrations_json is an IntegrationStatusList document: {integrations: [...]}.
 // Each row has the IntegrationStatusV2.status_json schema below.
 message IntegrationListV2 { string integrations_json = 1; }
@@ -152,6 +158,8 @@ message DisconnectIntegrationRequestV2 {
   string name = 1;
   // Catalog connection slug; empty for the legacy single-account contract.
   string connection_slug = 2;
+  // The local project of a catalog connection; empty when there is only one.
+  string project = 3;
 }
 message GetIntegrationIconRequestV2 { string name = 1; }
 // media_type is one of the image types the operator serves, such as image/png.

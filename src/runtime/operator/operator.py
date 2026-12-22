@@ -30,7 +30,7 @@ from functools import partial
 from multiprocessing.connection import Connection
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Callable, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Literal, TypeVar
 from uuid import uuid4
 
 from pydantic import JsonValue
@@ -79,6 +79,10 @@ from avalanche.integrations.declaration import CatalogDeclaration
 from avalanche.integrations.providers import (
     IntegrationProvider,
     NamedIntegrationProvider,
+    ProjectIntegrationProvider,
+    ProviderNotInstalledError,
+    ProviderSelectionError,
+    ProviderUnavailableError,
     integration_provider,
     named_integration_provider,
 )
@@ -127,6 +131,7 @@ from .input_files import (
 from .integration_accounts import (
     AccountsResponse,
     IntegrationConnectError,
+    IntegrationProjectError,
     IntegrationStatus,
     UnknownIntegrationError,
     check_credential_fits,
@@ -3152,34 +3157,93 @@ class Operator:
                     )
             return renewed
 
-    def list_integrations(self) -> tuple[IntegrationStatus, ...]:
+    def list_integrations(self, project: str | None = None) -> tuple[IntegrationStatus, ...]:
         """Every integration the current catalog declares, with its account status.
+
+        With a project, only what its flows declare, with that project's connections.
 
         Read from discovery's stored declarations and the account table's names:
         no workflow is imported, no network is called and no credential is read.
         """
-        catalog = self._registry.view
+        descriptors: Iterable[WorkflowDescriptor] = self._registry.view.by_id.values()
+        if project is not None:
+            folder = self._named_project_folder(project)
+            descriptors = [item for item in descriptors if self._project_of(item) == project]
+        else:
+            _, folder = self._only_project()
         with self._state_store.transaction() as connection:
             connected = {
                 account.name: account
                 for account in IntegrationAccountsTable.connected(connection)
             }
-        return integration_statuses(
-            catalog.by_id.values(), connected, project=self._connections_project()
-        )
+        return integration_statuses(descriptors, connected, project=folder)
+
+    def connection_projects(self) -> tuple[str, ...]:
+        """The projects one must be named from to connect a built-in; empty without a choice."""
+        used = self._built_in_projects()
+        if len(used) < 2:
+            return ()
+        try:
+            provider = integration_provider()
+        except (ProviderNotInstalledError, ProviderSelectionError, ProviderUnavailableError):
+            return ()
+        # A provider that cannot tell projects apart has the same connections for all.
+        return used if isinstance(provider, ProjectIntegrationProvider) else ()
+
+    def _project_of(self, descriptor: WorkflowDescriptor) -> str | None:
+        root = self._registry.root_of(descriptor)
+        return None if root is None else root.project
+
+    def _built_in_projects(self) -> tuple[str, ...]:
+        """The projects whose flows use a built-in, by name."""
+        names = {
+            self._project_of(item)
+            for item in self._registry.view.by_id.values()
+            if declares_built_in(item)
+        }
+        return tuple(sorted(name for name in names if name is not None))
+
+    def _named_project_folder(self, name: str) -> Path:
+        roots = self._registry.configured_roots
+        root = next((root for root in roots if root.project == name), None)
+        if root is None:
+            known = ", ".join(sorted({root.project for root in roots})) or "none"
+            raise IntegrationProjectError(
+                f"No local project is named {name!r}. Local projects: {known}."
+            )
+        return _connections_folder(root)
 
     def project_folder(self, descriptor: WorkflowDescriptor) -> Path | None:
         """The folder of the project a workflow is in; None when it has no source."""
         root = self._registry.root_of(descriptor)
         return None if root is None else _connections_folder(root)
 
-    def _connections_project(self) -> Path | None:
-        """The project whose connections are listed and changed: the only one there is.
+    def _only_project(self) -> tuple[str | None, Path | None]:
+        """The project built-ins are for when none is named, by name and folder.
 
-        With several, None leaves the choice to the provider, as before it could be told.
+        None when several use them: the provider then chooses, as before it could be told.
         """
+        used = self._built_in_projects()
+        if len(used) == 1:
+            return used[0], self._named_project_folder(used[0])
         folders = {_connections_folder(root) for root in self._registry.configured_roots}
-        return folders.pop() if len(folders) == 1 else None
+        return None, folders.pop() if not used and len(folders) == 1 else None
+
+    def _chosen_project(
+        self, name: str, project: str | None, command: Literal["connect", "disconnect"]
+    ) -> tuple[str | None, Path | None]:
+        """The project whose connection to a built-in is changed, by name and folder.
+
+        Never a guess: with several to choose from, one must be named.
+        """
+        if project is not None:
+            return project, self._named_project_folder(project)
+        if choices := self.connection_projects():
+            raise IntegrationProjectError(
+                f"Several projects use built-in integrations: {', '.join(choices)}. Name one, "
+                f"for example: ava {command} {name} --project {choices[0]}"
+            )
+        return self._only_project()
 
     def connect_integration(self, name: str, credential: ApiKeyCredential) -> IntegrationStatus:
         """Store an API key as the account of a declared integration.
@@ -3213,11 +3277,12 @@ class Operator:
         operator's loopback listener, and the operator exchanges the result and
         stores the tokens, replacing the account the integration had.
         """
-        status = self._declared_integration(request.name)
+        status = self._declared_integration(request.name, request.project)
         if isinstance(status.declaration, CatalogDeclaration):
+            _, folder = self._chosen_project(request.name, request.project, "connect")
             if request.client_id is not None or request.client_secret is not None:
                 raise IntegrationLoginError("Catalog logins do not accept client credentials.")
-            provider = integration_provider(self._connections_project())
+            provider = integration_provider(folder)
             named_provider = named_integration_provider(provider)
             if named_provider is not None:
                 slug = request.slug or request.name
@@ -3251,6 +3316,8 @@ class Operator:
             raise IntegrationLoginError(
                 "--slug and --per-user are for catalog integrations only."
             )
+        if request.project is not None:
+            raise IntegrationLoginError("--project is for catalog integrations only.")
         try:
             login = oauth.declared_login(
                 status.declaration,
@@ -3286,19 +3353,20 @@ class Operator:
             )
         self.publish_update(IntegrationAccountsChanged())
 
-    def _declared_integration(self, name: str) -> IntegrationStatus:
-        declared = {status.name: status for status in self.list_integrations()}
+    def _declared_integration(self, name: str, project: str | None = None) -> IntegrationStatus:
+        declared = {status.name: status for status in self.list_integrations(project)}
         status = declared.get(name)
         if status is None:
             known = ", ".join(sorted(declared)) or "none"
+            where = "discovered workflow" if project is None else f"flow of project {project!r}"
             raise UnknownIntegrationError(
-                f"No discovered workflow declares an integration named {name!r}. "
+                f"No {where} declares an integration named {name!r}. "
                 f"Declared integrations: {known}."
             )
         return status
 
     def disconnect_integration(
-        self, name: str, *, slug: str | None = None
+        self, name: str, *, slug: str | None = None, project: str | None = None
     ) -> IntegrationStatus:
         """Remove the stored account of a declared integration.
 
@@ -3306,9 +3374,10 @@ class Operator:
         running keeps the account it was given. Removing an account that does
         not exist changes nothing.
         """
-        status = self._declared_integration(name)
+        status = self._declared_integration(name, project)
         if isinstance(status.declaration, CatalogDeclaration):
-            provider = integration_provider(self._connections_project())
+            project, folder = self._chosen_project(name, project, "disconnect")
+            provider = integration_provider(folder)
             if isinstance(provider, NamedIntegrationProvider):
                 target = slug or name
                 if not any(item.slug == target for item in status.connections):
@@ -3321,9 +3390,11 @@ class Operator:
                     )
                 provider.disconnect(name)
             self.publish_update(IntegrationAccountsChanged())
-            return self._declared_integration(status.name)
+            return self._declared_integration(status.name, project)
         if slug is not None:
             raise UnknownIntegrationError("--slug is for catalog integrations only.")
+        if project is not None:
+            raise IntegrationProjectError("--project is for catalog integrations only.")
         with self._state_store.transaction() as connection:
             removed = IntegrationAccountsTable.delete(connection, name)
         if removed:

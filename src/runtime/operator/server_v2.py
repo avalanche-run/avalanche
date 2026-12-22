@@ -1164,9 +1164,15 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
     # ── Integrations ──────────────────────────────────────
 
     def ListIntegrations(self, request, context):  # noqa: N802
-        from .integration_accounts import IntegrationStatusList
+        from .integration_accounts import IntegrationProjectError, IntegrationStatusList
 
-        statuses = IntegrationStatusList(integrations=self._op.list_integrations())
+        try:
+            statuses = IntegrationStatusList(
+                integrations=self._op.list_integrations(request.project or None),
+                projects=self._op.connection_projects(),
+            )
+        except IntegrationProjectError as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         return pb.IntegrationListV2(integrations_json=statuses.model_dump_json())
 
     def ConnectIntegration(self, request, context):  # noqa: N802
@@ -1194,7 +1200,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
     def StartIntegrationLogin(self, request, context):  # noqa: N802
         from pydantic import ValidationError
 
-        from .integration_accounts import UnknownIntegrationError
+        from .integration_accounts import IntegrationProjectError, UnknownIntegrationError
         from .integration_logins import IntegrationLoginError, StartIntegrationLoginRequest
 
         try:
@@ -1214,7 +1220,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
         except ProviderUnavailableError as exc:
             context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
-        except IntegrationLoginError as exc:
+        except (IntegrationLoginError, IntegrationProjectError) as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         return pb.IntegrationLoginV2(login_json=login.model_dump_json())
 
@@ -1238,12 +1244,16 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         return pb.IntegrationLoginV2(login_json=login.model_dump_json())
 
     def DisconnectIntegration(self, request, context):  # noqa: N802
-        from .integration_accounts import UnknownIntegrationError
+        from .integration_accounts import IntegrationProjectError, UnknownIntegrationError
 
         try:
             status = self._op.disconnect_integration(
-                request.name, slug=request.connection_slug or None
+                request.name,
+                slug=request.connection_slug or None,
+                project=request.project or None,
             )
+        except IntegrationProjectError as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         except UnknownIntegrationError as exc:
             context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
         except (
@@ -1287,9 +1297,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
     def GetCloudSignIn(self, request, context):  # noqa: N802
         wait_seconds = min(max(request.wait_seconds, 0.0), 30.0)
         with self._cloud_account(context) as account:
-            return cloud_sign_in_to_v2(
-                account.sign_in(request.sign_in_id, wait_seconds)
-            )
+            return cloud_sign_in_to_v2(account.sign_in(request.sign_in_id, wait_seconds))
 
     def SignOutCloud(self, request, context):  # noqa: N802
         with self._cloud_account(context) as account:

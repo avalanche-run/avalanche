@@ -141,6 +141,10 @@ class IntegrationUse(BaseModel):
     node_id: str
 
 
+class IntegrationProjectError(ValueError):
+    """No local project was named and several qualify, or the named one does not exist."""
+
+
 class ConnectionStatus(BaseModel):
     """One named connection, with the starting human's state and no credentials."""
 
@@ -182,6 +186,8 @@ class IntegrationStatusList(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     integrations: tuple[IntegrationStatus, ...]
+    # The local projects to choose from for a built-in; empty when there is no choice.
+    projects: tuple[str, ...] = ()
 
 
 class ConnectIntegrationRequest(BaseModel):

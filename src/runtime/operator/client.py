@@ -98,7 +98,7 @@ if TYPE_CHECKING:
     from avalanche.agent.live import AgentLiveEvent, AgentTraceTerminal
     from avalanche.integrations.accounts import ApiKeyCredential
 
-    from .integration_accounts import IntegrationStatus
+    from .integration_accounts import IntegrationStatus, IntegrationStatusList
     from .integration_logins import IntegrationLogin
     from .wait_control import WaitControlRequest, WaitControlResponse
 
@@ -2127,14 +2127,18 @@ class GrpcStateProvider:
         )
         return workflow_info_from_v2(response)
 
-    def list_integrations(self) -> tuple[IntegrationStatus, ...]:
-        """Every declared integration and whether it has an account."""
+    def list_integrations(self, project: str | None = None) -> tuple[IntegrationStatus, ...]:
+        """Every declared integration, or one project's, and whether it has an account."""
+        return self.integration_list(project).integrations
+
+    def integration_list(self, project: str | None = None) -> IntegrationStatusList:
+        """The declared integrations, with the projects to choose from for a built-in."""
         from .integration_accounts import IntegrationStatusList
 
-        response = self._call(self._stub.ListIntegrations, pb.ListIntegrationsRequestV2())
-        return IntegrationStatusList.model_validate_json(
-            response.integrations_json
-        ).integrations
+        response = self._call(
+            self._stub.ListIntegrations, pb.ListIntegrationsRequestV2(project=project or "")
+        )
+        return IntegrationStatusList.model_validate_json(response.integrations_json)
 
     def connect_integration(self, name: str, credential: ApiKeyCredential) -> IntegrationStatus:
         """Store an API key as the account of the declared integration ``name``."""
@@ -2159,6 +2163,7 @@ class GrpcStateProvider:
         client_secret: str | None = None,
         slug: str | None = None,
         kind: Literal["shared", "per_user"] = "shared",
+        project: str | None = None,
     ) -> IntegrationLogin:
         """Start a browser login for the declared integration ``name``."""
         if self._read_only:
@@ -2168,7 +2173,12 @@ class GrpcStateProvider:
         from .integration_logins import IntegrationLogin, StartIntegrationLoginRequest
 
         request = StartIntegrationLoginRequest(
-            name=name, client_id=client_id, client_secret=client_secret, slug=slug, kind=kind
+            name=name,
+            client_id=client_id,
+            client_secret=client_secret,
+            slug=slug,
+            kind=kind,
+            project=project,
         )
         response = self._call(
             self._stub.StartIntegrationLogin,
@@ -2191,7 +2201,7 @@ class GrpcStateProvider:
         return IntegrationLogin.model_validate_json(response.login_json)
 
     def disconnect_integration(
-        self, name: str, *, slug: str | None = None
+        self, name: str, *, slug: str | None = None, project: str | None = None
     ) -> IntegrationStatus:
         """Remove the stored account of the declared integration ``name``."""
         if self._read_only:
@@ -2202,7 +2212,9 @@ class GrpcStateProvider:
 
         response = self._call(
             self._stub.DisconnectIntegration,
-            pb.DisconnectIntegrationRequestV2(name=name, connection_slug=slug or ""),
+            pb.DisconnectIntegrationRequestV2(
+                name=name, connection_slug=slug or "", project=project or ""
+            ),
         )
         return IntegrationStatus.model_validate_json(response.status_json)
 

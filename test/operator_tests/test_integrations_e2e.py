@@ -277,11 +277,15 @@ class _McpServer:
 
 
 def _connect(
-    address: str, *arguments: str, key: str | None = None, browser: Path | None = None
+    address: str,
+    *arguments: str,
+    key: str | None = None,
+    browser: Path | None = None,
+    command: str = "connect",
 ):
     """Run ``ava connect``; ``key`` is what a person would type, one answer per line."""
     return subprocess.run(
-        [sys.executable, "-m", "ava_cli", "connect", *arguments, "--connect", address],
+        [sys.executable, "-m", "ava_cli", command, *arguments, "--connect", address],
         input=None if key is None else key + "\n",
         capture_output=True,
         text=True,
@@ -621,8 +625,8 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
                 run = _finished(provider, f"on_{runtime}", journal, topic)
                 errors = [node.error for node in run.nodes.values()]
                 assert run.status is RunStatus.SUCCESS, (runtime, errors, log.read_text())
-                remote, local, failed, invalid, period, pong, saved = (
-                    provider.get_run_result(run.run_id)
+                remote, local, failed, invalid, period, pong, saved = provider.get_run_result(
+                    run.run_id
                 )
                 assert "refunds-0" in remote and "refunds-1" in remote, runtime
                 assert "returns-0" in local, runtime
@@ -1127,6 +1131,7 @@ class _CatalogService:
         self.named: list[dict] = []
         # What a provider that tells projects apart is given, by project folder name.
         self.named_by_project: dict[str, list[dict]] = {}
+        self.login_projects: dict[str, str | None] = {}
         self.named_relays: dict[str, _McpServer] = {}
         self.bound_sessions: list[dict] = []
         self.named_logins: dict[str, dict] = {}
@@ -1184,6 +1189,7 @@ class _CatalogService:
                     slug, kind = query["slug"][0], query["kind"][0]
                     user = service.user if kind == "per_user" else None
                     service.logins[login_id] = "waiting"
+                    service.login_projects[login_id] = query.get("project", [None])[0]
                     service.named_logins[login_id] = {
                         "name": query["name"][0],
                         "slug": slug,
@@ -1238,19 +1244,23 @@ class _CatalogService:
                     service.logins[query["id"][0]] = "connected"
                     if query["id"][0] in service.named_logins:
                         row = service.named_logins[query["id"][0]]
-                        service.named = [
+                        project = service.login_projects[query["id"][0]]
+                        rows = (
+                            service.named
+                            if project is None
+                            else service.named_by_project.setdefault(project, [])
+                        )
+                        rows[:] = [
                             existing
-                            for existing in service.named
+                            for existing in rows
                             if (existing["slug"], existing["user"])
                             != (row["slug"], row["user"])
                         ]
-                        service.named.append(row)
+                        rows.append(row)
                 elif url.path == "/status":
                     body = service.login_view(query["id"][0])
                 elif url.path == "/disconnect":
-                    service.named = [
-                        row for row in service.named if row["slug"] != query["name"][0]
-                    ]
+                    named[:] = [row for row in named if row["slug"] != query["name"][0]]
                     service.connected = False
                     service.connected_at = None
                 elif url.path == "/expire-pass":
@@ -1825,6 +1835,10 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
         with _operator(projects_db, address, environment, log, projects) as provider:
             for flow_id in bare_flows(provider).values():
                 assert "acme-hq-refunds-0" in result(provider, flow_id)[0]
+            # There is no project to choose then, so none is asked for.
+            assert _connect(address).stdout.startswith("NAME\t")
+            again = _connect(address, "slack", "--slug", "acme-hq", browser=browser)
+            assert again.returncode == 0, again.stderr
         # One that can gives each its own: at admission, at the step's session, and for a
         # schedule, which is checked when the operator starts.
         environment["CATALOG_PROOF_PROJECTS"] = "1"
@@ -1846,6 +1860,41 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                 "its project cannot use connections yet. Link the project first.",
                 "unlinked",
             )
+            # Connecting and disconnecting ask which project, and change only that one.
+            for command in ("connect", "disconnect"):
+                unnamed = _connect(address, "slack", command=command)
+                assert unnamed.returncode == 1
+                assert unnamed.stderr.splitlines()[-1] == (
+                    "INVALID_ARGUMENT: Several projects use built-in integrations: ledger, "
+                    "shop, unlinked. Name one, for example: "
+                    f"ava {command} slack --project ledger"
+                )
+            unknown = _connect(address, "slack", "--project", "nope")
+            assert unknown.returncode == 1
+            assert "No local project is named 'nope'" in unknown.stderr
+
+            def connected_slugs() -> dict[str, list[str]]:
+                listed = _connect(address, "--json")
+                assert listed.returncode == 0, listed.stderr
+                return {
+                    row["project"]: [item["slug"] for item in row["connections"]]
+                    for row in json.loads(listed.stdout)
+                }
+
+            everyone = {"ledger": ["partner-ws"], "shop": ["acme-hq"], "unlinked": []}
+            assert connected_slugs() == everyone
+            text = _connect(address)
+            assert text.returncode == 0 and text.stdout.startswith("PROJECT\tNAME\t")
+            ledger = ("slack", "--slug", "partner-ws", "--project", "ledger")
+            removed = _connect(address, *ledger, command="disconnect")
+            assert removed.returncode == 0, removed.stderr
+            assert connected_slugs() == {**everyone, "ledger": []}
+            refusal(provider, flows["ledger"], "slack", "ledger-disconnected")
+            assert "acme-hq-refunds-0" in result(provider, flows["shop"])[0]
+            added = _connect(address, *ledger, browser=browser)
+            assert added.returncode == 0, added.stderr
+            assert connected_slugs() == everyone
+            assert "partner-ws-refunds-0" in result(provider, flows["ledger"])[0]
             # The shop's flow moves to another project while one of its runs waits.
             waiting = provider.start_run(bare_flows(provider, "answered")["shop"])
             deadline = time.monotonic() + 120
