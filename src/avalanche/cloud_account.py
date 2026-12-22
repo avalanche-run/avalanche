@@ -173,6 +173,14 @@ class CloudAccount(Protocol):
         """
         ...
 
+    def linked_project(self, root: Path) -> str | None:
+        """The ID of the cloud project the folder ``root`` is linked to, or None.
+
+        Answer from the folder's files, without a request and signed in or not: screens
+        ask for every project. A link the plug-in kept elsewhere before ``[cloud]`` counts.
+        """
+        ...
+
     def preview_deploy(self, root: Path, name: str) -> CloudDeployPreview:
         """What deploying the local project in ``root`` would do, changing nothing.
 

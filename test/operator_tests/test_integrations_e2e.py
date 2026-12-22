@@ -2394,6 +2394,7 @@ def test_catalog_provider_selection_is_explicit(
             assert status.display_name == "Asana proof"
     finally:
         service.close()
+    _prove_links_without_plug_in(tmp_path)
     _prove_cloud_account(tmp_path, catalog_provider_path)
 
 
@@ -2436,6 +2437,36 @@ def _prove_no_cloud_account(web_port: int) -> None:
         code, refused = _cloud(web_port, method, path, body)
         assert (code, refused["error"]["code"]) == (409, "FAILED_PRECONDITION"), path
         assert "not available" in refused["error"]["message"]
+    # Whether a project is linked is in its own files, so that needs no plug-in.
+    assert _cloud(web_port, "GET", "links") == (200, {"links": [{"project": "avalanche"}]})
+
+
+def _prove_links_without_plug_in(tmp_path: Path) -> None:
+    """The operator reads ``[cloud]`` itself, and a broken file hides only its own link."""
+    work = tmp_path / "links"
+    for name in ("broken", "linked", "loose"):
+        (work / name).mkdir(parents=True)
+        (work / name / "avalanche.toml").write_text('flows = ["flow.py"]\n')
+        (work / name / "flow.py").write_text("import avalanche as ava\n")
+    linked = work / "linked" / "avalanche.toml"
+    linked.write_text('flows = ["flow.py"]\n[cloud]\nproject = "proj_here"\n')
+    web_port = _free_port()
+    with _operator(
+        tmp_path / "links.db",
+        f"127.0.0.1:{_free_port()}",
+        {},
+        tmp_path / "links.log",
+        work,
+        web_port=web_port,
+    ):
+        (work / "broken" / "avalanche.toml").write_text("flows = 3\n")
+        code, answer = _cloud(web_port, "GET", "links")
+        broken, *others = answer["links"]
+        assert code == 200 and others == [
+            {"project": "linked", "cloud_project_id": "proj_here"},
+            {"project": "loose"},
+        ]
+        assert set(broken) == {"project", "error"} and "avalanche.toml" in broken["error"]
 
 
 def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
@@ -2478,6 +2509,18 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             "orders/refunds.py::refunds_flow",
         ]
         assert _cloud(web_port, "GET", "account")[1]["state"].endswith("SIGNED_OUT")
+        # Signed out, the plug-in still says what is linked, older links included.
+        (projects["billing"] / "older-link").write_text("proj_older")
+        assert _cloud(web_port, "GET", "links") == (
+            200,
+            {
+                "links": [
+                    {"project": "billing", "cloud_project_id": "proj_older"},
+                    {"project": "orders"},
+                ]
+            },
+        )
+        (projects["billing"] / "older-link").unlink()
         code, refused = _cloud(web_port, "GET", "projects")
         assert code == 409 and refused["error"]["message"] == "Sign in first."
 
@@ -2517,6 +2560,10 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         for name, project_id in (("orders", "proj_existing"), ("billing", "proj_new")):
             linked_file = load_project_file(projects[name] / "avalanche.toml")
             assert linked_file.cloud.project == project_id
+        assert _cloud(web_port, "GET", "links")[1]["links"] == [
+            {"project": "billing", "cloud_project_id": "proj_new"},
+            {"project": "orders", "cloud_project_id": "proj_existing"},
+        ]
 
         # A deploy says what it would do, then how far it is, then what the cloud runs.
         code, preview = _cloud(web_port, "POST", "deploys:preview", {"project": "orders"})
@@ -2585,6 +2632,7 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         ("GET", "account", None),
         ("POST", "sign-ins", {}),
         ("GET", "projects", None),
+        ("GET", "links", None),
         ("POST", "links", {"project": "billing"}),
         ("POST", "deploys:preview", {"project": "billing"}),
         ("POST", "deploys", {"project": "billing"}),

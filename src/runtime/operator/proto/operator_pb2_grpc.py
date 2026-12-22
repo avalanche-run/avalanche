@@ -246,6 +246,11 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.LinkCloudProjectRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.CloudProjectV2.FromString,
                 _registered_method=True)
+        self.ListCloudLinks = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/ListCloudLinks',
+                request_serializer=operator__pb2.ListCloudLinksRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.CloudLinkListV2.FromString,
+                _registered_method=True)
         self.PreviewCloudDeploy = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/PreviewCloudDeploy',
                 request_serializer=operator__pb2.PreviewCloudDeployRequestV2.SerializeToString,
@@ -525,8 +530,8 @@ class OperatorServiceV2Servicer(object):
 
     def GetCloudAccount(self, request, context):
         """The cloud account, served by an installed plug-in. Without one GetCloudAccount
-        answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
-        call ever carries a credential.
+        answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
+        FAILED_PRECONDITION. No call ever carries a credential.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -562,6 +567,14 @@ class OperatorServiceV2Servicer(object):
 
     def LinkCloudProject(self, request, context):
         """Link a local project to a cloud project, creating that one when none is given.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListCloudLinks(self, request, context):
+        """The operator's local projects and the cloud project each is linked to, read from
+        local files. Answers without a plug-in too, and signed in or not.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -798,6 +811,11 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.LinkCloudProject,
                     request_deserializer=operator__pb2.LinkCloudProjectRequestV2.FromString,
                     response_serializer=operator__pb2.CloudProjectV2.SerializeToString,
+            ),
+            'ListCloudLinks': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListCloudLinks,
+                    request_deserializer=operator__pb2.ListCloudLinksRequestV2.FromString,
+                    response_serializer=operator__pb2.CloudLinkListV2.SerializeToString,
             ),
             'PreviewCloudDeploy': grpc.unary_unary_rpc_method_handler(
                     servicer.PreviewCloudDeploy,
@@ -1912,6 +1930,33 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/LinkCloudProject',
             operator__pb2.LinkCloudProjectRequestV2.SerializeToString,
             operator__pb2.CloudProjectV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListCloudLinks(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/ListCloudLinks',
+            operator__pb2.ListCloudLinksRequestV2.SerializeToString,
+            operator__pb2.CloudLinkListV2.FromString,
             options,
             channel_credentials,
             insecure,

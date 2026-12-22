@@ -81,6 +81,13 @@ class Account:
         file.write_text(f'{text}\n[cloud]\nproject = "{project.project_id}"\n')
         return project
 
+    def linked_project(self, root: Path) -> str | None:
+        # Links of older projects are in a file only this plug-in knows.
+        older = root / "older-link"
+        if older.exists():
+            return older.read_text()
+        return load_project_file(root / "avalanche.toml").cloud.project
+
     def preview_deploy(self, root: Path, name: str) -> CloudDeployPreview:
         self.projects()
         linked = load_project_file(root / "avalanche.toml").cloud.project

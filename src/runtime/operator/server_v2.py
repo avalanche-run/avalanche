@@ -1313,6 +1313,19 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         with self._cloud_account(context):
             return cloud_project_to_v2(self._op.link_cloud_project(request.project, project_id))
 
+    def ListCloudLinks(self, request, context):  # noqa: N802
+        with self._cloud_account(context):
+            return pb.CloudLinkListV2(
+                links=(
+                    pb.CloudLinkV2(
+                        project=link.project,
+                        cloud_project_id=link.cloud_project_id,
+                        error=link.error,
+                    )
+                    for link in self._op.cloud_links()
+                )
+            )
+
     def PreviewCloudDeploy(self, request, context):  # noqa: N802
         with self._cloud_account(context):
             return cloud_deploy_preview_to_v2(self._op.preview_cloud_deploy(request.project))

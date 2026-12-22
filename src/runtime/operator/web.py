@@ -56,6 +56,7 @@ _CLOUD_PATHS = (
             "SignOutCloud",
             "ListCloudProjects",
             "LinkCloudProject",
+            "ListCloudLinks",
             "PreviewCloudDeploy",
             "StartCloudDeploy",
             "GetCloudDeploy",

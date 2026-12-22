@@ -717,6 +717,12 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
             HTTPStatus.CREATED,
         )
 
+    @router.get("/v1/cloud/links", include_in_schema=False)
+    def list_cloud_links(query: Annotated[_Query, Query()]) -> Response:
+        return _protobuf_response(
+            stub.ListCloudLinks(pb.ListCloudLinksRequestV2(), timeout=_RPC_TIMEOUT_SECONDS)
+        )
+
     @router.post("/v1/cloud/deploys:preview", include_in_schema=False)
     def preview_cloud_deploy(
         payload: _DeployCloudProject, query: Annotated[_Query, Query()]

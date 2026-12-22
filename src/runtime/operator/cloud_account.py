@@ -6,6 +6,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from avalanche.cloud_account import (
     CloudProject,
     CloudSignIn,
 )
+from avalanche.project_file import PROJECT_FILE_NAME, ProjectFileError, load_project_file
 
 from .discovery import ConfiguredRoot, project_folder
 
@@ -52,6 +54,16 @@ class CloudAccountNotLocalError(CloudAccountError):
 
 class UnknownLocalProjectError(CloudAccountError):
     """The operator scans no project with this name."""
+
+
+@dataclass(frozen=True)
+class CloudLinkStatus:
+    """A local project and the cloud project it is linked to, if any."""
+
+    project: str
+    cloud_project_id: str | None = None
+    # Why the link cannot be read; then it is not known whether there is one.
+    error: str | None = None
 
 
 class CloudAccountSlot:
@@ -108,6 +120,20 @@ class CloudAccountSlot:
         with self._change_lock:
             return _expect(CloudProject, lambda: account.link_project(folder, name, project_id))
 
+    def links(self, roots: tuple[ConfiguredRoot, ...]) -> tuple[CloudLinkStatus, ...]:
+        """Every project the operator scans with its link, read from local files only.
+
+        The plug-in reads it, as it may know older places for a link. Without one the
+        project file's ``[cloud]`` table is read.
+        """
+        try:
+            read = self._load().linked_project
+        except CloudAccountNotAvailableError:
+            read = _link_in_project_file
+        return tuple(
+            _link_status(roots, name, read) for name in sorted({root.project for root in roots})
+        )
+
     def preview_deploy(
         self, roots: tuple[ConfiguredRoot, ...], name: str
     ) -> CloudDeployPreview:
@@ -152,6 +178,26 @@ class CloudAccountSlot:
             (entry,) = installed
             self._account = _expect(CloudAccount, lambda: entry.load()())
             return self._account
+
+
+def _link_in_project_file(folder: Path) -> str | None:
+    path = folder / PROJECT_FILE_NAME
+    try:
+        return load_project_file(path).cloud.project if path.is_file() else None
+    except ProjectFileError as exc:
+        raise CloudAccountRefusedError(str(exc)) from None
+
+
+def _link_status(
+    roots: tuple[ConfiguredRoot, ...], name: str, read: Callable[[Path], str | None]
+) -> CloudLinkStatus:
+    try:
+        folder = _project_folder(roots, name)
+        project_id = _expect((str, type(None)), lambda: read(folder))
+    except CloudAccountRefusedError as exc:
+        # One project file that cannot be read does not hide the other projects.
+        return CloudLinkStatus(project=name, error=str(exc))
+    return CloudLinkStatus(project=name, cloud_project_id=project_id)
 
 
 def _project_folder(roots: tuple[ConfiguredRoot, ...], name: str) -> Path:

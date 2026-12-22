@@ -1751,6 +1751,26 @@ class LinkCloudProjectRequestV2(_message.Message):
     cloud_project_id: str
     def __init__(self, project: _Optional[str] = ..., cloud_project_id: _Optional[str] = ...) -> None: ...
 
+class ListCloudLinksRequestV2(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
+
+class CloudLinkV2(_message.Message):
+    __slots__ = ("project", "cloud_project_id", "error")
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    CLOUD_PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    cloud_project_id: str
+    error: str
+    def __init__(self, project: _Optional[str] = ..., cloud_project_id: _Optional[str] = ..., error: _Optional[str] = ...) -> None: ...
+
+class CloudLinkListV2(_message.Message):
+    __slots__ = ("links",)
+    LINKS_FIELD_NUMBER: _ClassVar[int]
+    links: _containers.RepeatedCompositeFieldContainer[CloudLinkV2]
+    def __init__(self, links: _Optional[_Iterable[_Union[CloudLinkV2, _Mapping]]] = ...) -> None: ...
+
 class PreviewCloudDeployRequestV2(_message.Message):
     __slots__ = ("project",)
     PROJECT_FIELD_NUMBER: _ClassVar[int]

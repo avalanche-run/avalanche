@@ -101,7 +101,7 @@ from avalanche.step_interface import StepInterface
 
 from ._signals import shutdown_cleanup
 from .catalog_connections import declares_built_in, resolve_catalog_connections
-from .cloud_account import CloudAccountSlot
+from .cloud_account import CloudAccountSlot, CloudLinkStatus
 from .dataflows import (
     DataflowRefreshes,
     DataflowState,
@@ -3417,6 +3417,10 @@ class Operator:
         return self.cloud_account.link_project(
             self._registry.configured_roots, name, project_id
         )
+
+    def cloud_links(self) -> tuple[CloudLinkStatus, ...]:
+        """The projects this operator scans, each with the cloud project it is linked to."""
+        return self.cloud_account.links(self._registry.configured_roots)
 
     def preview_cloud_deploy(self, name: str) -> CloudDeployPreview:
         """What deploying a project this operator scans would do in the cloud."""

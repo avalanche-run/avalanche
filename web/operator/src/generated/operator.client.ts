@@ -11,6 +11,8 @@ import type { CloudDeployV2 } from "./operator";
 import type { StartCloudDeployRequestV2 } from "./operator";
 import type { CloudDeployPreviewV2 } from "./operator";
 import type { PreviewCloudDeployRequestV2 } from "./operator";
+import type { CloudLinkListV2 } from "./operator";
+import type { ListCloudLinksRequestV2 } from "./operator";
 import type { CloudProjectV2 } from "./operator";
 import type { LinkCloudProjectRequestV2 } from "./operator";
 import type { CloudProjectListV2 } from "./operator";
@@ -298,8 +300,8 @@ export interface IOperatorServiceV2Client {
     watchRunStatus(input: WatchRunStatusRequestV2, options?: RpcOptions): ServerStreamingCall<WatchRunStatusRequestV2, RunStatusEnvelopeV2>;
     /**
      * The cloud account, served by an installed plug-in. Without one GetCloudAccount
-     * answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
-     * call ever carries a credential.
+     * answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
+     * FAILED_PRECONDITION. No call ever carries a credential.
      *
      * @generated from protobuf rpc: GetCloudAccount
      */
@@ -334,6 +336,13 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: LinkCloudProject
      */
     linkCloudProject(input: LinkCloudProjectRequestV2, options?: RpcOptions): UnaryCall<LinkCloudProjectRequestV2, CloudProjectV2>;
+    /**
+     * The operator's local projects and the cloud project each is linked to, read from
+     * local files. Answers without a plug-in too, and signed in or not.
+     *
+     * @generated from protobuf rpc: ListCloudLinks
+     */
+    listCloudLinks(input: ListCloudLinksRequestV2, options?: RpcOptions): UnaryCall<ListCloudLinksRequestV2, CloudLinkListV2>;
     /**
      * What deploying a local project would do. It runs the project's code to find its
      * flows, as every start does, and changes nothing in the cloud.
@@ -675,8 +684,8 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
     }
     /**
      * The cloud account, served by an installed plug-in. Without one GetCloudAccount
-     * answers NOT_AVAILABLE and the other calls fail with FAILED_PRECONDITION. No
-     * call ever carries a credential.
+     * answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
+     * FAILED_PRECONDITION. No call ever carries a credential.
      *
      * @generated from protobuf rpc: GetCloudAccount
      */
@@ -730,13 +739,23 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
         return stackIntercept<LinkCloudProjectRequestV2, CloudProjectV2>("unary", this._transport, method, opt, input);
     }
     /**
+     * The operator's local projects and the cloud project each is linked to, read from
+     * local files. Answers without a plug-in too, and signed in or not.
+     *
+     * @generated from protobuf rpc: ListCloudLinks
+     */
+    listCloudLinks(input: ListCloudLinksRequestV2, options?: RpcOptions): UnaryCall<ListCloudLinksRequestV2, CloudLinkListV2> {
+        const method = this.methods[40], opt = this._transport.mergeOptions(options);
+        return stackIntercept<ListCloudLinksRequestV2, CloudLinkListV2>("unary", this._transport, method, opt, input);
+    }
+    /**
      * What deploying a local project would do. It runs the project's code to find its
      * flows, as every start does, and changes nothing in the cloud.
      *
      * @generated from protobuf rpc: PreviewCloudDeploy
      */
     previewCloudDeploy(input: PreviewCloudDeployRequestV2, options?: RpcOptions): UnaryCall<PreviewCloudDeployRequestV2, CloudDeployPreviewV2> {
-        const method = this.methods[40], opt = this._transport.mergeOptions(options);
+        const method = this.methods[41], opt = this._transport.mergeOptions(options);
         return stackIntercept<PreviewCloudDeployRequestV2, CloudDeployPreviewV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -745,7 +764,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: StartCloudDeploy
      */
     startCloudDeploy(input: StartCloudDeployRequestV2, options?: RpcOptions): UnaryCall<StartCloudDeployRequestV2, CloudDeployV2> {
-        const method = this.methods[41], opt = this._transport.mergeOptions(options);
+        const method = this.methods[42], opt = this._transport.mergeOptions(options);
         return stackIntercept<StartCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -754,7 +773,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: GetCloudDeploy
      */
     getCloudDeploy(input: GetCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetCloudDeployRequestV2, CloudDeployV2> {
-        const method = this.methods[42], opt = this._transport.mergeOptions(options);
+        const method = this.methods[43], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -763,7 +782,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: GetLastCloudDeployment
      */
     getLastCloudDeployment(input: GetLastCloudDeploymentRequestV2, options?: RpcOptions): UnaryCall<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2> {
-        const method = this.methods[43], opt = this._transport.mergeOptions(options);
+        const method = this.methods[44], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2>("unary", this._transport, method, opt, input);
     }
 }
