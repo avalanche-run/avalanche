@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Changed: the local operator's web UI has the cloud console's layout: a sidebar
+  with Projects, Integrations and Data flows, then each project with its flows,
+  and a breadcrumb from All projects to the run. Each flow keeps its file name,
+  and reload issues and the Live dot stay. The UI says flows where it said
+  workflows. `OperatorUi` takes an optional `frame`, a component that draws the
+  sidebar and top bar; without it the built-in ones stay.
 - Added: every page of the local operator's web UI has an address, such as
   `/projects/shop/flows/price-orders` and `/projects/shop/runs/RUN_ID`. Reload,
   back and forward keep the page, and a link opens the same run in another

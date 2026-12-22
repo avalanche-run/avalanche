@@ -17,6 +17,9 @@ importers:
       '@avalanche-run/operator-ui':
         specifier: workspace:*
         version: link:../operator
+      lucide-react:
+        specifier: ^1.28.0
+        version: 1.28.0(react@19.2.8)
       react:
         specifier: ^19.1.1
         version: 19.2.8

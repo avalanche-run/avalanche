@@ -211,6 +211,8 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   onSelectRun: (runId: string | undefined, nodeId?: string) => void;
   /** The page moved to a run that arrived, not a person. Omitted: `onSelectRun` tells it. */
   onFollowRun?: (runId: string) => void;
+  /** The host names the flow: the row above the graph shows only the way back and the run cost. */
+  flowNamedByHost?: boolean;
   initialNodeId?: string;
   selectRun: (runId?: string) => Promise<void>;
   startRun: (
@@ -314,6 +316,7 @@ export function WorkflowWorkspaceSurface({
   runActionsEnabled = true,
   runsPaused,
   showFlowHeader = true,
+  flowNamedByHost = false,
   definitionLabel,
   bottomRightPanel,
   definitionRunId,
@@ -1776,7 +1779,7 @@ export function WorkflowWorkspaceSurface({
       className={`avalanche-operator-ui avalanche-workspace flex min-h-0 min-w-0 flex-col ${className}`}
       style={{ height: "100%" }}
     >
-      {workflow && showFlowHeader && (
+      {workflow && showFlowHeader && (!flowNamedByHost || returnTo || headerStepUsage || headerRunCost) && (
         <header className="workspace-flow-header flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 font-mono text-xs text-ink">
           {returnTo && (
             <button
@@ -1788,22 +1791,31 @@ export function WorkflowWorkspaceSurface({
               Back to {returnTo.label}
             </button>
           )}
-          <h2 className="m-0 text-xs font-semibold">{workflow.displayName || workflow.name}</h2>
-          <span className="workspace-flow-kind inline-flex items-center gap-1.5 font-medium">
-            {capText(
-              <>
-                {machineSpec ? (
-                  <RefreshCcwDot aria-hidden="true" className="size-3 shrink-0 text-muted" />
-                ) : (
-                  <WorkflowIcon aria-hidden="true" className="size-3 shrink-0 text-muted" />
+          {!flowNamedByHost && (
+            <>
+              <h2 className="m-0 text-xs font-semibold">
+                {workflow.displayName || workflow.name}
+              </h2>
+              <span className="workspace-flow-kind inline-flex items-center gap-1.5 font-medium">
+                {capText(
+                  <>
+                    {machineSpec ? (
+                      <RefreshCcwDot
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted"
+                      />
+                    ) : (
+                      <WorkflowIcon aria-hidden="true" className="size-3 shrink-0 text-muted" />
+                    )}
+                    {machineSpec ? "State machine" : "Workflow"}
+                  </>,
                 )}
-                {machineSpec ? "State machine" : "Workflow"}
-              </>,
-            )}
-          </span>
-          <span className="text-secondary">
-            {machineSpec ? "States and transitions" : "Steps and dependencies"}
-          </span>
+              </span>
+              <span className="text-secondary">
+                {machineSpec ? "States and transitions" : "Steps and dependencies"}
+              </span>
+            </>
+          )}
           {headerStepUsage && (
             <span
               className="run-step-time-header ml-auto inline-flex items-center gap-1.5 whitespace-nowrap"

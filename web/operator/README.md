@@ -87,6 +87,11 @@ Navigator/Explorer heading; its pin/hover controls and reload diagnostics remain
 When the workflows declare integrations, an **Integrations** entry sits above the
 pin control (see [Integrations](#integrations)).
 
+A host that wants its own sidebar and top bar passes `frame`, a component that gets
+the catalog, what is on screen and `onSelect`, and draws its `children`, the page.
+The local operator's shell does, to look like the cloud console. Without `frame`,
+the built-in sidebar and top bar stay.
+
 Both hosts share one workspace with an optional selected run. With no run selected,
 nodes expose their available definitions, without execution badges or logs. Selecting
 a run uses its immutable topology, status, durations, and collapsible logs. Selecting

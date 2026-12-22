@@ -1,4 +1,4 @@
-import type { OperatorUiScreen } from "@avalanche-run/operator-ui";
+import type { FlowInfoMsg, OperatorUiScreen } from "@avalanche-run/operator-ui";
 import { useSyncExternalStore } from "react";
 
 /** The page an address names, before the catalog says whether it exists. */
@@ -41,6 +41,13 @@ export function pageAt(address: string): Page {
       return { kind: "run", project, runId: name };
   }
   return { kind: "unknown" };
+}
+
+/** The operator puts every flow in a project. */
+export function projectOf(flow: FlowInfoMsg): string {
+  if (flow.project === undefined)
+    throw new Error(`The operator sent no project for ${flow.workflowId}`);
+  return flow.project;
 }
 
 export function projectAddress(project: string): string {

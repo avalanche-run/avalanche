@@ -1,0 +1,444 @@
+/* The cloud console's sidebar and top bar, in its sizes and colours. Every rule is
+   under .local-shell, which beats the operator UI's own element resets. */
+.local-shell {
+  --shell-ink: #1f202d;
+  --shell-muted: #61616c;
+  --shell-accent: #363cff;
+  --shell-line: #bebebe;
+  --shell-surface: #fafafb;
+  --shell-hover: #f0f0f2;
+  --shell-active: #e6e6e9;
+  position: relative;
+  display: grid;
+  height: 100%;
+  grid-template-columns: var(--shell-column-width) minmax(0, 1fr);
+  color: var(--shell-ink);
+}
+
+.local-shell :is(.shell-sidebar, .shell-top-bar) :is(button, a) {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.local-shell :is(.shell-sidebar, .shell-top-bar) :is(button, a):focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: -2px;
+}
+
+.local-shell :is(.shell-sidebar, .shell-top-bar) svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.local-shell .shell-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+/* Sidebar */
+.local-shell .shell-sidebar {
+  z-index: 20;
+  display: flex;
+  width: var(--shell-sidebar-width);
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--shell-line);
+  background: var(--shell-surface);
+  white-space: nowrap;
+  transition: width 200ms ease-out;
+}
+
+.local-shell .shell-sidebar[data-floating] {
+  z-index: 30;
+  box-shadow: 18px 0 45px var(--color-shadow-1);
+}
+
+.local-shell .shell-sidebar:not([data-expanded]) .shell-wide {
+  display: none;
+}
+
+.local-shell .shell-sidebar .shell-brand {
+  display: flex;
+  height: 48px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+}
+
+.local-shell .shell-brand img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.local-shell .shell-sidebar nav {
+  display: grid;
+  flex: none;
+  gap: 1px;
+  padding-bottom: 8px;
+}
+
+.local-shell .shell-sidebar .shell-nav-row {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+.local-shell .shell-sidebar .shell-nav-row:hover {
+  background: var(--shell-hover);
+}
+
+.local-shell .shell-sidebar .shell-nav-row[aria-current] {
+  background: var(--shell-active);
+}
+
+.local-shell .shell-nav-row small {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-amber);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.local-shell .shell-tree {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden auto;
+  padding: 3px 8px 8px;
+  color: var(--shell-muted);
+  font-size: 12px;
+  transition: opacity 200ms linear;
+}
+
+.local-shell .shell-tree[inert] {
+  opacity: 0;
+}
+
+/* An issue names a whole path: let it wrap. */
+.local-shell .shell-tree .diagnostics {
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.local-shell .shell-tree h2 {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  margin: 0;
+  padding: 0 8px;
+}
+
+.local-shell .shell-tree > p {
+  margin: 0;
+  padding: 4px 8px;
+}
+
+.local-shell .shell-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.local-shell .shell-tree button:hover {
+  color: var(--shell-ink);
+}
+
+.local-shell .shell-project {
+  display: flex;
+  height: 28px;
+  align-items: center;
+}
+
+.local-shell .shell-project button:first-child {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+}
+
+.local-shell .shell-tree :is(.shell-project, .shell-flow) svg {
+  width: 14px;
+  height: 14px;
+}
+
+.local-shell .shell-project button:last-child {
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 0 8px 0 4px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+}
+
+.local-shell .shell-tree ul ul {
+  margin-left: 24px;
+  padding-bottom: 2px;
+}
+
+/* The line from the project's caret, turning into each flow. */
+.local-shell .shell-flow {
+  position: relative;
+}
+
+.local-shell .shell-flow::before,
+.local-shell .shell-flow::after {
+  position: absolute;
+  left: -12px;
+  background: var(--shell-line);
+  content: "";
+}
+
+.local-shell .shell-flow::before {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.local-shell .shell-flow:last-child::before {
+  bottom: 50%;
+}
+
+.local-shell .shell-flow::after {
+  top: 50%;
+  width: 16px;
+  height: 1px;
+}
+
+.local-shell .shell-flow > button {
+  display: flex;
+  width: 100%;
+  height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-weight: 500;
+}
+
+.local-shell .shell-flow > button > span:not(.schedule-badge) {
+  min-width: 0;
+  flex: 1;
+}
+
+.local-shell .shell-flow > button > span > :is(span, small) {
+  display: block;
+  overflow: hidden;
+  line-height: 16px;
+  text-overflow: ellipsis;
+}
+
+.local-shell .shell-flow small {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 12px;
+}
+
+.local-shell .shell-tree .shell-flow > button[aria-current] {
+  color: var(--shell-accent);
+}
+
+.local-shell .shell-sidebar footer {
+  display: flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  color: var(--shell-muted);
+  font-size: 13px;
+}
+
+.local-shell .shell-sidebar:not([data-expanded]) footer {
+  flex-direction: column;
+  padding-bottom: 4px;
+}
+
+.local-shell .shell-sidebar footer :is(a, button) {
+  display: flex;
+  height: 32px;
+  min-width: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.local-shell .shell-sidebar footer a {
+  padding-right: 0;
+  overflow: hidden;
+}
+
+.local-shell .shell-sidebar footer a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.local-shell .shell-sidebar footer :is(a, button):hover {
+  color: var(--shell-ink);
+}
+
+.local-shell > .shell-divider {
+  position: absolute;
+  z-index: 25;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--shell-column-width) - 8px);
+  width: 16px;
+}
+
+/* The page and its top bar */
+.local-shell .shell-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  grid-column: 2;
+}
+
+.local-shell .shell-top-bar {
+  display: flex;
+  height: 48px;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--shell-line);
+  background: #fefefe;
+}
+
+.local-shell .shell-breadcrumb {
+  min-width: 0;
+  flex: 1;
+}
+
+.local-shell .shell-breadcrumb ol {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  color: var(--shell-muted);
+  font-size: 14px;
+  list-style: none;
+}
+
+.local-shell .shell-breadcrumb li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.local-shell .shell-breadcrumb li:first-child {
+  flex: none;
+}
+
+.local-shell .shell-breadcrumb svg {
+  width: 14px;
+  height: 14px;
+}
+
+.local-shell .shell-breadcrumb [data-crumb] {
+  max-width: 256px;
+  overflow: hidden;
+  padding: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-shell .shell-breadcrumb [data-crumb="run"] {
+  max-width: none;
+}
+
+.local-shell .shell-breadcrumb button:hover {
+  color: var(--shell-ink);
+}
+
+.local-shell .shell-breadcrumb [aria-current] {
+  color: var(--shell-accent);
+}
+
+.local-shell .shell-connection {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.local-shell .shell-connection > span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-amber);
+}
+
+.local-shell .shell-connection[data-connection="live"] > span {
+  background: var(--color-mint);
+}
+
+.local-shell .shell-top-bar .shell-drawer-toggle {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .local-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .local-shell .shell-page {
+    grid-column: 1;
+  }
+
+  .local-shell > .shell-divider,
+  .local-shell:not([data-drawer-open]) .shell-sidebar {
+    display: none;
+  }
+
+  .local-shell[data-drawer-open] .shell-sidebar {
+    position: absolute;
+    z-index: 31;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    width: min(320px, 100vw);
+    box-shadow: 18px 0 45px var(--color-shadow-1);
+  }
+
+  .local-shell .shell-top-bar .shell-drawer-toggle {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    place-items: center;
+    padding: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-shell .shell-sidebar,
+  .local-shell .shell-tree {
+    transition: none;
+  }
+}

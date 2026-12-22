@@ -10,6 +10,7 @@ import {
   flowAddress,
   goTo,
   pageAt,
+  projectOf,
   runAddress,
   screenAddress,
   useAddress,
@@ -18,11 +19,10 @@ import {
 
 /** The address of a flow's page, or of one of its runs. */
 function addressOf(flow: FlowInfoMsg, runId: string | undefined): string {
-  if (flow.project === undefined || flow.flowName === undefined)
-    throw new Error(`The operator sent no project for ${flow.workflowId}`);
-  return runId === undefined
-    ? flowAddress(flow.project, flow.flowName)
-    : runAddress(flow.project, runId);
+  if (flow.flowName === undefined)
+    throw new Error(`The operator sent no flow name for ${flow.workflowId}`);
+  const project = projectOf(flow);
+  return runId === undefined ? flowAddress(project, flow.flowName) : runAddress(project, runId);
 }
 
 function notFound(subject: string, description: string): OperatorUiPage {
@@ -39,7 +39,7 @@ function runPage(
   return catalog.workflows.some((flow) => flow.workflowId === workflowId)
     ? { selection: { kind: "run", workflowId, runId } }
     : notFound(
-        "Workflow",
+        "Flow",
         `Run ${runId} is of ${workflowId}, which this operator does not serve now.`,
       );
 }
@@ -59,8 +59,13 @@ function flowPage(
     page.kind === "flow" ? flows.find((item) => item.flowName === page.flowName) : flows.at(0);
   if (flow) return { selection: { kind: "workflow", workflowId: flow.workflowId } };
   return page.kind === "flow"
-    ? notFound("Workflow", `Project ${page.project} has no workflow named ${page.flowName}.`)
-    : {};
+    ? notFound("Flow", `Project ${page.project} has no flow named ${page.flowName}.`)
+    : {
+        notice: {
+          title: "No flows yet",
+          description: "Flows appear here as the operator finds them in your projects.",
+        },
+      };
 }
 
 /** Keeps the page in the address, so reload, back, forward and a shared link work. */
@@ -76,10 +81,7 @@ export function useAddressPages(): OperatorUiPages {
       pageFor: ({ catalog, runs }) => {
         if (page.kind === "screen") return { screen: page.screen };
         if (page.kind === "unknown")
-          return notFound(
-            "Page",
-            "This address names no page. Pick a workflow in the sidebar.",
-          );
+          return notFound("Page", "This address names no page. Pick a flow in the sidebar.");
         if (page.kind !== "run") return flowPage(page, catalog);
         const workflowId = runs[page.runId]?.workflowId ?? openedRuns.current.get(page.runId);
         return runPage(page.runId, workflowId, catalog);

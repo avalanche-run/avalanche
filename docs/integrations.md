@@ -517,8 +517,8 @@ The operator's browser UI shows the same accounts:
   marked.
 - A step's details list its integrations, their kind (Connector or MCP), and a
   Connector's tools.
-- **Integrations**, at the bottom of the sidebar, lists every integration the
-  loaded workflows declare, each connected or not. **Connect** asks for the API
+- **Integrations**, in the sidebar, lists every integration the loaded flows
+  declare, each connected or not. **Connect** asks for the API
   key and stores it, or starts a [browser login](#log-in-through-the-browser):
   for a Connector that declares one it asks for the app's client ID and secret,
   then opens the consent page in a new tab; a remote MCP server offers both

@@ -1,3 +1,5 @@
+import type { ComponentType, ReactNode } from "react";
+
 import type { OperatorApi } from "../api";
 import type { CatalogSnapshotMsg, FlowInfoMsg, RunSummaryMsg } from "../model";
 
@@ -58,9 +60,27 @@ export interface OperatorUiNavigation {
   onSelectionChange: (selection: OperatorUiSelection | undefined) => void;
 }
 
+/** What a host's frame draws around the page: its own sidebar and top bar. */
+export interface OperatorUiFrameProps {
+  catalog: CatalogSnapshotMsg;
+  connection: "connecting" | "live" | "reconnecting";
+  /** The flow whose page, or whose run, is on screen. */
+  flow?: FlowInfoMsg;
+  run?: { runId: string; label?: string; expired: boolean };
+  screen?: OperatorUiScreen;
+  hostingLink?: OperatorUiPresentation["hostingLink"];
+  /** The operator lists data flows. */
+  dataflows: boolean;
+  onSelect: (selection: OperatorUiSelection) => void;
+  /** The page itself; it fills a flex column. */
+  children: ReactNode;
+}
+
 export interface OperatorUiProps {
   host: OperatorUiHost;
   navigation?: OperatorUiNavigation;
   /** Takes the place of `navigation`. */
   pages?: OperatorUiPages;
+  /** Takes the place of the built-in sidebar and top bar. Keep its identity stable. */
+  frame?: ComponentType<OperatorUiFrameProps>;
 }

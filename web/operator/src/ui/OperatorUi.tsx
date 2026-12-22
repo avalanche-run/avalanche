@@ -30,7 +30,7 @@ function useStableSelection(
   }, [runId, workflowId]);
 }
 
-export function OperatorUi({ host, navigation, pages }: OperatorUiProps) {
+export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUiProps) {
   const { api, presentation } = host;
   const { state, startRun, cancelRun, selectRun, setScheduleEnabled } =
     useOperatorProjection(api);
@@ -224,6 +224,106 @@ export function OperatorUi({ host, navigation, pages }: OperatorUiProps) {
     );
   }
 
+  const paneClass = Frame ? "" : "col-start-3 max-[700px]:col-start-1";
+  const connectionError = state.error && (
+    <div className="connection-error border-b border-error-line bg-error-surface px-[18px] py-2 text-xs text-error-ink">
+      {state.error}
+    </div>
+  );
+  const content = (
+    <>
+      {integrations && (
+        <IntegrationsScreen
+          focusName={integrations.focusName}
+          description="The outside services the flows declare. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown."
+          onClose={closeScreen}
+          className={paneClass}
+        />
+      )}
+      {dataflows && (
+        <DataflowsScreen
+          api={api}
+          onOpenRun={openRun}
+          onClose={closeScreen}
+          className={paneClass}
+        />
+      )}
+      {notice && (
+        <section
+          role="status"
+          className={`page-notice grid min-h-0 min-w-0 place-content-center gap-2 bg-canvas p-6 text-center ${paneClass}`}
+        >
+          <h1 className="m-0 text-lg font-semibold tracking-[-0.02em] text-ink">
+            {notice.title}
+          </h1>
+          <p className="m-0 max-w-[32rem] text-sm text-muted [overflow-wrap:anywhere]">
+            {notice.description}
+          </p>
+        </section>
+      )}
+      {!screen && !notice && (workflow || state.catalog.workflows.length === 0) && (
+        <WorkflowWorkspaceSurface
+          api={api}
+          state={state}
+          workflowId={selection?.workflowId}
+          workflow={workflow}
+          selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
+          onSelectRun={selectWorkflowRun}
+          onFollowRun={followWorkflowRun}
+          flowNamedByHost={Frame !== undefined}
+          onOpenRun={openRun}
+          onOpenWorkflow={openWorkflow}
+          returnTo={returnTo}
+          selectRun={selectRun}
+          startRun={startRun}
+          cancelRun={cancelRun}
+          setScheduleEnabled={setScheduleEnabled}
+          workflowReloadDescription={presentation.workflowReloadDescription}
+          definitionLabel={presentation.definitionLabel}
+          className={paneClass}
+        />
+      )}
+    </>
+  );
+  if (Frame) {
+    const shown = screen || notice ? undefined : workflow;
+    const run = shownRunId === undefined ? undefined : state.runs[shownRunId];
+    return (
+      <IntegrationsProvider
+        api={api}
+        catalog={state.catalog}
+        accountsEventUlid={state.integrationAccountsEventUlid}
+        openIntegrations={openIntegrations}
+      >
+        <div className="avalanche-operator-ui">
+          <Frame
+            catalog={state.catalog}
+            connection={state.connection}
+            flow={shown}
+            run={
+              shown && shownRunId !== undefined
+                ? {
+                    runId: shownRunId,
+                    label: run?.label || undefined,
+                    expired: run?.expired ?? false,
+                  }
+                : undefined
+            }
+            screen={screen}
+            hostingLink={presentation.hostingLink}
+            dataflows={api.listDataflows !== undefined}
+            onSelect={select}
+          >
+            {connectionError}
+            <main className="workspace relative grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden">
+              {content}
+            </main>
+          </Frame>
+        </div>
+      </IntegrationsProvider>
+    );
+  }
+
   return (
     <IntegrationsProvider
       api={api}
@@ -313,11 +413,7 @@ export function OperatorUi({ host, navigation, pages }: OperatorUiProps) {
               <PanelLeft aria-hidden="true" className="size-4" />
             </button>
           </header>
-          {state.error && (
-            <div className="connection-error border-b border-error-line bg-error-surface px-[18px] py-2 text-xs text-error-ink">
-              {state.error}
-            </div>
-          )}
+          {connectionError}
           <main
             className="workspace relative grid min-h-0 w-full flex-1 overflow-hidden grid-cols-[var(--workspace-explorer-column-width)_var(--workspace-explorer-divider-width)_minmax(0,1fr)] max-[700px]:grid-cols-[minmax(0,1fr)]"
             style={workspaceStyle}
@@ -350,55 +446,7 @@ export function OperatorUi({ host, navigation, pages }: OperatorUiProps) {
                 onChange={setExplorerWidth}
               />
             )}
-            {integrations && (
-              <IntegrationsScreen
-                focusName={integrations.focusName}
-                onClose={closeScreen}
-                className="col-start-3 max-[700px]:col-start-1"
-              />
-            )}
-            {dataflows && (
-              <DataflowsScreen
-                api={api}
-                onOpenRun={openRun}
-                onClose={closeScreen}
-                className="col-start-3 max-[700px]:col-start-1"
-              />
-            )}
-            {notice && (
-              <section
-                role="status"
-                className="page-notice col-start-3 grid min-h-0 min-w-0 place-content-center gap-2 bg-canvas p-6 text-center max-[700px]:col-start-1"
-              >
-                <h1 className="m-0 text-lg font-semibold tracking-[-0.02em] text-ink">
-                  {notice.title}
-                </h1>
-                <p className="m-0 max-w-[32rem] text-sm text-muted [overflow-wrap:anywhere]">
-                  {notice.description}
-                </p>
-              </section>
-            )}
-            {!screen && !notice && (workflow || state.catalog.workflows.length === 0) && (
-              <WorkflowWorkspaceSurface
-                api={api}
-                state={state}
-                workflowId={selection?.workflowId}
-                workflow={workflow}
-                selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
-                onSelectRun={selectWorkflowRun}
-                onFollowRun={followWorkflowRun}
-                onOpenRun={openRun}
-                onOpenWorkflow={openWorkflow}
-                returnTo={returnTo}
-                selectRun={selectRun}
-                startRun={startRun}
-                cancelRun={cancelRun}
-                setScheduleEnabled={setScheduleEnabled}
-                workflowReloadDescription={presentation.workflowReloadDescription}
-                definitionLabel={presentation.definitionLabel}
-                className="col-start-3 max-[700px]:col-start-1"
-              />
-            )}
+            {content}
           </main>
         </div>
       </div>

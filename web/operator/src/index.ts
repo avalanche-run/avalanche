@@ -74,9 +74,16 @@ export { callStarts } from "./callNodes";
 export { RerunRefusedError } from "./rerun";
 export type { RerunMode, RerunProblem, RerunRequest } from "./rerun";
 export { OperatorUi } from "./ui/OperatorUi";
+// Pieces of the built-in sidebar, for a host that draws its own `frame`.
+export { ScheduleBadge } from "./Explorer";
+export { ReloadIssues } from "./ReloadIssues";
+export { useExplorerPinned } from "./useExplorerPinned";
+export { useIntegrationsView } from "./integrationsView";
+export { WorkspaceDivider } from "./WorkspaceDivider";
 export type {
   OperatorUiHost,
   OperatorUiNavigation,
+  OperatorUiFrameProps,
   OperatorUiPage,
   OperatorUiPages,
   OperatorUiPresentation,
