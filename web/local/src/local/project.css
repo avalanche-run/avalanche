@@ -259,6 +259,60 @@
   transform: translateX(12px);
 }
 
+.local-shell .first-project > * {
+  max-width: 720px;
+}
+
+.local-shell .first-project > p {
+  margin: 0;
+  color: var(--shell-muted);
+}
+
+.local-shell .first-project .project-panel > p {
+  padding: 16px 16px 0;
+}
+
+.local-shell .first-project h3 {
+  margin: 16px 16px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.local-shell .first-project-copy {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  margin: 8px 16px 16px;
+  border: 1px solid var(--shell-line);
+  padding: 12px;
+}
+
+.local-shell .first-project-copy pre {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.local-shell .project-page .first-project-copy button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--shell-accent);
+}
+
+.local-shell .first-project-copy svg {
+  width: 14px;
+  height: 14px;
+}
+
+.local-shell .first-project a {
+  color: var(--shell-accent);
+}
+
 @media (max-width: 700px) {
   .local-shell .project-page {
     padding-inline: 12px;

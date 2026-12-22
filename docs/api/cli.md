@@ -184,7 +184,8 @@ send its link to someone who can reach the operator:
 | `/integrations` | The integrations the flows declare. |
 | `/dataflows` | The data flows. |
 
-`/` opens the first flow.
+`/` lists the projects. With one project it opens that project, and with none it
+says how to create the first one.
 
 ## `ava run FLOW [options]`
 

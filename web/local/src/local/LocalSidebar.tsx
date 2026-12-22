@@ -31,13 +31,13 @@ import {
   goTo,
   pageAt,
   projectAddress,
-  projectOf,
   screenAddress,
   useAddress,
   workspacesAddress,
 } from "./address";
 import { avalancheDiamond } from "./brand";
 import { useCloud } from "./cloud";
+import { projectTree } from "./projects";
 
 interface LocalSidebarProps extends OperatorUiFrameProps {
   pinned: boolean;
@@ -74,23 +74,6 @@ function useCollapsedProjects() {
     }
   };
   return { collapsed, setOpen };
-}
-
-function byName(a: string, b: string): number {
-  return a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
-}
-
-function projectTree(flows: readonly FlowInfoMsg[]): [string, FlowInfoMsg[]][] {
-  const projects = new Map<string, FlowInfoMsg[]>();
-  for (const flow of flows) {
-    const project = projectOf(flow);
-    const listed = projects.get(project);
-    if (listed) listed.push(flow);
-    else projects.set(project, [flow]);
-  }
-  for (const listed of projects.values())
-    listed.sort((a, b) => byName(a.displayName, b.displayName));
-  return [...projects].sort(([a], [b]) => byName(a, b));
 }
 
 function NavRow({

@@ -17,11 +17,12 @@ import {
   useAddress,
   type Page,
 } from "./address";
+import { HomePage } from "./HomePage";
 import { ProjectPage } from "./ProjectPage";
 import { WorkspacesPage } from "./WorkspacesPage";
 
 /** The pages this UI draws beside the flows; a closed screen returns to them. */
-const DRAWN: readonly Page["kind"][] = ["project", "activity", "workspaces"];
+const DRAWN: readonly Page["kind"][] = ["home", "project", "activity", "workspaces"];
 
 /** The address of a flow's page, or of one of its runs. */
 function addressOf(flow: FlowInfoMsg, runId: string | undefined): string {
@@ -48,18 +49,6 @@ function runPage(
         "Flow",
         `Run ${runId} is of ${workflowId}, which this operator does not serve now.`,
       );
-}
-
-/** The projects list does not exist yet: the first flow stands in. */
-function homePage(catalog: CatalogSnapshotMsg): OperatorUiPage {
-  const flow = catalog.workflows.at(0);
-  if (flow) return { selection: { kind: "workflow", workflowId: flow.workflowId } };
-  return {
-    notice: {
-      title: "No flows yet",
-      description: "Flows appear here as the operator finds them in your projects.",
-    },
-  };
 }
 
 function projectPage(
@@ -94,7 +83,7 @@ export function useAddressPages(): OperatorUiPages {
         if (page.kind === "screen") return { screen: page.screen };
         if (page.kind === "unknown")
           return notFound("Page", "This address names no page. Pick a flow in the sidebar.");
-        if (page.kind === "home") return homePage(catalog);
+        if (page.kind === "home") return { render: (props) => createElement(HomePage, props) };
         if (page.kind === "activity")
           return { render: (props) => createElement(ActivityPage, { ...props, ...page }) };
         if (page.kind === "workspaces")

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Changed: the root address of the local operator's web UI lists the projects with
+  their flows, schedules and newest runs, where it opened the first flow. With one
+  project it opens that project, and with none it says how to create the first one.
 - Added: the local operator's web UI has an Activity page with the runs of every
   project and a status filter, and a Workspaces page with each workspace's versions
   and files. Both are in the sidebar.
