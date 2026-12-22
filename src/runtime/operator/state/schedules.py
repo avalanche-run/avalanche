@@ -234,6 +234,20 @@ class ScheduleState:
                 enabled_minute=enabled_minute,
             )
 
+    def turn_off_stored(self, workflow_id: str) -> PersistedSchedule | None:
+        """Turn off a stored schedule whose flow is not in the catalog, if there is one."""
+        with self._store.transaction() as connection:
+            stored = SchedulesTable.read(connection, workflow_id)
+            if stored is not None:
+                SchedulesTable.write_enabled(
+                    connection,
+                    workflow_id,
+                    False,
+                    project=stored.project,
+                    enabled_minute=None,
+                )
+        return stored
+
     def save_input(
         self,
         workflow_id: str,

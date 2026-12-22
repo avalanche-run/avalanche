@@ -245,7 +245,7 @@ from .run_processes import (
 )
 from .run_topology import expand_run
 from .run_worker import run_worker
-from .schedule_moves import move_stored_schedules
+from .schedule_moves import move_stored_schedules, stored_schedule_info
 from .source import is_watch_path_included, resolve_live_source, resolve_watch_roots
 from .state import DEFAULT_STATE_DB, OperatorStateStore, StateDbPath, StateStoreError
 from .state.agent_events import RunAgentEventsTable
@@ -2351,7 +2351,8 @@ class Operator:
         through ``schedule_input_file_claims``. The input is validated against the
         workflow's input model when each run starts, as for any other run. The
         choice is kept in the state database: it survives rediscovery, source
-        reload and restarts.
+        reload and restarts. A stored schedule whose flow is gone can still be
+        disabled, by its workflow ID.
         """
         if run_input is not None and not enabled:
             raise ValueError("Schedule input can only be set when enabling the schedule")
@@ -2365,7 +2366,13 @@ class Operator:
         # here is never older than one a reload has published, and it still holds
         # the resolved workflow.
         with self._scheduler.reconciliation_boundary():
-            descriptor = self._scheduled_descriptor(selector)
+            try:
+                descriptor = self._scheduled_descriptor(selector)
+            except UnknownWorkflow:
+                stored = None if enabled else self._scheduler.turn_off_stored(selector)
+                if stored is None:
+                    raise
+                return stored_schedule_info(stored)
             if enabled:
                 resolve_catalog_connections(descriptor, triggered="schedule")
                 # Every cron run would fail without its required fields.

@@ -25,7 +25,7 @@ from .catalog_connections import resolve_catalog_connections
 from .models import TriggerKind, WorkflowDescriptor
 from .state.errors import StateStoreError
 from .state.schedule_input_files import ScheduleInputFile
-from .state.schedules import ScheduleState
+from .state.schedules import PersistedSchedule, ScheduleState
 
 if TYPE_CHECKING:
     from .operator import Operator
@@ -246,6 +246,15 @@ class Scheduler:
                 self._enabled[workflow_id] = enabled
                 if run_input is not None:
                     self._inputs[workflow_id] = deepcopy(run_input)
+
+    def turn_off_stored(self, workflow_id: str) -> PersistedSchedule | None:
+        """Turn off a stored schedule whose flow is gone; None when none is stored."""
+        with self._dispatch_lock:
+            with self._lock:
+                stored = self._state.turn_off_stored(workflow_id)
+                if stored is not None:
+                    self._enabled[workflow_id] = False
+                return stored
 
     def next_run_time(self, cron_expr: str) -> datetime | None:
         """The next occurrence of a cron that discovery already validated.

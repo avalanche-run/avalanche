@@ -459,7 +459,8 @@ uv run ava schedule enable daily_report --input '{"region": "eu"}'
 
 ### `ava schedule disable SELECTOR`
 
-Stop a workflow's cron schedule from starting runs.
+Stop a workflow's cron schedule from starting runs. For a schedule that is on while
+its flow is gone, pass the old ID that the operator's startup warning names.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |

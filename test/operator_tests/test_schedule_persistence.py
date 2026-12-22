@@ -11,6 +11,7 @@ import pytest
 from avalanche.references import local_directory, restore_local_directory
 from runtime.operator.models import RunStatus, TriggerKind, WorkflowInfo
 from runtime.operator.operator import Operator
+from runtime.operator.registry import UnknownWorkflow
 from runtime.operator.state import OperatorStateStore, StateRowError, StateStoreError
 from runtime.operator.state.schedule_input_files import (
     ScheduleInputFile,
@@ -174,21 +175,38 @@ def test_a_schedule_whose_cron_changes_keeps_its_state(flows, state_db):
         operator.close()
 
 
-def test_the_state_of_a_workflow_that_is_gone_returns_with_it(flows, state_db):
+@pytest.mark.parametrize("turned_off", [False, True])
+def test_the_state_of_a_workflow_that_is_gone_returns_with_it(
+    flows, state_db, caplog, turned_off
+):
     _enable_with_input(flows, state_db, "Ada")
     flows.write_text(_OTHER)
 
     operator = _open(flows, state_db)
     try:
         assert [item.name for item in operator.list_workflows()] == ["other"]
+        assert "ava schedule disable flows.py::greeting" in caplog.text
+        if turned_off:
+            gone = operator.set_schedule_enabled("flows.py::greeting", False)
+            assert (gone.schedule_enabled, gone.schedule_input) == (False, {"name": "Ada"})
+        with pytest.raises(UnknownWorkflow):
+            operator.set_schedule_enabled("flows.py::greeting", True)
+        with pytest.raises(UnknownWorkflow):
+            operator.set_schedule_enabled("flows.py::never_there", False)
     finally:
         operator.close()
+    caplog.clear()
+    _open(flows, state_db).close()
+    assert ("flows.py::greeting" in caplog.text) == (not turned_off)
     _write(flows)
 
     operator = _open(flows, state_db)
     try:
         flow = _greeting(operator)
-        assert (flow.schedule_enabled, flow.schedule_input) == (True, {"name": "Ada"})
+        assert (flow.schedule_enabled, flow.schedule_input) == (
+            not turned_off,
+            {"name": "Ada"},
+        )
     finally:
         operator.close()
 

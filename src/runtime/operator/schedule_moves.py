@@ -7,6 +7,7 @@ moving the flow file gives the same flow another ID.
 from __future__ import annotations
 
 import logging
+import shlex
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
@@ -14,7 +15,7 @@ from pathlib import Path
 from avalanche.flow_names import FlowNameError, flow_name
 
 from .discovery import ConfiguredRoot, stored_flow_files
-from .models import WorkflowDescriptor
+from .models import WorkflowDescriptor, WorkflowInfo
 from .state.schedules import PersistedSchedule, SchedulesTable
 
 logger = logging.getLogger(__name__)
@@ -66,9 +67,10 @@ def move_stored_schedules(
             if schedule.enabled:
                 logger.warning(
                     "The schedule of %s is on, but the flow is not among the flows started "
-                    "here, so it does not run. If the flow was renamed or moved, turn its "
-                    "schedule on again with ava schedule enable.",
+                    "here, so it does not run. If the flow was renamed or moved, turn on the "
+                    "schedule it has now. To turn this one off: ava schedule disable %s",
                     old_id,
+                    shlex.quote(old_id),
                 )
             continue
         new_id = found[0]
@@ -78,6 +80,25 @@ def move_stored_schedules(
         SchedulesTable.move(connection, old_id, new_id, project=project)
         taken.add(new_id)
         logger.info("The schedule of %s moved with its flow to %s", old_id, new_id)
+
+
+def stored_schedule_info(schedule: PersistedSchedule) -> WorkflowInfo:
+    """What is known of a turned-off schedule's flow once the flow is gone: no graph or cron."""
+    relative_file, _, symbol = schedule.workflow_id.rpartition("::")
+    return WorkflowInfo(
+        name=symbol,
+        file_path=relative_file,
+        node_ids=[],
+        graph={},
+        node_types={},
+        last_run_at=schedule.last_triggered,
+        schedule_input=schedule.input,
+        workflow_id=schedule.workflow_id,
+        display_name=symbol,
+        builder_symbol=symbol,
+        relative_file=relative_file,
+        project=schedule.project,
+    )
 
 
 def _stored_flow_name(connection: sqlite3.Connection, schedule: PersistedSchedule) -> str:

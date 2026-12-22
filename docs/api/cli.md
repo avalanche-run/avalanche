@@ -112,7 +112,9 @@ you added an `avalanche.toml` or moved the flow file: the next start finds the
 flow by its file and function, or else by its project and flow name, and keeps
 the on/off state, input and last run. Runs missed while the operator was stopped
 are not made up. When a schedule is on and its flow is not found, startup logs a
-warning and keeps the schedule stored until the flow is back.
+warning and keeps the schedule stored until the flow is back. To stop the
+warning, turn that schedule off with the command it names, `ava schedule disable`
+and the old ID.
 
 A run that was unfinished when the operator stopped is **not resumed**: the next
 start stops any of its processes still running, then marks the run and its
@@ -264,7 +266,7 @@ Inspect and control cron schedules on a running operator. Default connection is
 | --- | --- |
 | `ava schedule list [--project NAME]` | JSON list of scheduled workflows: `selector`, `name`, `project`, `flow_name`, `cron`, `enabled`, `input` (`null` for the workflow's defaults), `next_run_at`, `last_run_at` (ISO 8601 UTC or `null`). |
 | `ava schedule enable SELECTOR [--input JSON]` | Lets that workflow's cron schedule start runs; prints its JSON record. `--input` sets the JSON object each cron run starts with; without it the current input is kept. |
-| `ava schedule disable SELECTOR` | Stops that workflow's cron schedule from starting runs; prints its JSON record. |
+| `ava schedule disable SELECTOR` | Stops that workflow's cron schedule from starting runs; prints its JSON record. Also takes the ID of a stored schedule whose flow is gone; its `cron` is then `null`. |
 
 Schedules start disabled, and a disabled schedule has no next run time. Whether a
 schedule is enabled, and its input, are kept in the operator's state database
