@@ -112,3 +112,23 @@ def scheduled():
 @ava.workflow(input=Topic)
 def ambiguous():
     return bare_account()
+
+
+@ava.step
+def note(payload: Topic) -> None:
+    pass
+
+
+@ava.workflow(input=Topic)
+def personal_check():
+    return personal_account()
+
+
+@ava.machine(input=Topic, key=("journal",))
+def review():
+    """Its states use the accounts: one as a step, one in the workflow its hook runs."""
+    waiting = ava.state(note, initial=True)
+    checking = ava.state(personal_check)
+    checked = ava.state(personal_account, final=True)
+    waiting.on("check") >> checking
+    checking.on("finish") >> checked

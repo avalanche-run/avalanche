@@ -1714,6 +1714,15 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
             refusal(provider, "personal", "Connect your slack", "missing-a")
             assert not journal.exists()
             refusal(provider, "ambiguous", "connections are assigned", "ambiguous")
+            # A machine's accounts are those its states' steps declare.
+            with pytest.raises(OperatorCallError, match="Connect your slack"):
+                provider.start_run("review", input={"journal": str(journal)})
+            assert not provider.list_runs("review")
+            assert {
+                use.node_id
+                for use in provider.list_integrations()[0].used_by
+                if use.workflow == "review"
+            } == {"personal_account", "personal_check.personal_account_1"}
             answers = result(provider, "shared_accounts")
             assert "acme-hq-refunds-0" in answers[0] and "partner-ws-refunds-0" in answers[1]
             assert all(len(relay.entries("call")) == 1 for relay in relays[:2])
@@ -1726,6 +1735,7 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
             assert immutable.returncode == 1
             assert "already exists; its integration and kind are immutable" in immutable.stderr
             assert "alice-refunds-0" in result(provider, "personal")[0]
+            _prove_machine_accounts(provider, address, service, journal)
             service.user = "user-b"
             refusal(provider, "personal", "Connect your slack", "missing-b")
             service.user = None
@@ -1847,7 +1857,8 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                 "schedule-slot",
                 "slack",
             }
-        assert len(journal.read_text().splitlines()) == 7
+        # Seven runs, and the two states of the machine that use an account.
+        assert len(journal.read_text().splitlines()) == 9
         stored = _stored_text_outside_accounts(state_db)
         assert _KB_KEY not in stored and _KB_KEY not in log.read_text()
 
@@ -1892,6 +1903,22 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                 (projects / name / "src" / "flow.py").write_text(
                     fixture.read_text().replace("schedule-slot", slug)
                 )
+        # A project whose only built-in is in a machine's state is one to choose too.
+        (projects / "desk").mkdir()
+        (projects / "desk" / "avalanche.toml").write_text(
+            'name = "desk"\nflows = ["desk.py"]\n'
+        )
+        (projects / "desk" / "desk.py").write_text(
+            "import avalanche as ava\n\n\n"
+            "class Ticket(ava.BaseInput):\n    ticket: int\n\n\n"
+            "class Reply(ava.Signature):\n    text: str = ava.OutputField()\n\n\n"
+            "@ava.agent_step(Reply, integrations=[ava.catalog.slack])\n"
+            "async def reply(*, agent: ava.Agent) -> str:\n"
+            "    return (await agent()).outputs.text\n\n\n"
+            '@ava.machine(input=Ticket, key=("ticket",))\n'
+            "def handle_ticket():\n"
+            "    replied = ava.state(reply, initial=True, final=True)\n"
+        )
         with _operator(projects_db, address, environment, log, projects) as provider:
             flows = bare_flows(provider)
             assert "acme-hq-refunds-0" in result(provider, flows["shop"])[0]
@@ -1908,9 +1935,9 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                 unnamed = _connect(address, "slack", command=command)
                 assert unnamed.returncode == 1
                 assert unnamed.stderr.splitlines()[-1] == (
-                    "INVALID_ARGUMENT: Several projects use built-in integrations: ledger, "
-                    "shop, unlinked. Name one, for example: "
-                    f"ava {command} slack --project ledger"
+                    "INVALID_ARGUMENT: Several projects use built-in integrations: desk, "
+                    "ledger, shop, unlinked. Name one, for example: "
+                    f"ava {command} slack --project desk"
                 )
             unknown = _connect(address, "slack", "--project", "nope")
             assert unknown.returncode == 1
@@ -1924,7 +1951,12 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                     for row in json.loads(listed.stdout)
                 }
 
-            everyone = {"ledger": ["partner-ws"], "shop": ["acme-hq"], "unlinked": []}
+            everyone = {
+                "desk": [],
+                "ledger": ["partner-ws"],
+                "shop": ["acme-hq"],
+                "unlinked": [],
+            }
             assert connected_slugs() == everyone
             text = _connect(address)
             assert text.returncode == 0 and text.stdout.startswith("PROJECT\tNAME\t")
@@ -1975,6 +2007,44 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
         for relay in relays:
             relay.close()
         service.close()
+
+
+def _prove_machine_accounts(
+    provider: GrpcStateProvider, address: str, service: _CatalogService, journal: Path
+) -> None:
+    """Each entry of a state looks its accounts up; a missing one holds that entry."""
+
+    def control(op: str, **fields) -> dict:
+        request = pb.ControlMachineRequestV2(
+            request_json=json.dumps({"op": op, "run_id": run_id, **fields})
+        )
+        with grpc.insecure_channel(address) as channel:
+            stub = pb_grpc.OperatorServiceV2Stub(channel)
+            return json.loads(stub.ControlMachine(request, timeout=30).result_json)
+
+    def settled(entry: int, reason: str | None = None) -> dict:
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            head = control("get")
+            if (head["status"], head["entry"], head["reason"]) == ("waiting", entry, reason):
+                return head
+            time.sleep(0.05)
+        pytest.fail(f"entry {entry} did not settle: {head}")
+
+    run_id = provider.start_run("review", input={"journal": str(journal)})
+    settled(1)
+    service.user = "user-b"
+    control("send", event="check", payload={}, idempotency_key="check")
+    held = settled(2, "outcome_unknown")
+    assert held["error"] == (
+        "Connect your slack account ('my-slack') to run flow 'review', then retry the entry"
+    )
+    service.user = "user-a"
+    control("retry")
+    settled(3)
+    control("send", event="finish", payload={}, idempotency_key="finish")
+    assert _ended(provider, run_id).status is RunStatus.SUCCESS
+    assert "alice-refunds-0" in provider.get_run_result(run_id)[0]
 
 
 def _prove_connection_resolution(named: WorkflowInfo, bare: WorkflowInfo) -> None:

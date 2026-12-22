@@ -305,7 +305,10 @@ with use_accounts(accounts):
   declaration of that integration or on none.
 - Running with integrations outside an operator and without `use_accounts` raises
   `IntegrationError: step '<name>' declares integrations [...], but nothing here stores accounts`.
-- `ava connect NAME` works only after a discovered workflow declares `NAME`.
+- `ava connect NAME` works only after a discovered workflow, or a state of a machine, declares
+  `NAME`. A machine looks up a state's built-in accounts at its start and again at each entry; a
+  missing one holds the entry until you connect it and retry the entry. `delta deploy` refuses
+  integrations in a machine's states: put that step in a flow the machine starts.
 
 ## In the UI
 

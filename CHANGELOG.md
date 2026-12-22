@@ -111,6 +111,11 @@
   the same size no longer keeps its older code in `ava dev` and in runs until the
   next edit. Project code is always loaded from its source, and `ava dev` and runs
   no longer write `__pycache__` for it. Installed packages keep Python's cache.
+- Fixed: the integrations that a machine's states declare are listed, can be connected
+  with `ava connect`, and reach the state's steps. Before, a built-in in a state failed
+  with "Named catalog connections require a named-capable local operator". Starting the
+  machine is refused when an account is missing. An account that is missing when a
+  later state is entered holds that entry until you connect it and retry.
 - Fixed: a state machine no longer stops at a state whose agent step has a runtime
   that cannot be copied, such as `PredictRLM(interpreter=DirectPythonBackend())`.
   The operator uses the state's steps as they are.

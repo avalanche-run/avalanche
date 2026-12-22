@@ -77,6 +77,7 @@ from avalanche.integrations.accounts import (
 )
 from avalanche.integrations.declaration import CatalogDeclaration
 from avalanche.integrations.providers import (
+    CatalogBindings,
     IntegrationProvider,
     NamedIntegrationProvider,
     ProjectIntegrationProvider,
@@ -2461,6 +2462,25 @@ class Operator:
             raise NoScheduleError(f"Workflow {descriptor.workflow_id} has no cron schedule")
         return descriptor
 
+    @staticmethod
+    def _catalog_accounts(
+        descriptor: WorkflowDescriptor, root: ConfiguredRoot, triggered_by: TriggerKind
+    ) -> tuple[Path | None, CatalogBindings | None]:
+        """The project folder and the accounts a start uses.
+
+        Read again for every start: a project file may have been added since the scan.
+        """
+        project = _connections_folder(root) if declares_built_in(descriptor) else None
+        return project, resolve_catalog_connections(
+            descriptor,
+            project,
+            triggered="schedule"
+            if descriptor.cron is not None or triggered_by is TriggerKind.SCHEDULED
+            else "webhook"
+            if descriptor.webhook_path is not None or triggered_by is TriggerKind.WEBHOOK
+            else None,
+        )
+
     def start_run(
         self,
         flow_name: str,
@@ -2539,23 +2559,16 @@ class Operator:
         ):
             if check_input:
                 check_run_input(descriptor.input_schema_json, input)
+            if descriptor.machine_spec_json:
+                # Refused now, as a flow is; each state entry looks its accounts up again.
+                self._catalog_accounts(descriptor, configured_root, triggered_by)
             return self._machine_host.start(flow_name, request, run_id, triggered_by)
         if _machine_state_entry is not None:
             with self._state_store.transaction() as connection:
                 request = RunsTable.read_request(connection, _machine_state_entry.run_id)
             input, context = request.input, request.context
-        # Read again for every start: a project file may have been added since the scan.
-        catalog_project = (
-            _connections_folder(configured_root) if declares_built_in(descriptor) else None
-        )
-        catalog_bindings = resolve_catalog_connections(
-            descriptor,
-            catalog_project,
-            triggered="schedule"
-            if descriptor.cron is not None or triggered_by is TriggerKind.SCHEDULED
-            else "webhook"
-            if descriptor.webhook_path is not None or triggered_by is TriggerKind.WEBHOOK
-            else None,
+        catalog_project, catalog_bindings = self._catalog_accounts(
+            descriptor, configured_root, triggered_by
         )
         import_root, workflow_relative_module_file = resolve_live_source(
             configured_root, descriptor.locator

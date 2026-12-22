@@ -388,6 +388,8 @@ class MachineDiscoveryWarning(UserWarning):
 class _MachineWorkflow(Workflow):
     # Each work graph's hook as written (a step or a workflow builder), by work name.
     work_hooks: dict[str, Node | Callable[[], Workflow]]
+    # The graph each hook runs, by work name.
+    works: dict[str, Workflow]
 
     def run(self, *args, **kwargs):
         raise RuntimeError(
@@ -579,6 +581,7 @@ class Machine:
         )
         result.machine_spec = spec
         result.work_hooks = {work.name: hook for hook, work in captured_work.items()}
+        result.works = works
         self.works, self.payloads, self.decisions = works, payloads, decisions
         self._definition = result
         return result

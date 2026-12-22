@@ -171,7 +171,9 @@ found in; the operator reads it from the flow's place on disk, never from the ca
 outside any project uses the folder it was scanned from.
 
 The project is read when a run starts. A run keeps the connections it started with until
-it ends, even if its flow's project changes while it waits for an approval.
+it ends, even if its flow's project changes while it waits for an approval. The exception is
+a [state machine](#state-machines): it reads its project and connections again at each entry
+of a state.
 
 When the flows of one project use built-ins, `ava connect` and `ava disconnect` use that
 project. When the flows of several do, name it:
@@ -243,6 +245,19 @@ The provider must enforce immutable, operator-wide unique slugs atomically,
 persist connections and instances, and keep their IDs on reauthorization.
 Session bindings select instance IDs, not user input. No provider implementation
 ships in Avalanche; provider-specific hosted support is separate.
+
+### State machines
+
+A state's steps use built-ins like any other step. Starting the machine is refused
+when an account one of its states declares is missing, as for a flow. A machine can
+wait for days, so each entry of a state looks its project and accounts up again. When one is
+missing by then, the entry is held with that message: connect the account, then
+retry the entry (**Retry entry**, or `ava run retry RUN_ID --entry`).
+
+The integrations list names a state's step as `machine / step`, or
+`machine / workflow.step` when the state's hook runs a workflow. `delta deploy`
+refuses a machine whose states declare integrations: there, move that step into a
+flow the machine starts.
 
 ## Write a Connector
 

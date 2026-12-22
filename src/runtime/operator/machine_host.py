@@ -25,6 +25,8 @@ from uuid import uuid4
 
 from pydantic import JsonValue, TypeAdapter
 
+from avalanche.integrations.connections import ConnectionResolutionError
+from avalanche.integrations.providers import ProviderSelectionError
 from avalanche.local_waits import WaitReceipt, WaitRefusalError, reviewed_preview
 from avalanche.machine_core import (
     BufferedEvent,
@@ -724,7 +726,12 @@ class MachineHost:
                     "failed",
                     None,
                     None,
-                    error=f"{type(exc).__name__}: {exc}",
+                    # An account that is missing says what to do; here that is a retry.
+                    error=str(exc)
+                    .replace("start the run again", "retry the entry")
+                    .removesuffix(".")
+                    if isinstance(exc, (ConnectionResolutionError, ProviderSelectionError))
+                    else f"{type(exc).__name__}: {exc}",
                 )
             )
 

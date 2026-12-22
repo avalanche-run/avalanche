@@ -78,12 +78,20 @@ def integration_declarations_for_workflow(
 ) -> dict[str, StepIntegrations]:
     """The integrations each step declares; steps that declare none are left out.
 
+    A machine has no steps of its own, so its states' steps are read: ``<work>`` for a
+    hook that is one step, ``<work>.<node ID>`` for a step of a workflow it runs.
     Reads only what the step decorators recorded: no network, no account.
     """
+    steps = {node_id: workflow.nodes[node_id].node for node_id in node_ids}
+    if isinstance(workflow, _MachineWorkflow):
+        for name, work in workflow.works.items():
+            one_step = isinstance(workflow.work_hooks[name], Node)
+            for node_id, future in work.nodes.items():
+                steps[name if one_step else f"{name}.{node_id}"] = future.node
     return {
-        node_id: step_integration_declarations(integrations)
-        for node_id in node_ids
-        if (integrations := workflow.nodes[node_id].node.integrations)
+        node_id: step_integration_declarations(step.integrations)
+        for node_id, step in steps.items()
+        if step.integrations
     }
 
 
