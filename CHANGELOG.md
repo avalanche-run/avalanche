@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: the scheduler's "Scheduler idle" message is logged at `DEBUG`, where it was
+  `INFO`. A run's logs then start with what its steps print and log.
 - Changed: the local operator's web UI names each page in the browser tab, says in
   words when the operator does not answer, and says how to start a first run. In a
   narrow window, Escape closes the sidebar. Hosts of `OperatorUi` can set

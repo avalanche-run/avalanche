@@ -384,7 +384,7 @@ def run_local_schedule(
                     active = executor_slots()
                     counts = (active, len(pending) - active, len(parked) + len(map_groups))
                     if counts != last_idle_counts:
-                        logging.getLogger(__name__).info(
+                        logging.getLogger(__name__).debug(
                             "Scheduler idle run_id=%s active_executor_slots=%d capacity=%d "
                             "pending_host_operations=%d parked_waits=%d coordinator_pid=%d",
                             waits.run_id, active, capacity, counts[1], counts[2], os.getpid(),
