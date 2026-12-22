@@ -17,6 +17,8 @@ export type Page =
   | ({ kind: "project"; project: string } & ProjectView)
   | { kind: "flow"; project: string; flowName: string }
   | { kind: "run"; project: string; runId: string }
+  | { kind: "activity"; status?: string }
+  | { kind: "workspaces"; slug?: string }
   | { kind: "screen"; screen: OperatorUiScreen }
   | { kind: "unknown" };
 
@@ -49,6 +51,10 @@ export function pageAt(address: string): Page {
   }
   if (area === "dataflows" && segments.length === 1)
     return { kind: "screen", screen: { kind: "dataflows" } };
+  if (area === "activity" && segments.length === 1)
+    return { kind: "activity", status: url.searchParams.get("status") || undefined };
+  if (area === "workspaces" && segments.length === 1)
+    return { kind: "workspaces", slug: url.searchParams.get("workspace") || undefined };
   if (area === "projects" && project !== undefined) {
     if (segments.length === 2)
       return { kind: "project", project, ...projectView(url.searchParams) };
@@ -81,6 +87,18 @@ export function flowAddress(project: string, flowName: string): string {
 
 export function runAddress(project: string, runId: string): string {
   return `${projectAddress(project)}/runs/${encodeURIComponent(runId)}`;
+}
+
+export function activityAddress(status?: string): string {
+  return status === undefined
+    ? "/activity"
+    : `/activity?${new URLSearchParams({ status }).toString()}`;
+}
+
+export function workspacesAddress(slug?: string): string {
+  return slug === undefined
+    ? "/workspaces"
+    : `/workspaces?${new URLSearchParams({ workspace: slug }).toString()}`;
 }
 
 export function screenAddress(screen: OperatorUiScreen): string {

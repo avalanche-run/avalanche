@@ -179,6 +179,8 @@ send its link to someone who can reach the operator:
 | `/projects/PROJECT?tab=schedules` | The project's cron schedules, each with its switch. |
 | `/projects/PROJECT/flows/FLOW` | A flow, by its name: `price-orders`. |
 | `/projects/PROJECT/runs/RUN_ID` | A run. |
+| `/activity` | The runs of every project. `?status=failed` keeps the runs with one status. |
+| `/workspaces` | The workspaces. `?workspace=NAME` shows one with its versions and files. |
 | `/integrations` | The integrations the flows declare. |
 | `/dataflows` | The data flows. |
 

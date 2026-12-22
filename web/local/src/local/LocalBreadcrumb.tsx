@@ -32,6 +32,8 @@ function crumbsFor(
   });
   if (!flow) {
     const page = pageAt(address);
+    if (page.kind === "activity") return [{ key: "activity", label: "Activity" }];
+    if (page.kind === "workspaces") return [{ key: "workspaces", label: "Workspaces" }];
     return page.kind === "project" &&
       catalog.workflows.some((item) => item.project === page.project)
       ? [projects, projectCrumb(page.project)]

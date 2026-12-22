@@ -603,3 +603,9 @@
     transition: none;
   }
 }
+
+.local-shell .shell-page-title {
+  margin: 8px 0 0;
+  font-size: 18px;
+  font-weight: 500;
+}

@@ -6,6 +6,7 @@ import type {
 } from "@avalanche-run/operator-ui";
 import { createElement, useEffect, useMemo, useRef } from "react";
 
+import { ActivityPage } from "./ActivityPage";
 import {
   flowAddress,
   goTo,
@@ -17,6 +18,10 @@ import {
   type Page,
 } from "./address";
 import { ProjectPage } from "./ProjectPage";
+import { WorkspacesPage } from "./WorkspacesPage";
+
+/** The pages this UI draws beside the flows; a closed screen returns to them. */
+const DRAWN: readonly Page["kind"][] = ["project", "activity", "workspaces"];
 
 /** The address of a flow's page, or of one of its runs. */
 function addressOf(flow: FlowInfoMsg, runId: string | undefined): string {
@@ -80,7 +85,7 @@ export function useAddressPages(): OperatorUiPages {
   // Closing a screen returns to the page it was opened from.
   const lastPage = useRef("/");
   useEffect(() => {
-    if (pageAt(address).kind === "project") lastPage.current = address;
+    if (DRAWN.includes(pageAt(address).kind)) lastPage.current = address;
   }, [address]);
   return useMemo(() => {
     const page = pageAt(address);
@@ -90,6 +95,10 @@ export function useAddressPages(): OperatorUiPages {
         if (page.kind === "unknown")
           return notFound("Page", "This address names no page. Pick a flow in the sidebar.");
         if (page.kind === "home") return homePage(catalog);
+        if (page.kind === "activity")
+          return { render: (props) => createElement(ActivityPage, { ...props, ...page }) };
+        if (page.kind === "workspaces")
+          return { render: (props) => createElement(WorkspacesPage, { ...props, ...page }) };
         if (page.kind !== "run") return projectPage(page, catalog);
         const workflowId = runs[page.runId]?.workflowId ?? openedRuns.current.get(page.runId);
         return runPage(page.runId, workflowId, catalog);

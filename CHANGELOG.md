@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Added: the local operator's web UI has an Activity page with the runs of every
+  project and a status filter, and a Workspaces page with each workspace's versions
+  and files. Both are in the sidebar.
 - Added: each project has a page in the local operator's web UI, with the cloud
   console's tabs. Overview lists its flows with their triggers and newest runs, Runs
   lists its runs with a status filter, and Schedules switches each cron schedule on

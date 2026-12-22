@@ -1,7 +1,5 @@
 import {
-  compareNewestRun,
   describeCron,
-  formatElapsedSeconds,
   runStatusLive,
   RunStatus,
   TimeAgo,
@@ -20,6 +18,7 @@ import {
 import { useMemo, useState, type ReactNode } from "react";
 
 import { goTo, projectAddress, type ProjectTab, type ProjectView } from "./address";
+import { Panel, RunButton, runsOf, RunsTable } from "./RunsTable";
 import "./project.css";
 
 const TABS: { tab: ProjectTab; label: string; icon: LucideIcon }[] = [
@@ -27,7 +26,6 @@ const TABS: { tab: ProjectTab; label: string; icon: LucideIcon }[] = [
   { tab: "runs", label: "Runs", icon: Activity },
   { tab: "schedules", label: "Schedules", icon: CalendarClock },
 ];
-const RUNS_SHOWN = 50;
 
 interface ProjectPageProps extends OperatorUiHostPageProps, ProjectView {
   project: string;
@@ -46,15 +44,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dt className="shell-label">{label}</dt>
       <dd>{children}</dd>
     </div>
-  );
-}
-
-function Panel({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section className="project-panel" aria-label={label}>
-      <h2 className="shell-label">{label}</h2>
-      {children}
-    </section>
   );
 }
 
@@ -94,26 +83,6 @@ function Triggers({ flow }: { flow: FlowInfoMsg }) {
       )}
       {flow.webhookPath && <span>webhook</span>}
     </div>
-  );
-}
-
-function RunButton({
-  run,
-  onSelect,
-  children,
-}: {
-  run: RunSummaryMsg;
-  onSelect: SectionProps["onSelect"];
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      title={run.runId}
-      onClick={() => onSelect({ kind: "run", workflowId: run.workflowId, runId: run.runId })}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -165,97 +134,6 @@ function Overview({ flows, runs, onSelect }: SectionProps) {
             })}
           </tbody>
         </table>
-      </Panel>
-    </>
-  );
-}
-
-function Runs({
-  flows,
-  runs,
-  onSelect,
-  status,
-  onStatus,
-}: SectionProps & { status?: string; onStatus: (status: string | undefined) => void }) {
-  const [shown, setShown] = useState(RUNS_SHOWN);
-  const names = new Map(flows.map((flow) => [flow.workflowId, flow.displayName]));
-  const counts = new Map<string, number>();
-  for (const run of runs) counts.set(run.status, (counts.get(run.status) ?? 0) + 1);
-  // The filter in the address stays removable when no run has it.
-  if (status !== undefined && !counts.has(status)) counts.set(status, 0);
-  const matching = status === undefined ? runs : runs.filter((run) => run.status === status);
-  const filters: [string | undefined, string, number][] = [
-    [undefined, "All", runs.length],
-    ...[...counts]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, count]): [string, string, number] => [name, name, count]),
-  ];
-  return (
-    <>
-      <div className="project-filters" role="group" aria-label="Status">
-        {filters.map(([value, label, count]) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={value === status}
-            onClick={() => {
-              setShown(RUNS_SHOWN);
-              onStatus(value);
-            }}
-          >
-            {label} <span>{count}</span>
-          </button>
-        ))}
-      </div>
-      <Panel label="Runs">
-        {matching.length === 0 ? (
-          <p>{runs.length === 0 ? "No runs yet" : `No run is ${status} now`}</p>
-        ) : (
-          <table aria-label="Runs">
-            <thead>
-              <tr>
-                <th scope="col">Run</th>
-                <th scope="col">Flow</th>
-                <th scope="col">Status</th>
-                <th scope="col">Started</th>
-                <th scope="col">Duration</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matching.slice(0, shown).map((run) => (
-                <tr key={run.runId} data-run={run.runId}>
-                  <td>
-                    <RunButton run={run} onSelect={onSelect}>
-                      {run.label && <span>{run.label}</span>}
-                      <code>{run.runId}</code>
-                    </RunButton>
-                  </td>
-                  <td>{names.get(run.workflowId)}</td>
-                  <td>
-                    <RunStatus status={run.status} />
-                  </td>
-                  <td>
-                    <TimeAgo at={run.triggeredAt * 1000} />
-                  </td>
-                  <td>
-                    {run.startedAt && run.endedAt
-                      ? formatElapsedSeconds(Math.max(0, run.endedAt - run.startedAt))
-                      : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {matching.length > shown && (
-          <button
-            type="button"
-            className="project-more"
-            onClick={() => setShown(shown + RUNS_SHOWN)}
-          >
-            Show more runs ({matching.length - shown})
-          </button>
-        )}
       </Panel>
     </>
   );
@@ -365,12 +243,7 @@ export function ProjectPage({
     () => [...flows].sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [flows],
   );
-  const projectRuns = useMemo(() => {
-    const served = new Set(flows.map((flow) => flow.workflowId));
-    return Object.values(runs)
-      .filter((run) => served.has(run.workflowId))
-      .sort(compareNewestRun);
-  }, [flows, runs]);
+  const projectRuns = useMemo(() => runsOf(flows, runs), [flows, runs]);
   const show = (view: ProjectView) => goTo(projectAddress(project, view), { replace: false });
   return (
     <div key={project} className="project-page" data-project-page={project}>
@@ -390,7 +263,7 @@ export function ProjectPage({
       </nav>
       {tab === "flows" && <Overview flows={listed} runs={projectRuns} onSelect={onSelect} />}
       {tab === "runs" && (
-        <Runs
+        <RunsTable
           flows={listed}
           runs={projectRuns}
           onSelect={onSelect}

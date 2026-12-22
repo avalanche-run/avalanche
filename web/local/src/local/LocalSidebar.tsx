@@ -7,6 +7,7 @@ import {
   type OperatorUiFrameProps,
 } from "@avalanche-run/operator-ui";
 import {
+  Activity,
   ArrowUpRight,
   Building2,
   ChevronDown,
@@ -15,6 +16,7 @@ import {
   Cloud,
   CloudAlert,
   FolderTree,
+  HardDrive,
   PanelLeft,
   Pin,
   RefreshCcwDot,
@@ -24,7 +26,16 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { goTo, pageAt, projectAddress, projectOf, screenAddress, useAddress } from "./address";
+import {
+  activityAddress,
+  goTo,
+  pageAt,
+  projectAddress,
+  projectOf,
+  screenAddress,
+  useAddress,
+  workspacesAddress,
+} from "./address";
 import { avalancheDiamond } from "./brand";
 import { useCloud } from "./cloud";
 
@@ -273,6 +284,18 @@ export function LocalSidebar({
       <nav aria-label="Pages">
         <AccountRow onOpen={onOpenAccount} />
         <NavRow icon={FolderTree} label="Projects" selected={atHome} onOpen={() => open("/")} />
+        <NavRow
+          icon={Activity}
+          label="Activity"
+          selected={page.kind === "activity"}
+          onOpen={() => open(activityAddress())}
+        />
+        <NavRow
+          icon={HardDrive}
+          label="Workspaces"
+          selected={page.kind === "workspaces"}
+          onOpen={() => open(workspacesAddress())}
+        />
         <NavRow
           icon={Building2}
           label="Integrations"
