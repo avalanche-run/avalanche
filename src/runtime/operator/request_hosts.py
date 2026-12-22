@@ -43,6 +43,12 @@ class RequestHosts:
             f"start it with --allow-host {option}."
         )
 
+    @staticmethod
+    def name_loopback(hosts: Sequence[str]) -> bool:
+        """Whether these ``Host`` headers name this machine itself."""
+        name = _name(hosts[0]) if len(hosts) == 1 else None
+        return name is not None and _is_loopback(name)
+
     def _report(self, name: str) -> None:
         with self._lock:
             if name in self._reported or len(self._reported) >= _MAX_REPORTED_NAMES:

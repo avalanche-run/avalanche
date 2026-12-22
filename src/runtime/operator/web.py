@@ -31,6 +31,7 @@ from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ._grpc import _BOUNDED_MESSAGE_OPTIONS
+from .cloud_account import CLOUD_ACCOUNT_IS_LOCAL
 from .convert_v2 import RERUN_REFUSAL_TRAILER
 from .input_files import MAX_STAGED_INPUT_FILE_BYTES
 from .proto import operator_pb2 as pb
@@ -43,6 +44,21 @@ DEFAULT_WEB_HOST = "127.0.0.1"
 DEFAULT_WEB_PORT = 7435
 _GRPC_WEB_CONTENT_TYPE = "application/grpc-web+proto"
 _GRPC_SERVICE_PATH = "/avalanche.operator.OperatorServiceV2/"
+# The calls that act as the person signed in to a cloud, however they arrive.
+_CLOUD_PATHS = (
+    "/api/v1/cloud/",
+    *(
+        _GRPC_SERVICE_PATH + method
+        for method in (
+            "GetCloudAccount",
+            "StartCloudSignIn",
+            "GetCloudSignIn",
+            "SignOutCloud",
+            "ListCloudProjects",
+            "LinkCloudProject",
+        )
+    ),
+)
 _FRAME_HEADER_BYTES = 5
 _MAX_REQUEST_BYTES = 4 * 1024 * 1024
 # A staged input file travels in one request, with room for its other fields.
@@ -187,15 +203,23 @@ class _OptionsMiddleware:
 
 
 class _RequestHostMiddleware:
-    """Refuse a request for a host name this listener does not answer to, on every route."""
+    """Refuse a request for a host name this listener does not answer to, on every route.
 
-    def __init__(self, app: ASGIApp, hosts: RequestHosts) -> None:
+    Without ``hosts`` a proxy in front decides, and every name is answered. The cloud
+    account needs more: a loopback name, even where another one is allowed.
+    """
+
+    def __init__(self, app: ASGIApp, hosts: RequestHosts | None) -> None:
         self.app = app
         self._hosts = hosts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            refusal = self._hosts.refusal(Request(scope).headers.getlist("host"))
+            names = Request(scope).headers.getlist("host")
+            refusal = self._hosts.refusal(names) if self._hosts is not None else None
+            if refusal is None and scope["path"].startswith(_CLOUD_PATHS):
+                if self._hosts is None or not self._hosts.name_loopback(names):
+                    refusal = CLOUD_ACCOUNT_IS_LOCAL
             if refusal is not None:
                 response = JSONResponse(
                     {"error": {"code": "HOST_NOT_ALLOWED", "message": refusal}},
@@ -300,9 +324,6 @@ def _create_browser_app(
     def asset(request: Request) -> Response:
         return _serve_asset(request, asset_root, operator_port)
 
-    middleware = [Middleware(_OptionsMiddleware)]
-    if hosts is not None:
-        middleware.insert(0, Middleware(_RequestHostMiddleware, hosts=hosts))
     app = Starlette(
         routes=[
             Route("/api", _api_root, methods=_HTTP_METHODS),
@@ -310,7 +331,10 @@ def _create_browser_app(
             Route(f"{_GRPC_SERVICE_PATH}{{method_name}}", grpc_web, methods=["POST"]),
             Route("/{path:path}", asset, methods=_HTTP_METHODS),
         ],
-        middleware=middleware,
+        middleware=[
+            Middleware(_RequestHostMiddleware, hosts=hosts),
+            Middleware(_OptionsMiddleware),
+        ],
     )
     app.router.redirect_slashes = False
     return app

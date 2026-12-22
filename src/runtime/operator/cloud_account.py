@@ -34,6 +34,19 @@ class CloudAccountNotAvailableError(CloudAccountError):
         super().__init__("The cloud account is not available: no plug-in is installed.")
 
 
+CLOUD_ACCOUNT_IS_LOCAL = (
+    "The cloud account is not available here: the operator has no login, so it is offered "
+    "only on the operator's own machine. Start the operator on localhost and open it there."
+)
+
+
+class CloudAccountNotLocalError(CloudAccountError):
+    """The call can come from another machine, whose person is not the one signed in."""
+
+    def __init__(self) -> None:
+        super().__init__(CLOUD_ACCOUNT_IS_LOCAL)
+
+
 class UnknownLocalProjectError(CloudAccountError):
     """The operator scans no project with this name."""
 

@@ -46,6 +46,7 @@ from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.models import NodeStatus, RunState, RunStatus, WorkflowInfo
 from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.proto import operator_pb2_grpc as pb_grpc
+from runtime.operator.web import start_browser_server
 
 from .scripted_model_apis import ScriptedModelApis
 
@@ -2264,13 +2265,17 @@ def test_catalog_provider_selection_is_explicit(
 
 
 def _cloud(
-    web_port: int, method: str, path: str, body: dict[str, str] | None = None
+    web_port: int,
+    method: str,
+    path: str,
+    body: dict[str, str] | None = None,
+    host: str = "localhost",
 ) -> tuple[int, dict]:
     request = urllib.request.Request(
         f"http://127.0.0.1:{web_port}/api/v1/cloud/{path}",
         method=method,
         data=None if body is None else json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "Host": host},
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -2312,13 +2317,14 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
     log = tmp_path / "cloud.log"
     environment = {"PYTHONPATH": plug_in, "CLOUD_ACCOUNT_PROOF_DIR": str(account)}
 
-    def operator(web_port: int):
+    def operator(web_port: int, *options: str, port: int | None = None):
         return _operator(
             tmp_path / "cloud.db",
-            f"127.0.0.1:{_free_port()}",
+            f"127.0.0.1:{port or _free_port()}",
             environment,
             log,
             tmp_path / "work",
+            *options,
             web_port=web_port,
         )
 
@@ -2391,6 +2397,32 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             f"http://127.0.0.1:{web_port}/api/openapi.json", timeout=30
         ) as response:
             assert not any("cloud" in path for path in json.load(response)["paths"])
+
+    # Signed in, the account answers this machine only, however a call arrives.
+    calls = (
+        ("GET", "account", None),
+        ("POST", "sign-ins", {}),
+        ("GET", "projects", None),
+        ("POST", "links", {"project": "billing"}),
+        ("POST", "account:sign-out", {}),
+    )
+    web_port, port = _free_port(), _free_port()
+    with operator(web_port, "--allow-host", "tunnel.example", port=port):
+        proxied = start_browser_server(f"127.0.0.1:{port}", port=0, trust_non_loopback=True)
+        try:
+            reached = ((web_port, "tunnel.example"), (proxied.port, "localhost"))
+            for method, path, body in calls:
+                for listener, host in reached:
+                    code, refused = _cloud(listener, method, path, body, host)
+                    assert code == 403 and "on localhost" in refused["error"]["message"], path
+        finally:
+            proxied.close()
+        assert _cloud(web_port, "GET", "account")[1]["organization"] == "Acme"
+    web_port = _free_port()
+    with operator(web_port, "--host", "0.0.0.0"):
+        for method, path, body in calls:
+            code, refused = _cloud(web_port, method, path, body)
+            assert code == 409 and "on localhost" in refused["error"]["message"], path
 
     # The plug-in keeps the sign-in, so it outlives the operator.
     web_port = _free_port()

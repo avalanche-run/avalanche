@@ -42,7 +42,11 @@ from avalanche.reruns import RerunRefusedError
 from avalanche.run_input import RunInputInvalidError
 from avalanche.runtime import File, Rerun
 
-from .cloud_account import UnknownLocalProjectError
+from .cloud_account import (
+    CloudAccountNotLocalError,
+    CloudAccountSlot,
+    UnknownLocalProjectError,
+)
 from .convert_v2 import (
     DETAIL_URI_SCHEME,
     RERUN_MODES,
@@ -218,8 +222,10 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             next_offset=result.next_offset,
         )
 
-    def __init__(self, operator: Operator) -> None:
+    def __init__(self, operator: Operator, *, loopback: bool = True) -> None:
+        """``loopback`` says that only this machine can reach the server."""
         self._op = operator
+        self._loopback = loopback
         from .server_tui import TuiResourceReader
 
         self._tui_reader = TuiResourceReader(self)
@@ -1254,33 +1260,41 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
 
     # ── Cloud account ─────────────────────────────────────
 
-    def GetCloudAccount(self, request, context):  # noqa: N802
+    @contextmanager
+    def _cloud_account(self, context: grpc.ServicerContext) -> Iterator[CloudAccountSlot]:
+        """The slot, for a caller on this machine; its errors become the call's status."""
         with _cloud_account_errors(context):
-            return cloud_account_to_v2(self._op.cloud_account.status())
+            if not self._loopback:
+                raise CloudAccountNotLocalError
+            yield self._op.cloud_account
+
+    def GetCloudAccount(self, request, context):  # noqa: N802
+        with self._cloud_account(context) as account:
+            return cloud_account_to_v2(account.status())
 
     def StartCloudSignIn(self, request, context):  # noqa: N802
-        with _cloud_account_errors(context):
-            return cloud_sign_in_to_v2(self._op.cloud_account.start_sign_in())
+        with self._cloud_account(context) as account:
+            return cloud_sign_in_to_v2(account.start_sign_in())
 
     def GetCloudSignIn(self, request, context):  # noqa: N802
         wait_seconds = min(max(request.wait_seconds, 0.0), 30.0)
-        with _cloud_account_errors(context):
+        with self._cloud_account(context) as account:
             return cloud_sign_in_to_v2(
-                self._op.cloud_account.sign_in(request.sign_in_id, wait_seconds)
+                account.sign_in(request.sign_in_id, wait_seconds)
             )
 
     def SignOutCloud(self, request, context):  # noqa: N802
-        with _cloud_account_errors(context):
-            return cloud_account_to_v2(self._op.cloud_account.sign_out())
+        with self._cloud_account(context) as account:
+            return cloud_account_to_v2(account.sign_out())
 
     def ListCloudProjects(self, request, context):  # noqa: N802
-        with _cloud_account_errors(context):
-            projects = self._op.cloud_account.projects()
+        with self._cloud_account(context) as account:
+            projects = account.projects()
             return pb.CloudProjectListV2(projects=map(cloud_project_to_v2, projects))
 
     def LinkCloudProject(self, request, context):  # noqa: N802
         project_id = request.cloud_project_id if request.HasField("cloud_project_id") else None
-        with _cloud_account_errors(context):
+        with self._cloud_account(context):
             return cloud_project_to_v2(self._op.link_cloud_project(request.project, project_id))
 
     def _start_response(self, run_id: str) -> pb.StartRunResponseV2:

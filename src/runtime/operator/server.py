@@ -55,7 +55,9 @@ def serve(
         # server_v2 reuses helpers from this module.
         from .server_v2 import OperatorV2Servicer
 
-        pb_grpc.add_OperatorServiceV2Servicer_to_server(OperatorV2Servicer(operator), server)
+        pb_grpc.add_OperatorServiceV2Servicer_to_server(
+            OperatorV2Servicer(operator, loopback=_is_loopback_host(host)), server
+        )
         listen_address = _listen_address(host, port)
         if not _is_loopback_host(host):
             logger.warning(
