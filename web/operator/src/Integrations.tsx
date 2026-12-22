@@ -1061,6 +1061,7 @@ export function IntegrationsScreen({
         return (
           <ul className="m-0 list-none p-0">
             <IntegrationRow
+              key={view.project}
               status={status}
               focused={status.name === focusName}
               connecting={status.name === connecting}
@@ -1093,7 +1094,7 @@ export function IntegrationsScreen({
             </li>
           ) : (
             <IntegrationRow
-              key={status.name}
+              key={`${view.project ?? ""}/${status.name}`}
               status={status}
               focused={status.name === focusName}
               connecting={status.name === connecting}
@@ -1128,6 +1129,23 @@ export function IntegrationsScreen({
             </button>
           )}
         </header>
+        {view.projects && (
+          <label className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary">
+            Project
+            <select
+              className={`${FIELD} w-auto min-w-[12rem]`}
+              value={view.project}
+              onChange={(event) => view.chooseProject?.(event.target.value)}
+            >
+              {view.projects.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+            <span className="text-muted">
+              Each project has its own connections to built-in integrations.
+            </span>
+          </label>
+        )}
         {view.error && (
           <p
             role="alert"

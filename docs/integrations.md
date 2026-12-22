@@ -181,7 +181,10 @@ ava connect slack --project shop
 ```
 
 Without `--project` the command is refused and lists the projects. `ava connect` alone lists
-each project's connections. A provider without `for_project` gives every flow the same
+each project's connections. In the web UI, choose the project at the top of the
+**Integrations** page; there you can also connect one that no flow declares yet, for any
+local project.
+A provider without `for_project` gives every flow the same
 connections, so there is no project to name.
 
 ### How a run gets its connection

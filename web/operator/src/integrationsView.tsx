@@ -14,6 +14,7 @@ import {
   parseStepIntegrations,
   type IntegrationCredential,
   type IntegrationDeclaration,
+  type IntegrationList,
   type IntegrationLoginClient,
   type IntegrationStatus,
 } from "./integrationAccounts";
@@ -47,6 +48,11 @@ export interface IntegrationsView {
   offered?: boolean;
   /** Why the provider's offers are missing from the list. */
   offeredError?: string;
+  /** The local projects to choose from for a built-in; absent when there is no choice. */
+  projects?: readonly string[];
+  /** The project whose built-in connections are listed, connected and disconnected. */
+  project?: string;
+  chooseProject?: (project: string) => void;
   status(name: string): IntegrationStatus | undefined;
   /** The declared icon as an image URL, once the host has served it. */
   iconUrl(name: string): string | undefined;
@@ -91,6 +97,10 @@ interface Listed {
   error?: string;
   offered?: boolean;
   offeredError?: string;
+  /** The local projects to choose from for a built-in. */
+  projects?: string[];
+  /** The one project this list is of. */
+  project?: string;
 }
 
 function iconKey(status: IntegrationStatus): string {
@@ -109,11 +119,14 @@ async function readList(
   api: IntegrationsApi,
   offered: boolean,
   signal: AbortSignal,
-): Promise<Pick<Listed, "statuses" | "offered" | "offeredError">> {
-  if (offered && api.readIntegrations)
-    return { ...(await api.readIntegrations({ offered }, signal)), offered };
+  project?: string,
+): Promise<Partial<IntegrationList> & { offered?: boolean; project?: string }> {
+  if (api.readIntegrations)
+    return { ...(await api.readIntegrations({ offered, project }, signal)), offered, project };
   return { statuses: await api.listIntegrations?.(signal) };
 }
+
+const isBuiltIn = (status: IntegrationStatus) => status.declaration.kind === "catalog";
 
 interface IntegrationsProviderProps {
   api: IntegrationsApi;
@@ -125,6 +138,8 @@ interface IntegrationsProviderProps {
   catalogAccount?: string;
   /** The offers are asked for only while they are on screen: the provider may be slow. */
   offersShown?: boolean;
+  /** The local project of the flow on screen: whose built-in connections are shown. */
+  flowProject?: string;
   openIntegrations?: (name?: string) => void;
   children: ReactNode;
 }
@@ -139,12 +154,29 @@ export function IntegrationsProvider({
   accountsEventUlid,
   catalogAccount,
   offersShown = false,
+  flowProject,
   openIntegrations,
   children,
 }: IntegrationsProviderProps) {
   const offered =
     offersShown && catalogAccount !== undefined && api.readIntegrations !== undefined;
   const [listed, setListed] = useState<Listed>();
+  // With several projects, a built-in's connections are those of one of them: the flow's
+  // own, or on the integrations screen the one chosen there until it closes.
+  const [ofProject, setOfProject] = useState<Listed>();
+  const [chosen, setChosen] = useState<string>();
+  const [lastFlowProject, setLastFlowProject] = useState(flowProject);
+  if (flowProject !== undefined && flowProject !== lastFlowProject)
+    setLastFlowProject(flowProject);
+  if (!offersShown && chosen !== undefined) setChosen(undefined);
+  // More projects can be chosen once the offers are listed: the choice waits for them, so
+  // it does not move to another project while someone uses it.
+  const choosing = offered && !listed?.offered && Boolean(listed?.projects?.length);
+  const projects = !choosing && listed?.projects?.length ? listed.projects : undefined;
+  const project =
+    projects &&
+    ([chosen, lastFlowProject].find((name) => name !== undefined && projects.includes(name)) ??
+      projects[0]);
   const [icons, setIcons] = useState<Record<string, string>>({});
   const requestedIcons = useRef<{ api: IntegrationsApi; keys: Set<string> }>(undefined);
 
@@ -167,7 +199,40 @@ export function IntegrationsProvider({
     return () => controller.abort();
   }, [api, catalog, accountsEventUlid, catalogAccount, offered]);
 
-  const statuses = listed?.statuses;
+  useEffect(() => {
+    if (project === undefined) return;
+    const controller = new AbortController();
+    readList(api, offered, controller.signal, project).then(
+      (list) => {
+        if (!controller.signal.aborted) setOfProject({ api, ...list });
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        setOfProject((current) => ({
+          ...(current?.project === project ? current : { project }),
+          api,
+          error: error instanceof Error ? error.message : "Integrations unavailable",
+        }));
+      },
+    );
+    return () => controller.abort();
+  }, [api, catalog, accountsEventUlid, catalogAccount, offered, project]);
+
+  // Never another project's connections: until the project's own list arrives there is none.
+  const shown = choosing
+    ? undefined
+    : project === undefined
+      ? listed
+      : ofProject?.project === project
+        ? ofProject
+        : undefined;
+  const statuses = useMemo(() => {
+    if (project === undefined || !shown?.statuses) return shown?.statuses;
+    return [
+      ...shown.statuses.filter(isBuiltIn),
+      ...(listed?.statuses ?? []).filter((status) => !isBuiltIn(status)),
+    ].sort((a, b) => (a.name < b.name ? -1 : 1));
+  }, [listed?.statuses, project, shown?.statuses]);
   useEffect(() => {
     const load = api.getIntegrationIconUrl?.bind(api);
     if (!load || !statuses) return;
@@ -204,7 +269,13 @@ export function IntegrationsProvider({
       if (!api.startIntegrationLogin || !api.getIntegrationLogin) {
         throw new Error("This host has no browser login");
       }
-      let current = await api.startIntegrationLogin(name, client);
+      const builtIn =
+        project !== undefined &&
+        statuses?.some((status) => status.name === name && isBuiltIn(status));
+      let current = await api.startIntegrationLogin(
+        name,
+        builtIn ? { ...client, project } : client,
+      );
       if (signal.aborted) return;
       onPage(current.authorization_url);
       while (current.status === "waiting" && !signal.aborted) {
@@ -212,22 +283,31 @@ export function IntegrationsProvider({
       }
       if (current.status === "failed") throw new Error(current.error ?? "The login failed");
       if (current.status === "connected" && api.listIntegrations) {
-        const list = await readList(api, offered, signal);
-        if (!signal.aborted) setListed({ api, ...list });
+        const list = await readList(api, offered, signal, builtIn ? project : undefined);
+        if (!signal.aborted) (builtIn ? setOfProject : setListed)({ api, ...list });
       }
     },
-    [api, offered],
+    [api, offered, project, statuses],
   );
   const disconnect = useCallback(
     async (name: string, slug?: string) => {
       if (!api.disconnectIntegration) throw new Error("This host cannot remove accounts");
-      const status = await api.disconnectIntegration(name, slug);
-      setListed((current) => replaceStatus(current, status));
+      const builtIn =
+        project !== undefined &&
+        statuses?.some((status) => status.name === name && isBuiltIn(status));
+      const status = await api.disconnectIntegration(name, slug, builtIn ? project : undefined);
+      if (!builtIn) setListed((current) => replaceStatus(current, status));
+      else
+        setOfProject((current) =>
+          current?.project === project ? replaceStatus(current, status) : current,
+        );
     },
-    [api],
+    [api, project, statuses],
   );
 
-  const error = listed?.api === api ? listed.error : undefined;
+  const error =
+    (listed?.api === api ? listed.error : undefined) ??
+    (shown?.api === api ? shown.error : undefined);
   const view = useMemo<IntegrationsView>(() => {
     if (!api.listIntegrations) return UNSUPPORTED;
     const byName = new Map((statuses ?? []).map((status) => [status.name, status]));
@@ -236,8 +316,11 @@ export function IntegrationsProvider({
       loaded: statuses !== undefined,
       statuses: statuses ?? [],
       error,
-      offered: listed?.offered,
-      offeredError: listed?.offeredError,
+      offered: shown?.offered,
+      offeredError: shown?.offeredError,
+      projects,
+      project,
+      chooseProject: setChosen,
       status: (name) => byName.get(name),
       iconUrl: (name) => {
         const status = byName.get(name);
@@ -258,10 +341,12 @@ export function IntegrationsProvider({
     disconnect,
     error,
     icons,
-    listed?.offered,
-    listed?.offeredError,
     login,
     openIntegrations,
+    project,
+    projects,
+    shown?.offered,
+    shown?.offeredError,
     statuses,
   ]);
 

@@ -37,8 +37,8 @@ Avalanche Cloud offers and no flow declares yet. Connect one there, and a local 
 uses that account. A step still gets an integration only by declaring it, so an
 account you connect reaches no flow by itself. See [integrations](integrations.md).
 
-A connection belongs to the linked cloud project of the folder you started `ava dev`
-in. To connect one for a project, start `ava dev` in that project's folder.
+A connection belongs to a project. With several local projects, choose one at the top of
+the page; it opens on the project of the flow you came from.
 
 If the catalog cannot be listed, the page says why and still shows what your flows
 declare.

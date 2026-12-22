@@ -3272,13 +3272,14 @@ class Operator:
             return project, self._named_project_folder(project)
         undeclared = not status.used_by
         if choices := self.connection_projects(undeclared=undeclared):
-            several = (
-                "There are several local projects"
-                if undeclared
-                else "Several projects use built-in integrations"
-            )
+            names = ", ".join(choices)
+            if undeclared:  # `ava connect` takes only what a flow declares.
+                raise IntegrationProjectError(
+                    f"There are several local projects: {names}. Choose the one to "
+                    f"{command} {status.name} for."
+                )
             raise IntegrationProjectError(
-                f"{several}: {', '.join(choices)}. Name one, "
+                f"Several projects use built-in integrations: {names}. Name one, "
                 f"for example: ava {command} {status.name} --project {choices[0]}"
             )
         return self._only_project()

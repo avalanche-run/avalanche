@@ -65,6 +65,7 @@ export type {
   IntegrationAccountState,
   IntegrationCredential,
   IntegrationDeclaration,
+  IntegrationList,
   IntegrationLogin,
   IntegrationLoginClient,
   IntegrationStatus,

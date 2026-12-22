@@ -342,6 +342,9 @@ methods; a host without them is unchanged and shows no integration UI:
   and the steps that use it. It must start no process, call no outside service
   and return no credential. The field names are the operator's JSON document;
   `parseIntegrationStatusList` validates one.
+- `readIntegrations({ offered, project }, signal?)` is that list with choices: also what
+  the host's provider offers, or one local project's, and the `projects` to choose from.
+  With several, the screen shows a project choice; without the method it shows none.
 - `connectIntegration(name, credential)` stores an account
   (`{ kind: "api_key", key, header? }`) and `disconnectIntegration(name)` removes
   it. Both return the integration's new status. Without them the screen is

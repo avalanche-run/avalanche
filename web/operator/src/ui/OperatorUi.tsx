@@ -295,6 +295,7 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
         accountsEventUlid={state.integrationAccountsEventUlid}
         catalogAccount={presentation.integrationsAccount}
         offersShown={integrations !== undefined}
+        flowProject={workflow?.project}
         openIntegrations={openIntegrations}
       >
         <div className="avalanche-operator-ui">

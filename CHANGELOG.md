@@ -6,6 +6,10 @@
   also lists the integrations its provider offers and no flow declares, and connects
   them. A step still gets an integration only by declaring it. `ListIntegrations`
   takes `offered`; without it the answer is the same as before.
+- Added: with several projects, the local operator's Integrations page has a project
+  choice, and lists, connects and disconnects the built-ins of that project. It opens on
+  the project of the flow you came from, and a flow's page shows the state of its own
+  project's connections.
 - Added: the local operator's web UI connects to a cloud account. The first row of
   the sidebar signs in and then shows the organization, each project shows whether
   it is linked and can be linked, and a card offers both choices on the first visit.
