@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from multiprocessing.connection import Connection
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -197,6 +198,8 @@ class ConnectIntegrationRequest(BaseModel):
 def integration_statuses(
     descriptors: Iterable[WorkflowDescriptor],
     connected: Mapping[str, ConnectedAccount],
+    *,
+    project: Path | None = None,
 ) -> tuple[IntegrationStatus, ...]:
     """One row per declared integration name, in name order.
 
@@ -224,7 +227,7 @@ def integration_statuses(
     supports_named = False
     if any(isinstance(item, CatalogDeclaration) for item in declarations.values()):
         try:
-            provider = integration_provider()
+            provider = integration_provider(project)
             entries = {entry.name: entry for entry in provider.entries()}
             connections = {item.name: item for item in provider.connections()}
             named_provider = named_integration_provider(provider)

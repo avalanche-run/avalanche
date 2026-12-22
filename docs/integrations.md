@@ -149,7 +149,7 @@ Two declarations of the same integration on a step must both name different
 slugs. Mixing named and unnamed declarations is refused; prefix collisions
 are refused too. `allow` still takes the provider's original tool names.
 
-Every connection the provider lists may be used by all of the operator's flows;
+Every connection the provider lists for a project may be used by that project's flows;
 there are no local project or flow assignment editors. A provider can mark a
 connection as the project's own (`assigned_to="project"`): an unnamed built-in then
 takes it before one of the whole organization. The CLI's text and JSON lists and the UI's
@@ -161,6 +161,23 @@ for slug and kind; a connection's **Reconnect** (or **Connect your account**)
 keeps them fixed. **Disconnect** names the assignment it removes before asking
 for confirmation. The provider persists catalog records; the operator persists
 run history in SQLite. Both remain available after an operator restart.
+
+### Several projects on one operator
+
+An operator can run on a folder that holds several projects. A provider that implements
+the optional `for_project(root)` method (`ProjectIntegrationProvider`) then gives each run
+the connections of its own flow's project. `root` is the folder of the project the flow was
+found in; the operator reads it from the flow's place on disk, never from the caller. A flow
+outside any project uses the folder it was scanned from.
+
+The project is read when a run starts. A run keeps the connections it started with until
+it ends, even if its flow's project changes while it waits for an approval.
+
+With one project, `ava connect`, `ava disconnect` and the connection lists use that project
+too. With several they use the folder `ava dev` was started in. A provider without
+`for_project` gives every flow the same connections.
+
+### How a run gets its connection
 
 With a named provider, resolution happens before a run is created, with the
 same pure resolver exported as `avalanche.integrations.resolve`. An unnamed
@@ -206,7 +223,10 @@ under the same entry name. Implement `NamedIntegrationProvider` from
 `start_login(name, *, slug=None, kind="shared")` and
 `open_bound_tool_session(step, bindings)`, as well as the original protocol.
 `disconnect(slug)` removes the whole named connection. Named records include
-missing per-user slots and provider-owned instance IDs, never credentials. A provider
+missing per-user slots and provider-owned instance IDs, never credentials. Optionally add
+`for_project(root)`, which returns the provider for the project in that folder, and
+`project_problem()`, which says what to do when that project cannot have connections yet
+(the run is refused with that text) or returns `None`. A provider
 whose connections other projects also use lists only those this project may use, and
 may refuse to replace or remove an account that is not only this project's.
 The provider must enforce immutable, operator-wide unique slugs atomically,

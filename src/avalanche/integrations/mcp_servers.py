@@ -57,6 +57,7 @@ from .providers import (
     NamedIntegrationProvider,
     catalog_bindings,
     catalog_connection_problem,
+    catalog_project,
     delivered_tool_session,
     integration_provider,
 )
@@ -145,6 +146,7 @@ class MCPConnections:
         self._accounts = accounts
         self._delivered = delivered_tool_session()
         self._bindings = catalog_bindings()
+        self._project = catalog_project()
         self._servers: tuple[_Server, ...] = ()
         self._resolved: concurrent.futures.Future[tuple[_Server, ...]] = (
             concurrent.futures.Future()
@@ -182,12 +184,12 @@ class MCPConnections:
             if not set(builtins) <= set(names):
                 raise IntegrationError("The host did not authorize this step’s built-ins.")
         elif builtins and self._bindings is not None:
-            provider = integration_provider()
+            provider = integration_provider(self._project)
             if not isinstance(provider, NamedIntegrationProvider):
                 raise IntegrationError("The provider no longer supports catalog bindings.")
             named_provider = provider
         elif builtins:
-            provider = integration_provider()
+            provider = integration_provider(self._project)
             if isinstance(provider, NamedIntegrationProvider):
                 raise IntegrationError(
                     "Named catalog connections require a named-capable local operator."

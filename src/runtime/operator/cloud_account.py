@@ -23,8 +23,7 @@ from avalanche.cloud_account import (
     CloudSignIn,
 )
 
-from .discovery import ConfiguredRoot
-from .project_roots import project_for
+from .discovery import ConfiguredRoot, project_folder
 
 logger = logging.getLogger(__name__)
 
@@ -164,11 +163,10 @@ def _project_folder(roots: tuple[ConfiguredRoot, ...], name: str) -> Path:
             f"No local project is named {name!r}. Local projects: {known}."
         )
     try:
-        project = project_for(root.target)
+        return project_folder(root)
     except ValueError as exc:
         # The project file was broken after the operator read it.
         raise CloudAccountRefusedError(str(exc)) from None
-    return root.path if project is None else project.root
 
 
 def _wait_for_change[T: (CloudSignIn, CloudDeploy)](

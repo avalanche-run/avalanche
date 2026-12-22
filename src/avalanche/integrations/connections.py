@@ -55,11 +55,16 @@ class ConnectionResolutionError(NonRetryableError):
 class ConnectionNotResolvedError(ConnectionResolutionError):
     code: ClassVar[str] = "connection_not_resolved"
 
-    def __init__(self, flow: str, integration: str) -> None:
+    def __init__(self, flow: str, integration: str, problem: str | None = None) -> None:
         self.integration, self.connection_slug = integration, None
         super().__init__(
-            f"Flow {flow!r} uses {integration}, but no {integration} connection is assigned "
-            "to the flow, its project or the organization. Assign one, then deploy again."
+            f"Flow {flow!r} uses {integration}, but "
+            + (
+                f"no {integration} connection is assigned "
+                "to the flow, its project or the organization. Assign one, then deploy again."
+                if problem is None
+                else f"its project cannot use connections yet. {problem}"
+            )
         )
 
 

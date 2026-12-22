@@ -8,6 +8,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Mapping
 from dataclasses import asdict
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
@@ -135,7 +136,26 @@ class NamedProvider(LegacyProvider):
         )
 
 
+class ProjectNamedProvider(NamedProvider):
+    project: str | None = None
+
+    def for_project(self, root: Path) -> ProjectNamedProvider:
+        provider = ProjectNamedProvider()
+        provider.project = root.name
+        return provider
+
+    def project_problem(self) -> str | None:
+        return "Link the project first." if self.project == "unlinked" else None
+
+    def _read(self, path: str) -> bytes:
+        if self.project is not None:
+            path += ("&" if "?" in path else "?") + urlencode({"project": self.project})
+        return super()._read(path)
+
+
 def Provider() -> LegacyProvider:  # noqa: N802
+    if os.environ.get("CATALOG_PROOF_PROJECTS") == "1":
+        return ProjectNamedProvider()
     # Keep existing scenarios on the installed legacy provider contract. Only
     # this proof-only opt-in exposes the dormant named connection protocol.
     return NamedProvider() if os.environ.get("CATALOG_PROOF_NAMED") == "1" else LegacyProvider()

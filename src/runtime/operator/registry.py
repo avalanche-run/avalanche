@@ -880,6 +880,11 @@ class WorkflowRegistry:
         """The project of a workflow in the current catalog."""
         return self.resolve_source(workflow_id)[1].project
 
+    def root_of(self, descriptor: WorkflowDescriptor) -> ConfiguredRoot | None:
+        """Where a workflow was found; None for a builder registered by hand."""
+        alias = descriptor.locator.root_alias
+        return next((root for root in self.configured_roots if root.alias == alias), None)
+
     def descriptors(self) -> tuple[WorkflowDescriptor, ...]:
         return tuple(self.view.by_id.values())
 

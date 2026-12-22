@@ -46,6 +46,7 @@ from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.models import NodeStatus, RunState, RunStatus, WorkflowInfo
 from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.proto import operator_pb2_grpc as pb_grpc
+from runtime.operator.wait_control import WaitControlRequest
 from runtime.operator.web import start_browser_server
 
 from .scripted_model_apis import ScriptedModelApis
@@ -1124,6 +1125,8 @@ class _CatalogService:
         self.mode = "ready"
         self.user: str | None = "user-a"
         self.named: list[dict] = []
+        # What a provider that tells projects apart is given, by project folder name.
+        self.named_by_project: dict[str, list[dict]] = {}
         self.named_relays: dict[str, _McpServer] = {}
         self.bound_sessions: list[dict] = []
         self.named_logins: dict[str, dict] = {}
@@ -1141,6 +1144,9 @@ class _CatalogService:
                 query = parse_qs(url.query)
                 code = 200
                 body = "null"
+                named = service.named
+                if "project" in query:
+                    named = service.named_by_project.get(query["project"][0], [])
                 if url.path == "/connections":
                     service.connection_checks.append(service.mode)
                 if service.mode in {"signed_out", "unreachable"}:
@@ -1158,7 +1164,7 @@ class _CatalogService:
                 elif url.path == "/user":
                     body = json.dumps(service.user)
                 elif url.path == "/named-connections":
-                    body = json.dumps(service.named)
+                    body = json.dumps(named)
                 elif url.path == "/connections":
                     body = json.dumps(
                         [
@@ -1193,7 +1199,7 @@ class _CatalogService:
                     current = next(
                         (
                             row
-                            for row in service.named
+                            for row in named
                             if (row["instance_id"], row["slug"], row["user"], row["state"])
                             == (
                                 instance["id"],
@@ -1791,6 +1797,84 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
         assert len(journal.read_text().splitlines()) == 7
         stored = _stored_text_outside_accounts(state_db)
         assert _KB_KEY not in stored and _KB_KEY not in log.read_text()
+
+        # Two projects on one operator, with the same built-in and different accounts.
+        projects = root / "projects"
+        accounts = {"shop": "acme-hq", "ledger": "partner-ws", "unlinked": None}
+        for name in accounts:
+            (projects / name / "src").mkdir(parents=True)
+            (projects / name / "avalanche.toml").write_text(
+                f'name = "{name}"\nflows = ["src/flow.py"]\n'
+            )
+
+        def bare_flows(
+            provider: GrpcStateProvider, flow_name: str = "ambiguous"
+        ) -> dict[str, str]:
+            flows = [flow for flow in provider.list_workflows() if flow.name == flow_name]
+            return {
+                name: next(f.workflow_id for f in flows if f.workflow_id.startswith(name))
+                for name in accounts
+            }
+
+        # A provider that cannot tell projects apart gives both the same account.
+        service.named = [slot("acme-hq")]
+        unscheduled = fixture.read_text().replace(', cron="0 0 1 1 *"', "")
+        for name in accounts:
+            (projects / name / "src" / "flow.py").write_text(unscheduled)
+        projects_db = root / "projects.db"
+        with _operator(projects_db, address, environment, log, projects) as provider:
+            for flow_id in bare_flows(provider).values():
+                assert "acme-hq-refunds-0" in result(provider, flow_id)[0]
+        # One that can gives each its own: at admission, at the step's session, and for a
+        # schedule, which is checked when the operator starts.
+        environment["CATALOG_PROOF_PROJECTS"] = "1"
+        service.named = []
+        for name, slug in accounts.items():
+            if slug is not None:  # A scheduled flow without a connection stops the start.
+                service.named_by_project[name] = [slot(slug)]
+                (projects / name / "src" / "flow.py").write_text(
+                    fixture.read_text().replace("schedule-slot", slug)
+                )
+        with _operator(projects_db, address, environment, log, projects) as provider:
+            flows = bare_flows(provider)
+            assert "acme-hq-refunds-0" in result(provider, flows["shop"])[0]
+            assert "partner-ws-refunds-0" in result(provider, flows["ledger"])[0]
+            # An unlinked project is told what to do, and no run is recorded.
+            refusal(
+                provider,
+                bare_flows(provider)["unlinked"],
+                "its project cannot use connections yet. Link the project first.",
+                "unlinked",
+            )
+            # The shop's flow moves to another project while one of its runs waits.
+            waiting = provider.start_run(bare_flows(provider, "answered")["shop"])
+            deadline = time.monotonic() + 120
+            while not provider.wait_control(waiting, WaitControlRequest(kind="list")).waits:
+                assert time.monotonic() < deadline, log.read_text()
+                time.sleep(0.1)
+            service.named_by_project["src"] = [slot("partner-ws")]
+            (projects / "shop" / "src" / "avalanche.toml").write_text('name = "inner"\n')
+            answer = provider.wait_control(
+                waiting,
+                WaitControlRequest(
+                    kind="event",
+                    address="go",
+                    payload={"verdict": "go"},
+                    idempotency_key="go",
+                ),
+            )
+            assert answer.error is None, answer
+            assert _ended(provider, waiting).status is RunStatus.SUCCESS, log.read_text()
+            # That run keeps the account it started with; the next one uses the new project.
+            assert "acme-hq-refunds-0" in provider.get_run_result(waiting)[0]
+            assert "partner-ws-refunds-0" in result(provider, flows["shop"])[0]
+            (projects / "shop" / "src" / "avalanche.toml").unlink()
+        # With one project, its connections are also the ones listed, from any folder.
+        with _operator(
+            root / "shop.db", address, environment, log, projects / "shop"
+        ) as provider:
+            (listed_integration,) = provider.list_integrations()
+            assert [item.slug for item in listed_integration.connections] == ["acme-hq"]
         with sqlite3.connect(state_db) as database:
             assert database.execute("SELECT COUNT(*) FROM integration_accounts").fetchone() == (
                 0,

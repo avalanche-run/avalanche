@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Changed: with several projects on one local operator, a run uses the connections of
+  its own flow's project when the integration provider supports it, through the new
+  optional `for_project(root)` method. Before, every run used the project of the folder
+  `ava dev` was started in. Providers without the method work as before.
 - Added: a named integration provider can mark a connection as the project's own
   with `NamedCatalogConnection.assigned_to`. A built-in declared without
   `connection=` takes it before one of the whole organization.

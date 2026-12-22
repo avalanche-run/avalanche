@@ -96,7 +96,7 @@ from avalanche.runtime import Rerun
 from avalanche.step_interface import StepInterface
 
 from ._signals import shutdown_cleanup
-from .catalog_connections import resolve_catalog_connections
+from .catalog_connections import declares_built_in, resolve_catalog_connections
 from .cloud_account import CloudAccountSlot
 from .dataflows import (
     DataflowRefreshes,
@@ -108,7 +108,9 @@ from .dataflows import (
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
     DEFAULT_PREPARE_TIMEOUT,
+    ConfiguredRoot,
     WorkflowDiscoveryError,
+    project_folder,
     raise_for_discovery_diagnostics,
     stored_flow_project,
 )
@@ -668,6 +670,15 @@ def _summarize_reload_diagnostics(
     if omitted:
         summaries.append(f"{omitted} additional diagnostic(s)")
     return _bound_reload_log_text("; ".join(summaries))
+
+
+def _connections_folder(root: ConfiguredRoot) -> Path:
+    """The project folder a provider is asked for."""
+    try:
+        return project_folder(root)
+    except ValueError:
+        # The project file was broken after the scan. A provider that reads it says so.
+        return root.path
 
 
 class Operator:
@@ -2401,7 +2412,9 @@ class Operator:
                     raise
                 return stored_schedule_info(stored)
             if enabled:
-                resolve_catalog_connections(descriptor, triggered="schedule")
+                resolve_catalog_connections(
+                    descriptor, self.project_folder(descriptor), triggered="schedule"
+                )
                 # Every cron run would fail without its required fields.
                 missing = missing_required_input(
                     descriptor.input_schema_json,
@@ -2520,8 +2533,13 @@ class Operator:
             with self._state_store.transaction() as connection:
                 request = RunsTable.read_request(connection, _machine_state_entry.run_id)
             input, context = request.input, request.context
+        # Read again for every start: a project file may have been added since the scan.
+        catalog_project = (
+            _connections_folder(configured_root) if declares_built_in(descriptor) else None
+        )
         catalog_bindings = resolve_catalog_connections(
             descriptor,
+            catalog_project,
             triggered="schedule"
             if descriptor.cron is not None or triggered_by is TriggerKind.SCHEDULED
             else "webhook"
@@ -2583,6 +2601,7 @@ class Operator:
                         if rerun_assignment is None
                         else rerun_assignment.model_dump_json(),
                         catalog_bindings,
+                        None if catalog_project is None else str(catalog_project),
                     ),
                     kwargs={
                         "frame_lake": str(self._frame_lake.root),
@@ -3145,7 +3164,22 @@ class Operator:
                 account.name: account
                 for account in IntegrationAccountsTable.connected(connection)
             }
-        return integration_statuses(catalog.by_id.values(), connected)
+        return integration_statuses(
+            catalog.by_id.values(), connected, project=self._connections_project()
+        )
+
+    def project_folder(self, descriptor: WorkflowDescriptor) -> Path | None:
+        """The folder of the project a workflow is in; None when it has no source."""
+        root = self._registry.root_of(descriptor)
+        return None if root is None else _connections_folder(root)
+
+    def _connections_project(self) -> Path | None:
+        """The project whose connections are listed and changed: the only one there is.
+
+        With several, None leaves the choice to the provider, as before it could be told.
+        """
+        folders = {_connections_folder(root) for root in self._registry.configured_roots}
+        return folders.pop() if len(folders) == 1 else None
 
     def connect_integration(self, name: str, credential: ApiKeyCredential) -> IntegrationStatus:
         """Store an API key as the account of a declared integration.
@@ -3183,7 +3217,7 @@ class Operator:
         if isinstance(status.declaration, CatalogDeclaration):
             if request.client_id is not None or request.client_secret is not None:
                 raise IntegrationLoginError("Catalog logins do not accept client credentials.")
-            provider = integration_provider()
+            provider = integration_provider(self._connections_project())
             named_provider = named_integration_provider(provider)
             if named_provider is not None:
                 slug = request.slug or request.name
@@ -3274,7 +3308,7 @@ class Operator:
         """
         status = self._declared_integration(name)
         if isinstance(status.declaration, CatalogDeclaration):
-            provider = integration_provider()
+            provider = integration_provider(self._connections_project())
             if isinstance(provider, NamedIntegrationProvider):
                 target = slug or name
                 if not any(item.slug == target for item in status.connections):

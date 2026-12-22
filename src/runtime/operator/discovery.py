@@ -77,6 +77,12 @@ class ConfiguredRoot:
     id_prefix: str = ""
 
 
+def project_folder(root: ConfiguredRoot) -> Path:
+    """The folder of the project a root belongs to, as its files are now."""
+    project = project_for(root.target)
+    return root.path if project is None else project.root
+
+
 @dataclass(frozen=True)
 class FileDiscoveryResult:
     """Serializable discovery output and local imports for one candidate file."""

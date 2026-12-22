@@ -12,6 +12,7 @@ import os
 from collections.abc import Mapping, Sequence
 from contextvars import ContextVar
 from importlib.metadata import entry_points
+from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -194,6 +195,27 @@ class NamedIntegrationProvider(IntegrationProvider, Protocol):
     ) -> CatalogToolSession: ...
 
 
+@runtime_checkable
+class ProjectIntegrationProvider(IntegrationProvider, Protocol):
+    """Provider capability for connections that differ by project.
+
+    An operator can run the flows of several projects. ``for_project`` returns the
+    provider to use for the project in the folder ``root``: its connections, logins and
+    tool sessions are that project's. The operator passes the folder of a project it
+    scans, never one a caller names. It may be called often, from several threads and
+    processes: read only local files here, and make no request.
+    A provider without it serves every project alike.
+    """
+
+    def for_project(self, root: Path) -> ProjectIntegrationProvider: ...
+
+    def project_problem(self) -> str | None:
+        """What to do before this project can have connections, or None.
+
+        The operator asks when the project has none, and refuses the run with this text.
+        """
+
+
 class NamedCatalogConnection(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
@@ -223,8 +245,22 @@ def catalog_bindings() -> CatalogBindings | None:
     return _CATALOG_BINDINGS.get()
 
 
+_CATALOG_PROJECT: ContextVar[Path | None] = ContextVar(
+    "avalanche_catalog_project", default=None
+)
+
+
+def install_catalog_project(root: Path | None) -> None:
+    """Install the folder of the project whose flow this process runs."""
+    _CATALOG_PROJECT.set(root)
+
+
+def catalog_project() -> Path | None:
+    return _CATALOG_PROJECT.get()
+
+
 def named_integration_provider(
-    provider: IntegrationProvider | None = None,
+    provider: IntegrationProvider | None = None, *, project: Path | None = None
 ) -> NamedIntegrationProvider | None:
     """Load a provider advertising named connections, without probing legacy logins."""
     selected = os.environ.get("AVALANCHE_INTEGRATION_PROVIDER")
@@ -238,12 +274,22 @@ def named_integration_provider(
         for entry in entry_points(group="avalanche.named_integration_providers")
     ):
         return None
-    provider = integration_provider() if provider is None else provider
+    provider = integration_provider(project) if provider is None else provider
     return provider if isinstance(provider, NamedIntegrationProvider) else None
 
 
-def integration_provider() -> IntegrationProvider:
-    """Load the selected factory late, without caching account or login state."""
+def integration_provider(project: Path | None = None) -> IntegrationProvider:
+    """Load the selected factory late, without caching account or login state.
+
+    With a project folder, the provider serves that project if it can tell projects apart.
+    """
+    provider = _load_provider()
+    if project is None or not isinstance(provider, ProjectIntegrationProvider):
+        return provider
+    return provider.for_project(project)
+
+
+def _load_provider() -> IntegrationProvider:
     installed = sorted(
         entry_points(group="avalanche.integration_providers"), key=lambda e: e.name
     )

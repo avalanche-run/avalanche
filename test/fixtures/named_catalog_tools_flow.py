@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from dspy import JSONAdapter
 from dspy.utils import DummyLM
@@ -75,6 +76,22 @@ async def scheduled_account(payload: Topic, *, agent: ava.Agent) -> list[str]:
 )
 async def bare_account(payload: Topic, *, agent: ava.Agent) -> list[str]:
     return await _research(payload, agent)
+
+
+class Answer(ava.Event):
+    verdict: Literal["go"]
+
+
+@ava.agent_step(
+    Research, runtime=_runtime("slack"), integrations=[ava.catalog.slack], retries=0
+)
+async def after_answer(answer: Answer, *, agent: ava.Agent) -> list[str]:
+    return (await agent(topic="refunds")).outputs.findings
+
+
+@ava.workflow
+def answered():
+    return after_answer(ava.wait_for_event(Answer, key="go", timeout=None))
 
 
 @ava.workflow(input=Topic)

@@ -38,7 +38,11 @@ from avalanche.classifier.models import ClassifierInvocation
 from avalanche.dag import MapFuture, Workflow
 from avalanche.evaluation_capture import capture_evaluations
 from avalanche.integrations.accounts import install_account_source
-from avalanche.integrations.providers import CatalogBindings, install_catalog_bindings
+from avalanche.integrations.providers import (
+    CatalogBindings,
+    install_catalog_bindings,
+    install_catalog_project,
+)
 from avalanche.machine import Machine
 from avalanche.mapping import NodesExpanded
 from avalanche.policies import Event, failure_code
@@ -121,6 +125,7 @@ def run_worker(
     accounts_connection: Connection | None = None,
     rerun_assignment_json: str | None = None,
     catalog_bindings: CatalogBindings | None = None,
+    catalog_project: str | None = None,
     *,
     frame_lake: str,
     table_holder: str,
@@ -192,6 +197,7 @@ def run_worker(
                 accounts_connection,
                 rerun_assignment_json,
                 catalog_bindings,
+                catalog_project,
                 principal_name=principal_name,
             )
     finally:
@@ -223,6 +229,7 @@ def _run_worker(
     accounts_connection: Connection | None = None,
     rerun_assignment_json: str | None = None,
     catalog_bindings: CatalogBindings | None = None,
+    catalog_project: str | None = None,
     *,
     principal_name: str,
 ) -> None:
@@ -357,6 +364,7 @@ def _run_worker(
         executor = LocalExecutor()
         if catalog_bindings is not None:
             install_catalog_bindings(catalog_bindings)
+        install_catalog_project(None if catalog_project is None else Path(catalog_project))
         if accounts_connection is not None:
             # Steps that declare integrations ask the operator for their accounts
             # when they start; the run started below inherits this source.
