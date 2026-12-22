@@ -1245,6 +1245,16 @@ export class GrpcWebOperatorApi implements OperatorApi {
     );
   }
 
+  /** The project's deploy that is running, also one another page started. */
+  async getRunningCloudDeploy(
+    project: string,
+    signal?: AbortSignal,
+  ): Promise<CloudDeploy | undefined> {
+    const { deploy } = await this.client.getRunningCloudDeploy({ project }, { abort: signal })
+      .response;
+    return deploy && cloudDeployFrom(deploy);
+  }
+
   /** The newest deployment of a linked project, whoever made it. */
   async getLastCloudDeployment(
     project: string,

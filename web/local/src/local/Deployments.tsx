@@ -22,46 +22,57 @@ const STEPS: [CloudDeploy["step"], string][] = [
 const UNREACHABLE: unknown[] = ["CANCELLED", "INTERNAL", "UNAVAILABLE", "UNKNOWN"];
 const PATIENCE_MS = 5 * 60_000;
 
-/** One deploy, followed to its end while the page is open. */
+/** The project's deploy, started here or already running, followed to its end. */
 function useDeploy(api: GrpcWebOperatorApi, project: string, onEnd: () => void) {
   const [deploy, setDeploy] = useState<CloudDeploy>();
   const [error, setError] = useState<string>();
   const following = useRef<AbortController>(undefined);
-  useEffect(() => () => following.current?.abort(), []);
-  const start = useCallback(() => {
-    following.current?.abort();
-    const controller = new AbortController();
-    following.current = controller;
-    setDeploy(undefined);
-    setError(undefined);
-    const follow = async () => {
-      let current = await api.startCloudDeploy(project);
-      let answered = Date.now();
-      while (!controller.signal.aborted) {
-        setDeploy(current);
-        if (current.status !== "running") return;
-        try {
-          current = await api.getCloudDeploy(current.deployId, controller.signal);
-          answered = Date.now();
-        } catch (failure) {
-          const { code } = failure as { code?: unknown };
-          if (!UNREACHABLE.includes(code) || Date.now() - answered > PATIENCE_MS) throw failure;
-          if (controller.signal.aborted) return;
-          await new Promise((resolve) => setTimeout(resolve, 2000));
+  const follow = useCallback(
+    (find: (signal: AbortSignal) => Promise<CloudDeploy | undefined>) => {
+      following.current?.abort();
+      const controller = new AbortController();
+      const { signal } = controller;
+      following.current = controller;
+      setDeploy(undefined);
+      setError(undefined);
+      const toItsEnd = async () => {
+        let current = await find(signal);
+        if (!current) return;
+        let answered = Date.now();
+        while (!signal.aborted) {
+          setDeploy(current);
+          if (current.status !== "running") break;
+          try {
+            current = await api.getCloudDeploy(current.deployId, signal);
+            answered = Date.now();
+          } catch (failure) {
+            const { code } = failure as { code?: unknown };
+            if (!UNREACHABLE.includes(code) || Date.now() - answered > PATIENCE_MS)
+              throw failure;
+            if (signal.aborted) return;
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+          }
         }
-      }
-    };
-    follow()
-      .catch((failure: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!signal.aborted) onEnd();
+      };
+      toItsEnd().catch((failure: unknown) => {
+        if (signal.aborted) return;
         setDeploy(undefined);
         setError(failureText(failure));
-      })
-      .finally(() => {
-        if (controller.signal.aborted) return;
         onEnd();
       });
-  }, [api, onEnd, project]);
+    },
+    [api, onEnd],
+  );
+  const start = useCallback(
+    () => follow(() => api.startCloudDeploy(project)),
+    [api, follow, project],
+  );
+  useEffect(() => {
+    // Whether one is running is extra: without an answer the tab still offers Deploy.
+    follow((signal) => api.getRunningCloudDeploy(project, signal).catch(() => undefined));
+    return () => following.current?.abort();
+  }, [api, follow, project]);
   return { deploy, error, start };
 }
 

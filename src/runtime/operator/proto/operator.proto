@@ -117,6 +117,8 @@ service OperatorServiceV2 {
   rpc StartCloudDeploy(StartCloudDeployRequestV2) returns (CloudDeployV2);
   // How far a deploy is, after waiting up to wait_seconds for its next step or end.
   rpc GetCloudDeploy(GetCloudDeployRequestV2) returns (CloudDeployV2);
+  // The deploy of a local project that this operator is running, if any.
+  rpc GetRunningCloudDeploy(GetRunningCloudDeployRequestV2) returns (RunningCloudDeployV2);
   // The newest deployment of a linked local project, whoever made it.
   rpc GetLastCloudDeployment(GetLastCloudDeploymentRequestV2) returns (LastCloudDeploymentV2);
 }
@@ -1350,6 +1352,10 @@ message CloudDeployV2 {
   // Set when the deploy succeeded.
   CloudDeploymentV2 deployment = 5;
 }
+
+message GetRunningCloudDeployRequestV2 { string project = 1; }
+// Unset: no deploy of the project is running here.
+message RunningCloudDeployV2 { CloudDeployV2 deploy = 1; }
 
 message GetLastCloudDeploymentRequestV2 { string project = 1; }
 // Unset: the project is not linked, or nothing was deployed to it.

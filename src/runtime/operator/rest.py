@@ -759,6 +759,17 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
             )
         )
 
+    @router.get("/v1/cloud/running-deploy", include_in_schema=False)
+    def get_running_cloud_deploy(
+        query: Annotated[_CloudDeploymentQuery, Query()],
+    ) -> Response:
+        return _protobuf_response(
+            stub.GetRunningCloudDeploy(
+                pb.GetRunningCloudDeployRequestV2(project=query.project),
+                timeout=_RPC_TIMEOUT_SECONDS,
+            )
+        )
+
     @router.get("/v1/cloud/last-deployment", include_in_schema=False)
     def get_last_cloud_deployment(
         query: Annotated[_CloudDeploymentQuery, Query()],

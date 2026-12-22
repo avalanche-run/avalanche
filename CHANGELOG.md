@@ -5,8 +5,8 @@
 - Added: deploy a project from the local operator's web UI. The project's Deployments tab has
   a Deploy button, which first says what the deploy will do: the cloud project, the flows,
   the `[env]` names with no value in the cloud, and the schedules that turn on. It sends no
-  env value. The tab then shows the progress and the last deployment, with links to the
-  cloud. It needs a cloud plug-in. See [the guide](docs/cloud-account.md#deploy-a-project).
+  env value. The tab then shows the progress, also after a reload, and the last deployment,
+  with links to the cloud. It needs a cloud plug-in. See [the guide](docs/cloud-account.md#deploy-a-project).
 - Changed: a finished run in the web UI says `succeeded`, `failed` or `cancelled`
   beside its buttons, as elsewhere on the page. It warns that the flow changed only
   when the flow's steps differ from the run's. Hosts of `WorkflowWorkspace` can

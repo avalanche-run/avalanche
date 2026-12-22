@@ -24,6 +24,7 @@ from avalanche.cloud_account import (
     CloudDeployPreview,
     CloudProject,
     CloudSignIn,
+    UnknownCloudDeployError,
 )
 from avalanche.project_file import PROJECT_FILE_NAME, ProjectFileError, load_project_file
 
@@ -76,6 +77,8 @@ class CloudAccountSlot:
         self._load_lock = threading.Lock()
         # Two link calls at once could create two cloud projects for one folder.
         self._change_lock = threading.Lock()
+        # The newest deploy started here of each project folder.
+        self._deploys: dict[Path, str] = {}
 
     def preload(self) -> None:
         """Load the plug-in in the background, so the first page does not wait for it."""
@@ -157,7 +160,24 @@ class CloudAccountSlot:
         account = self._load()
         folder = _project_folder(roots, name)
         with self._change_lock:
-            return _expect(CloudDeploy, lambda: account.start_deploy(folder, name))
+            deploy = _expect(CloudDeploy, lambda: account.start_deploy(folder, name))
+            self._deploys[folder] = deploy.deploy_id
+            return deploy
+
+    def running_deploy(
+        self, roots: tuple[ConfiguredRoot, ...], name: str
+    ) -> CloudDeploy | None:
+        """The project's deploy that is running, so a page opened later can follow it."""
+        account = self._load()
+        deploy_id = self._deploys.get(_project_folder(roots, name))
+        if deploy_id is None:
+            return None
+        try:
+            deploy = _expect(CloudDeploy, lambda: account.deploy(deploy_id))
+        except UnknownCloudDeployError:
+            # The plug-in may forget a deploy that ended.
+            return None
+        return deploy if deploy.status == "running" else None
 
     def deploy(self, deploy_id: str, wait_seconds: float) -> CloudDeploy:
         """How far a deploy is, waiting up to ``wait_seconds`` for its next step or end."""

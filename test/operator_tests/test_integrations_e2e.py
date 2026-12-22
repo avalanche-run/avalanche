@@ -2545,6 +2545,7 @@ def _prove_no_cloud_account(web_port: int) -> None:
         ("POST", "deploys:preview", {"project": "fixtures"}),
         ("POST", "deploys", {"project": "fixtures"}),
         ("GET", "deploys/any", None),
+        ("GET", "running-deploy?project=fixtures", None),
         ("GET", "last-deployment?project=fixtures", None),
     ):
         code, refused = _cloud(web_port, method, path, body)
@@ -2729,6 +2730,8 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         }
         last = "last-deployment?project=billing"
         assert _cloud(web_port, "GET", last) == (200, {})
+        now = "running-deploy?project=billing"
+        assert _cloud(web_port, "GET", now) == (200, {})
         code, deploy = _cloud(web_port, "POST", "deploys", {"project": "billing"})
         assert code == 201 and deploy["step"].endswith("CHECKING")
         progress = f"deploys/{deploy['deploy_id']}?wait_seconds=20"
@@ -2739,11 +2742,14 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             running = _cloud(web_port, "GET", progress)[1]
             assert running["status"].endswith("RUNNING") and time.monotonic() - started < 10
             assert running["step"].endswith(step.upper())
+            assert _cloud(web_port, "GET", now) == (200, {"deploy": running})
+        assert _cloud(web_port, "GET", "running-deploy?project=orders") == (200, {})
         (account / deploy["deploy_id"]).write_text("done")
         done = _cloud(web_port, "GET", progress)[1]
         assert done["status"].endswith("SUCCEEDED")
         assert done["deployment"]["project"]["name"] == "billing"
         assert _cloud(web_port, "GET", last)[1]["deployment"] == done["deployment"]
+        assert _cloud(web_port, "GET", now) == (200, {})
         failing = _cloud(web_port, "POST", "deploys", {"project": "billing"})[1]["deploy_id"]
         (account / failing).write_text("failed")
         failed = _cloud(web_port, "GET", f"deploys/{failing}")[1]
@@ -2789,6 +2795,7 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         ("POST", "deploys:preview", {"project": "billing"}),
         ("POST", "deploys", {"project": "billing"}),
         ("GET", "deploys/deploy-1", None),
+        ("GET", "running-deploy?project=billing", None),
         ("GET", "last-deployment?project=billing", None),
         ("POST", "account:sign-out", {}),
     )

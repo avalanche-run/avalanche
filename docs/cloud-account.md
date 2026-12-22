@@ -64,7 +64,8 @@ has no link, it asks for that first. Then one screen says what the deploy will d
 - the schedules that turn on. Switch them off here if they should run in one place only.
 
 Nothing is sent before you confirm. The tab then shows the progress, or where the deploy
-stopped and why. The deploy continues if you leave the page.
+stopped and why. The deploy continues if you leave the page,
+and the tab shows it again when you come back.
 
 Afterwards the tab shows when the project was last deployed, by anyone, with **Open in
 cloud** and **Set env values**. Runs on this machine keep using the code in the folder.

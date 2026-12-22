@@ -6,6 +6,8 @@ import type { ServiceInfo } from "@protobuf-ts/runtime-rpc";
 import { OperatorServiceV2 } from "./operator";
 import type { LastCloudDeploymentV2 } from "./operator";
 import type { GetLastCloudDeploymentRequestV2 } from "./operator";
+import type { RunningCloudDeployV2 } from "./operator";
+import type { GetRunningCloudDeployRequestV2 } from "./operator";
 import type { GetCloudDeployRequestV2 } from "./operator";
 import type { CloudDeployV2 } from "./operator";
 import type { StartCloudDeployRequestV2 } from "./operator";
@@ -371,6 +373,12 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: GetCloudDeploy
      */
     getCloudDeploy(input: GetCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetCloudDeployRequestV2, CloudDeployV2>;
+    /**
+     * The deploy of a local project that this operator is running, if any.
+     *
+     * @generated from protobuf rpc: GetRunningCloudDeploy
+     */
+    getRunningCloudDeploy(input: GetRunningCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetRunningCloudDeployRequestV2, RunningCloudDeployV2>;
     /**
      * The newest deployment of a linked local project, whoever made it.
      *
@@ -796,12 +804,21 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
         return stackIntercept<GetCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
     }
     /**
+     * The deploy of a local project that this operator is running, if any.
+     *
+     * @generated from protobuf rpc: GetRunningCloudDeploy
+     */
+    getRunningCloudDeploy(input: GetRunningCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetRunningCloudDeployRequestV2, RunningCloudDeployV2> {
+        const method = this.methods[45], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetRunningCloudDeployRequestV2, RunningCloudDeployV2>("unary", this._transport, method, opt, input);
+    }
+    /**
      * The newest deployment of a linked local project, whoever made it.
      *
      * @generated from protobuf rpc: GetLastCloudDeployment
      */
     getLastCloudDeployment(input: GetLastCloudDeploymentRequestV2, options?: RpcOptions): UnaryCall<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2> {
-        const method = this.methods[45], opt = this._transport.mergeOptions(options);
+        const method = this.methods[46], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2>("unary", this._transport, method, opt, input);
     }
 }

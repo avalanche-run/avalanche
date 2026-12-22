@@ -60,6 +60,7 @@ _CLOUD_PATHS = (
             "PreviewCloudDeploy",
             "StartCloudDeploy",
             "GetCloudDeploy",
+            "GetRunningCloudDeploy",
             "GetLastCloudDeployment",
         )
     ),

@@ -3321,6 +3321,26 @@ export interface CloudDeployV2 {
     deployment?: CloudDeploymentV2;
 }
 /**
+ * @generated from protobuf message avalanche.operator.GetRunningCloudDeployRequestV2
+ */
+export interface GetRunningCloudDeployRequestV2 {
+    /**
+     * @generated from protobuf field: string project = 1
+     */
+    project: string;
+}
+/**
+ * Unset: no deploy of the project is running here.
+ *
+ * @generated from protobuf message avalanche.operator.RunningCloudDeployV2
+ */
+export interface RunningCloudDeployV2 {
+    /**
+     * @generated from protobuf field: avalanche.operator.CloudDeployV2 deploy = 1
+     */
+    deploy?: CloudDeployV2;
+}
+/**
  * @generated from protobuf message avalanche.operator.GetLastCloudDeploymentRequestV2
  */
 export interface GetLastCloudDeploymentRequestV2 {
@@ -13365,6 +13385,99 @@ class CloudDeployV2$Type extends MessageType<CloudDeployV2> {
  */
 export const CloudDeployV2 = new CloudDeployV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class GetRunningCloudDeployRequestV2$Type extends MessageType<GetRunningCloudDeployRequestV2> {
+    constructor() {
+        super("avalanche.operator.GetRunningCloudDeployRequestV2", [
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetRunningCloudDeployRequestV2>): GetRunningCloudDeployRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.project = "";
+        if (value !== undefined)
+            reflectionMergePartial<GetRunningCloudDeployRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetRunningCloudDeployRequestV2): GetRunningCloudDeployRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string project */ 1:
+                    message.project = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetRunningCloudDeployRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project = 1; */
+        if (message.project !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.project);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.GetRunningCloudDeployRequestV2
+ */
+export const GetRunningCloudDeployRequestV2 = new GetRunningCloudDeployRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RunningCloudDeployV2$Type extends MessageType<RunningCloudDeployV2> {
+    constructor() {
+        super("avalanche.operator.RunningCloudDeployV2", [
+            { no: 1, name: "deploy", kind: "message", T: () => CloudDeployV2 }
+        ]);
+    }
+    create(value?: PartialMessage<RunningCloudDeployV2>): RunningCloudDeployV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<RunningCloudDeployV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RunningCloudDeployV2): RunningCloudDeployV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* avalanche.operator.CloudDeployV2 deploy */ 1:
+                    message.deploy = CloudDeployV2.internalBinaryRead(reader, reader.uint32(), options, message.deploy);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RunningCloudDeployV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* avalanche.operator.CloudDeployV2 deploy = 1; */
+        if (message.deploy)
+            CloudDeployV2.internalBinaryWrite(message.deploy, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.RunningCloudDeployV2
+ */
+export const RunningCloudDeployV2 = new RunningCloudDeployV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class GetLastCloudDeploymentRequestV2$Type extends MessageType<GetLastCloudDeploymentRequestV2> {
     constructor() {
         super("avalanche.operator.GetLastCloudDeploymentRequestV2", [
@@ -13506,5 +13619,6 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "PreviewCloudDeploy", options: {}, I: PreviewCloudDeployRequestV2, O: CloudDeployPreviewV2 },
     { name: "StartCloudDeploy", options: {}, I: StartCloudDeployRequestV2, O: CloudDeployV2 },
     { name: "GetCloudDeploy", options: {}, I: GetCloudDeployRequestV2, O: CloudDeployV2 },
+    { name: "GetRunningCloudDeploy", options: {}, I: GetRunningCloudDeployRequestV2, O: RunningCloudDeployV2 },
     { name: "GetLastCloudDeployment", options: {}, I: GetLastCloudDeploymentRequestV2, O: LastCloudDeploymentV2 }
 ]);

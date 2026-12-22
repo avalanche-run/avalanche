@@ -3496,6 +3496,10 @@ class Operator:
         """Start deploying a project this operator scans."""
         return self.cloud_account.start_deploy(self._registry.configured_roots, name)
 
+    def running_cloud_deploy(self, name: str) -> CloudDeploy | None:
+        """The running cloud deploy of a project this operator scans."""
+        return self.cloud_account.running_deploy(self._registry.configured_roots, name)
+
     def last_cloud_deployment(self, name: str) -> CloudDeployment | None:
         """The newest cloud deployment of a project this operator scans."""
         return self.cloud_account.last_deployment(self._registry.configured_roots, name)

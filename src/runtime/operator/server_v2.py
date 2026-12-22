@@ -1360,6 +1360,13 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         with self._cloud_account(context) as account:
             return cloud_deploy_to_v2(account.deploy(request.deploy_id, wait_seconds))
 
+    def GetRunningCloudDeploy(self, request, context):  # noqa: N802
+        with self._cloud_account(context):
+            deploy = self._op.running_cloud_deploy(request.project)
+            return pb.RunningCloudDeployV2(
+                deploy=None if deploy is None else cloud_deploy_to_v2(deploy)
+            )
+
     def GetLastCloudDeployment(self, request, context):  # noqa: N802
         with self._cloud_account(context):
             deployment = self._op.last_cloud_deployment(request.project)

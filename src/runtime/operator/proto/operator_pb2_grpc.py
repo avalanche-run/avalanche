@@ -271,6 +271,11 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.GetCloudDeployRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.CloudDeployV2.FromString,
                 _registered_method=True)
+        self.GetRunningCloudDeploy = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/GetRunningCloudDeploy',
+                request_serializer=operator__pb2.GetRunningCloudDeployRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.RunningCloudDeployV2.FromString,
+                _registered_method=True)
         self.GetLastCloudDeployment = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/GetLastCloudDeployment',
                 request_serializer=operator__pb2.GetLastCloudDeploymentRequestV2.SerializeToString,
@@ -615,6 +620,13 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetRunningCloudDeploy(self, request, context):
+        """The deploy of a local project that this operator is running, if any.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetLastCloudDeployment(self, request, context):
         """The newest deployment of a linked local project, whoever made it.
         """
@@ -849,6 +861,11 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.GetCloudDeploy,
                     request_deserializer=operator__pb2.GetCloudDeployRequestV2.FromString,
                     response_serializer=operator__pb2.CloudDeployV2.SerializeToString,
+            ),
+            'GetRunningCloudDeploy': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetRunningCloudDeploy,
+                    request_deserializer=operator__pb2.GetRunningCloudDeployRequestV2.FromString,
+                    response_serializer=operator__pb2.RunningCloudDeployV2.SerializeToString,
             ),
             'GetLastCloudDeployment': grpc.unary_unary_rpc_method_handler(
                     servicer.GetLastCloudDeployment,
@@ -2083,6 +2100,33 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/GetCloudDeploy',
             operator__pb2.GetCloudDeployRequestV2.SerializeToString,
             operator__pb2.CloudDeployV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetRunningCloudDeploy(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/GetRunningCloudDeploy',
+            operator__pb2.GetRunningCloudDeployRequestV2.SerializeToString,
+            operator__pb2.RunningCloudDeployV2.FromString,
             options,
             channel_credentials,
             insecure,

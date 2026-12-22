@@ -1873,6 +1873,18 @@ class CloudDeployV2(_message.Message):
     deployment: CloudDeploymentV2
     def __init__(self, deploy_id: _Optional[str] = ..., status: _Optional[_Union[CloudDeployStatusV2, str]] = ..., step: _Optional[_Union[CloudDeployStepV2, str]] = ..., error: _Optional[str] = ..., deployment: _Optional[_Union[CloudDeploymentV2, _Mapping]] = ...) -> None: ...
 
+class GetRunningCloudDeployRequestV2(_message.Message):
+    __slots__ = ("project",)
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    def __init__(self, project: _Optional[str] = ...) -> None: ...
+
+class RunningCloudDeployV2(_message.Message):
+    __slots__ = ("deploy",)
+    DEPLOY_FIELD_NUMBER: _ClassVar[int]
+    deploy: CloudDeployV2
+    def __init__(self, deploy: _Optional[_Union[CloudDeployV2, _Mapping]] = ...) -> None: ...
+
 class GetLastCloudDeploymentRequestV2(_message.Message):
     __slots__ = ("project",)
     PROJECT_FIELD_NUMBER: _ClassVar[int]
