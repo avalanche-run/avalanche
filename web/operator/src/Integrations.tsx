@@ -993,6 +993,10 @@ export interface IntegrationsPanelProps extends IntegrationsScreenProps {
   api: IntegrationsApi;
   /** Change it to list the integrations again, such as after a deployment. */
   revision?: unknown;
+  /** Shows what the flows of this local project declare, with its connections. */
+  project?: string;
+  /** The account whose catalog is offered too. */
+  catalogAccount?: string;
 }
 
 /**
@@ -1002,10 +1006,22 @@ export interface IntegrationsPanelProps extends IntegrationsScreenProps {
  * that leaves out the connect or disconnect call shows the state without that
  * action. `OperatorUi` shows the same screen itself.
  */
-export function IntegrationsPanel({ api, revision, ...screen }: IntegrationsPanelProps) {
+export function IntegrationsPanel({
+  api,
+  revision,
+  project,
+  catalogAccount,
+  ...screen
+}: IntegrationsPanelProps) {
   return (
     <div className="avalanche-operator-ui h-full min-h-0">
-      <IntegrationsProvider api={api} catalog={revision}>
+      <IntegrationsProvider
+        api={api}
+        catalog={revision}
+        onlyProject={project}
+        catalogAccount={catalogAccount}
+        offersShown
+      >
         <IntegrationsScreen {...screen} className={`h-full ${screen.className ?? ""}`} />
       </IntegrationsProvider>
     </div>

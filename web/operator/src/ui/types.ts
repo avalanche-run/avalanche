@@ -34,6 +34,8 @@ export type OperatorUiScreen =
 export interface OperatorUiHostPageProps {
   catalog: CatalogSnapshotMsg;
   runs: Readonly<Record<string, RunSummaryMsg>>;
+  /** Changes when an integration's account is connected or removed. */
+  integrationAccountsEventUlid?: string;
   onSelect: (selection: OperatorUiSelection) => void;
   /** Keeps the schedule's stored input. The next catalog carries the change. */
   setScheduleEnabled: (workflowId: string, enabled: boolean) => Promise<void>;

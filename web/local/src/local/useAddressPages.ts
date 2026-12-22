@@ -1,6 +1,7 @@
 import type {
   CatalogSnapshotMsg,
   FlowInfoMsg,
+  GrpcWebOperatorApi,
   OperatorUiPage,
   OperatorUiPages,
 } from "@avalanche-run/operator-ui";
@@ -54,12 +55,13 @@ function runPage(
 function projectPage(
   page: Extract<Page, { kind: "project" | "flow" }>,
   catalog: CatalogSnapshotMsg,
+  api: GrpcWebOperatorApi,
 ): OperatorUiPage {
   const flows = catalog.workflows.filter((flow) => flow.project === page.project);
   if (flows.length === 0)
     return notFound("Project", `This operator serves no project named ${page.project}.`);
   if (page.kind === "project")
-    return { render: (props) => createElement(ProjectPage, { ...props, ...page, flows }) };
+    return { render: (props) => createElement(ProjectPage, { ...props, ...page, flows, api }) };
   const flow = flows.find((item) => item.flowName === page.flowName);
   return flow
     ? { selection: { kind: "workflow", workflowId: flow.workflowId } }
@@ -67,7 +69,7 @@ function projectPage(
 }
 
 /** Keeps the page in the address, so reload, back, forward and a shared link work. */
-export function useAddressPages(): OperatorUiPages {
+export function useAddressPages(api: GrpcWebOperatorApi): OperatorUiPages {
   const address = useAddress();
   // A run just started can open before the operator's update that lists it.
   const openedRuns = useRef(new Map<string, string>());
@@ -88,7 +90,7 @@ export function useAddressPages(): OperatorUiPages {
           return { render: (props) => createElement(ActivityPage, { ...props, ...page }) };
         if (page.kind === "workspaces")
           return { render: (props) => createElement(WorkspacesPage, { ...props, ...page }) };
-        if (page.kind !== "run") return projectPage(page, catalog);
+        if (page.kind !== "run") return projectPage(page, catalog, api);
         const workflowId = runs[page.runId]?.workflowId ?? openedRuns.current.get(page.runId);
         return runPage(page.runId, workflowId, catalog);
       },
@@ -103,5 +105,5 @@ export function useAddressPages(): OperatorUiPages {
       onScreenChange: (screen) =>
         goTo(screen ? screenAddress(screen) : lastPage.current, { replace: false }),
     };
-  }, [address]);
+  }, [address, api]);
 }

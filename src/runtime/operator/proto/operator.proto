@@ -90,6 +90,9 @@ service OperatorServiceV2 {
   rpc ReadRunOutputArtifact(ReadRunOutputArtifactRequestV2)
       returns (stream RunOutputArtifactChunkV2);
   rpc WatchRunStatus(WatchRunStatusRequestV2) returns (stream RunStatusEnvelopeV2);
+  // The env names a project's flows declare in avalanche.toml, and whether each is set
+  // in the operator's environment. Never a value.
+  rpc ListProjectEnvironment(ListProjectEnvironmentRequestV2) returns (ProjectEnvironmentV2);
   // The cloud account, served by an installed plug-in. Without one GetCloudAccount
   // answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
   // FAILED_PRECONDITION. No call ever carries a credential.
@@ -585,6 +588,22 @@ message RetryInputCommitResponseV2 {
 message ListDataflowsResponseV2 {
   repeated DataflowInfoV2 dataflows = 1;
 }
+
+message ListProjectEnvironmentRequestV2 {
+  // The local project, named as on its flows.
+  string project = 1;
+}
+message DeclaredEnvNameV2 {
+  string name = 1;
+  // False for an empty value too.
+  bool is_set = 2;
+}
+message FlowEnvironmentV2 {
+  // The flow's name as the project file writes it; it may name no flow.
+  string flow = 1;
+  repeated DeclaredEnvNameV2 names = 2;
+}
+message ProjectEnvironmentV2 { repeated FlowEnvironmentV2 flows = 1; }
 
 message DataflowInfoV2 {
   string name = 1;

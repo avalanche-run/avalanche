@@ -216,6 +216,11 @@ class OperatorServiceV2Stub(object):
                 request_serializer=operator__pb2.WatchRunStatusRequestV2.SerializeToString,
                 response_deserializer=operator__pb2.RunStatusEnvelopeV2.FromString,
                 _registered_method=True)
+        self.ListProjectEnvironment = channel.unary_unary(
+                '/avalanche.operator.OperatorServiceV2/ListProjectEnvironment',
+                request_serializer=operator__pb2.ListProjectEnvironmentRequestV2.SerializeToString,
+                response_deserializer=operator__pb2.ProjectEnvironmentV2.FromString,
+                _registered_method=True)
         self.GetCloudAccount = channel.unary_unary(
                 '/avalanche.operator.OperatorServiceV2/GetCloudAccount',
                 request_serializer=operator__pb2.GetCloudAccountRequestV2.SerializeToString,
@@ -528,6 +533,14 @@ class OperatorServiceV2Servicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ListProjectEnvironment(self, request, context):
+        """The env names a project's flows declare in avalanche.toml, and whether each is set
+        in the operator's environment. Never a value.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
     def GetCloudAccount(self, request, context):
         """The cloud account, served by an installed plug-in. Without one GetCloudAccount
         answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
@@ -781,6 +794,11 @@ def add_OperatorServiceV2Servicer_to_server(servicer, server):
                     servicer.WatchRunStatus,
                     request_deserializer=operator__pb2.WatchRunStatusRequestV2.FromString,
                     response_serializer=operator__pb2.RunStatusEnvelopeV2.SerializeToString,
+            ),
+            'ListProjectEnvironment': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListProjectEnvironment,
+                    request_deserializer=operator__pb2.ListProjectEnvironmentRequestV2.FromString,
+                    response_serializer=operator__pb2.ProjectEnvironmentV2.SerializeToString,
             ),
             'GetCloudAccount': grpc.unary_unary_rpc_method_handler(
                     servicer.GetCloudAccount,
@@ -1768,6 +1786,33 @@ class OperatorServiceV2(object):
             '/avalanche.operator.OperatorServiceV2/WatchRunStatus',
             operator__pb2.WatchRunStatusRequestV2.SerializeToString,
             operator__pb2.RunStatusEnvelopeV2.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListProjectEnvironment(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/avalanche.operator.OperatorServiceV2/ListProjectEnvironment',
+            operator__pb2.ListProjectEnvironmentRequestV2.SerializeToString,
+            operator__pb2.ProjectEnvironmentV2.FromString,
             options,
             channel_credentials,
             insecure,

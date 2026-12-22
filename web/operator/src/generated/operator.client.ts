@@ -23,6 +23,8 @@ import type { CloudSignInV2 } from "./operator";
 import type { StartCloudSignInRequestV2 } from "./operator";
 import type { CloudAccountV2 } from "./operator";
 import type { GetCloudAccountRequestV2 } from "./operator";
+import type { ProjectEnvironmentV2 } from "./operator";
+import type { ListProjectEnvironmentRequestV2 } from "./operator";
 import type { RunStatusEnvelopeV2 } from "./operator";
 import type { WatchRunStatusRequestV2 } from "./operator";
 import type { ReadRunOutputArtifactRequestV2 } from "./operator";
@@ -298,6 +300,13 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: WatchRunStatus
      */
     watchRunStatus(input: WatchRunStatusRequestV2, options?: RpcOptions): ServerStreamingCall<WatchRunStatusRequestV2, RunStatusEnvelopeV2>;
+    /**
+     * The env names a project's flows declare in avalanche.toml, and whether each is set
+     * in the operator's environment. Never a value.
+     *
+     * @generated from protobuf rpc: ListProjectEnvironment
+     */
+    listProjectEnvironment(input: ListProjectEnvironmentRequestV2, options?: RpcOptions): UnaryCall<ListProjectEnvironmentRequestV2, ProjectEnvironmentV2>;
     /**
      * The cloud account, served by an installed plug-in. Without one GetCloudAccount
      * answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
@@ -683,6 +692,16 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
         return stackIntercept<WatchRunStatusRequestV2, RunStatusEnvelopeV2>("serverStreaming", this._transport, method, opt, input);
     }
     /**
+     * The env names a project's flows declare in avalanche.toml, and whether each is set
+     * in the operator's environment. Never a value.
+     *
+     * @generated from protobuf rpc: ListProjectEnvironment
+     */
+    listProjectEnvironment(input: ListProjectEnvironmentRequestV2, options?: RpcOptions): UnaryCall<ListProjectEnvironmentRequestV2, ProjectEnvironmentV2> {
+        const method = this.methods[34], opt = this._transport.mergeOptions(options);
+        return stackIntercept<ListProjectEnvironmentRequestV2, ProjectEnvironmentV2>("unary", this._transport, method, opt, input);
+    }
+    /**
      * The cloud account, served by an installed plug-in. Without one GetCloudAccount
      * answers NOT_AVAILABLE, ListCloudLinks still answers and the other calls fail with
      * FAILED_PRECONDITION. No call ever carries a credential.
@@ -690,7 +709,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: GetCloudAccount
      */
     getCloudAccount(input: GetCloudAccountRequestV2, options?: RpcOptions): UnaryCall<GetCloudAccountRequestV2, CloudAccountV2> {
-        const method = this.methods[34], opt = this._transport.mergeOptions(options);
+        const method = this.methods[35], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCloudAccountRequestV2, CloudAccountV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -699,7 +718,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: StartCloudSignIn
      */
     startCloudSignIn(input: StartCloudSignInRequestV2, options?: RpcOptions): UnaryCall<StartCloudSignInRequestV2, CloudSignInV2> {
-        const method = this.methods[35], opt = this._transport.mergeOptions(options);
+        const method = this.methods[36], opt = this._transport.mergeOptions(options);
         return stackIntercept<StartCloudSignInRequestV2, CloudSignInV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -708,7 +727,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: GetCloudSignIn
      */
     getCloudSignIn(input: GetCloudSignInRequestV2, options?: RpcOptions): UnaryCall<GetCloudSignInRequestV2, CloudSignInV2> {
-        const method = this.methods[36], opt = this._transport.mergeOptions(options);
+        const method = this.methods[37], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCloudSignInRequestV2, CloudSignInV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -717,7 +736,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: SignOutCloud
      */
     signOutCloud(input: SignOutCloudRequestV2, options?: RpcOptions): UnaryCall<SignOutCloudRequestV2, CloudAccountV2> {
-        const method = this.methods[37], opt = this._transport.mergeOptions(options);
+        const method = this.methods[38], opt = this._transport.mergeOptions(options);
         return stackIntercept<SignOutCloudRequestV2, CloudAccountV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -726,7 +745,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: ListCloudProjects
      */
     listCloudProjects(input: ListCloudProjectsRequestV2, options?: RpcOptions): UnaryCall<ListCloudProjectsRequestV2, CloudProjectListV2> {
-        const method = this.methods[38], opt = this._transport.mergeOptions(options);
+        const method = this.methods[39], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListCloudProjectsRequestV2, CloudProjectListV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -735,7 +754,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: LinkCloudProject
      */
     linkCloudProject(input: LinkCloudProjectRequestV2, options?: RpcOptions): UnaryCall<LinkCloudProjectRequestV2, CloudProjectV2> {
-        const method = this.methods[39], opt = this._transport.mergeOptions(options);
+        const method = this.methods[40], opt = this._transport.mergeOptions(options);
         return stackIntercept<LinkCloudProjectRequestV2, CloudProjectV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -745,7 +764,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: ListCloudLinks
      */
     listCloudLinks(input: ListCloudLinksRequestV2, options?: RpcOptions): UnaryCall<ListCloudLinksRequestV2, CloudLinkListV2> {
-        const method = this.methods[40], opt = this._transport.mergeOptions(options);
+        const method = this.methods[41], opt = this._transport.mergeOptions(options);
         return stackIntercept<ListCloudLinksRequestV2, CloudLinkListV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -755,7 +774,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: PreviewCloudDeploy
      */
     previewCloudDeploy(input: PreviewCloudDeployRequestV2, options?: RpcOptions): UnaryCall<PreviewCloudDeployRequestV2, CloudDeployPreviewV2> {
-        const method = this.methods[41], opt = this._transport.mergeOptions(options);
+        const method = this.methods[42], opt = this._transport.mergeOptions(options);
         return stackIntercept<PreviewCloudDeployRequestV2, CloudDeployPreviewV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -764,7 +783,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: StartCloudDeploy
      */
     startCloudDeploy(input: StartCloudDeployRequestV2, options?: RpcOptions): UnaryCall<StartCloudDeployRequestV2, CloudDeployV2> {
-        const method = this.methods[42], opt = this._transport.mergeOptions(options);
+        const method = this.methods[43], opt = this._transport.mergeOptions(options);
         return stackIntercept<StartCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -773,7 +792,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: GetCloudDeploy
      */
     getCloudDeploy(input: GetCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetCloudDeployRequestV2, CloudDeployV2> {
-        const method = this.methods[43], opt = this._transport.mergeOptions(options);
+        const method = this.methods[44], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
     }
     /**
@@ -782,7 +801,7 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
      * @generated from protobuf rpc: GetLastCloudDeployment
      */
     getLastCloudDeployment(input: GetLastCloudDeploymentRequestV2, options?: RpcOptions): UnaryCall<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2> {
-        const method = this.methods[44], opt = this._transport.mergeOptions(options);
+        const method = this.methods[45], opt = this._transport.mergeOptions(options);
         return stackIntercept<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2>("unary", this._transport, method, opt, input);
     }
 }

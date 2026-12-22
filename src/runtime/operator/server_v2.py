@@ -98,6 +98,7 @@ from .operator import (
     UnknownRerunSourceError,
     _bounded_page_size,
 )
+from .project_environment import UnknownEnvironmentProjectError
 from .proto import operator_pb2 as pb
 from .proto import operator_pb2_grpc as pb_grpc
 from .registry import AmbiguousWorkflow, UnknownWorkflow
@@ -1173,6 +1174,27 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         except IntegrationProjectError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         return pb.IntegrationListV2(integrations_json=statuses.model_dump_json())
+
+    def ListProjectEnvironment(self, request, context):  # noqa: N802
+        try:
+            flows = self._op.project_environment(request.project)
+        except UnknownEnvironmentProjectError as exc:
+            context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
+        except ValueError as exc:
+            # The project file was broken after the operator read it.
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+        return pb.ProjectEnvironmentV2(
+            flows=(
+                pb.FlowEnvironmentV2(
+                    flow=flow.flow,
+                    names=(
+                        pb.DeclaredEnvNameV2(name=item.name, is_set=item.is_set)
+                        for item in flow.names
+                    ),
+                )
+                for flow in flows
+            )
+        )
 
     def ConnectIntegration(self, request, context):  # noqa: N802
         from pydantic import ValidationError

@@ -532,6 +532,13 @@ export interface DataflowInfo {
   refreshes: { runId: string; trigger: string; status: string }[];
 }
 
+/** What a local project's file lists under `[env]` for one flow. Never a value. */
+export interface FlowEnvironment {
+  /** As the file writes it; it may name no flow. */
+  flow: string;
+  names: { name: string; isSet: boolean }[];
+}
+
 export interface QuarantinedCommit {
   table: string;
   /** `<input table id>/<version>`: the label of the mapped child that quarantined it. */
@@ -1166,6 +1173,15 @@ export class GrpcWebOperatorApi implements OperatorApi {
       signal ? { abort: signal } : undefined,
     ).response;
     return parseIntegrationList(response.integrationsJson);
+  }
+
+  /** The env names each flow of a local project declares. Not part of `OperatorApi`. */
+  async listProjectEnvironment(
+    project: string,
+    signal?: AbortSignal,
+  ): Promise<FlowEnvironment[]> {
+    return (await this.client.listProjectEnvironment({ project }, { abort: signal }).response)
+      .flows;
   }
 
   // The cloud account of the local operator. Not part of `OperatorApi`: only the local UI

@@ -10,6 +10,7 @@ export function DataflowsScreen({
   api,
   onOpenRun,
   onClose,
+  workflowIds,
   triggerNote = (
     <>
       Schedule and on-commit triggers start disabled (<code>ava dataflow enable</code>).
@@ -21,10 +22,16 @@ export function DataflowsScreen({
   /** How the host turns triggers on; the local operator's default names `ava dataflow enable`. */
   triggerNote?: ReactNode;
   onOpenRun: (runId: string, workflowId: string) => void;
-  onClose: () => void;
+  /** Without it the screen has no close button. */
+  onClose?: () => void;
+  /** Lists only these data flows, such as those of one project. */
+  workflowIds?: ReadonlySet<string>;
   className?: string;
 }) {
-  const [flows, setFlows] = useState<DataflowInfo[]>();
+  const [listed, setFlows] = useState<DataflowInfo[]>();
+  const flows = workflowIds
+    ? listed?.filter((flow) => workflowIds.has(flow.workflowId))
+    : listed;
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const load = useCallback(
@@ -80,14 +87,16 @@ export function DataflowsScreen({
               a time; a refresh asked for while one runs queues one follow-up. {triggerNote}
             </p>
           </div>
-          <button
-            type="button"
-            className="icon-button grid size-[30px] shrink-0 cursor-pointer place-items-center rounded border border-line bg-panel p-0 text-secondary hover:border-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid"
-            aria-label="Close data flows"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" className="size-4" strokeWidth={1.8} />
-          </button>
+          {onClose && (
+            <button
+              type="button"
+              className="icon-button grid size-[30px] shrink-0 cursor-pointer place-items-center rounded border border-line bg-panel p-0 text-secondary hover:border-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid"
+              aria-label="Close data flows"
+              onClick={onClose}
+            >
+              <X aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            </button>
+          )}
         </header>
         {error && (
           <p

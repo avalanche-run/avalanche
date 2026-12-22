@@ -177,6 +177,9 @@ send its link to someone who can reach the operator:
 | `/projects/PROJECT` | A project: its flows. |
 | `/projects/PROJECT?tab=runs` | The project's runs. `&status=failed` keeps the runs with one status. |
 | `/projects/PROJECT?tab=schedules` | The project's cron schedules, each with its switch. |
+| `/projects/PROJECT?tab=dataflows` | The project's data flows, each with its Refresh button. |
+| `/projects/PROJECT?tab=deployments` | Says that runs here use the code in the project's folder. |
+| `/projects/PROJECT?tab=settings` | The integrations the project's flows declare. `&section=env` lists the names they declare under `[env]` and whether each is set in the operator's environment, never a value. |
 | `/projects/PROJECT/flows/FLOW` | A flow, by its name: `price-orders`. |
 | `/projects/PROJECT/runs/RUN_ID` | A run. |
 | `/activity` | The runs of every project. `?status=failed` keeps the runs with one status. |

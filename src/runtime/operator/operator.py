@@ -219,6 +219,7 @@ from .models import (
     missing_required_input,
     schedule_input_from_python,
 )
+from .project_environment import FlowEnvironment, project_environment
 from .registry import (
     AmbiguousWorkflow,
     UnknownWorkflow,
@@ -3474,6 +3475,10 @@ class Operator:
         return self.cloud_account.link_project(
             self._registry.configured_roots, name, project_id
         )
+
+    def project_environment(self, name: str) -> tuple[FlowEnvironment, ...]:
+        """The env names each flow of a project declares, and whether each is set here."""
+        return project_environment(self._registry.configured_roots, name)
 
     def cloud_links(self) -> tuple[CloudLinkStatus, ...]:
         """The projects this operator scans, each with the cloud project it is linked to."""

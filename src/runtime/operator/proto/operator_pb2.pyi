@@ -873,6 +873,34 @@ class ListDataflowsResponseV2(_message.Message):
     dataflows: _containers.RepeatedCompositeFieldContainer[DataflowInfoV2]
     def __init__(self, dataflows: _Optional[_Iterable[_Union[DataflowInfoV2, _Mapping]]] = ...) -> None: ...
 
+class ListProjectEnvironmentRequestV2(_message.Message):
+    __slots__ = ("project",)
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    def __init__(self, project: _Optional[str] = ...) -> None: ...
+
+class DeclaredEnvNameV2(_message.Message):
+    __slots__ = ("name", "is_set")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    IS_SET_FIELD_NUMBER: _ClassVar[int]
+    name: str
+    is_set: bool
+    def __init__(self, name: _Optional[str] = ..., is_set: bool = ...) -> None: ...
+
+class FlowEnvironmentV2(_message.Message):
+    __slots__ = ("flow", "names")
+    FLOW_FIELD_NUMBER: _ClassVar[int]
+    NAMES_FIELD_NUMBER: _ClassVar[int]
+    flow: str
+    names: _containers.RepeatedCompositeFieldContainer[DeclaredEnvNameV2]
+    def __init__(self, flow: _Optional[str] = ..., names: _Optional[_Iterable[_Union[DeclaredEnvNameV2, _Mapping]]] = ...) -> None: ...
+
+class ProjectEnvironmentV2(_message.Message):
+    __slots__ = ("flows",)
+    FLOWS_FIELD_NUMBER: _ClassVar[int]
+    flows: _containers.RepeatedCompositeFieldContainer[FlowEnvironmentV2]
+    def __init__(self, flows: _Optional[_Iterable[_Union[FlowEnvironmentV2, _Mapping]]] = ...) -> None: ...
+
 class DataflowInfoV2(_message.Message):
     __slots__ = ("name", "workflow_id", "schedule", "on_commit", "enabled", "running_run_id", "follow_up", "tables", "refreshes")
     NAME_FIELD_NUMBER: _ClassVar[int]

@@ -2,13 +2,22 @@ import type { FlowInfoMsg, OperatorUiScreen } from "@avalanche-run/operator-ui";
 import { useSyncExternalStore } from "react";
 
 /** The console's names for the tabs this UI has; Overview is `flows`. */
-export const PROJECT_TABS = ["flows", "runs", "schedules"] as const;
+export const PROJECT_TABS = [
+  "flows",
+  "runs",
+  "schedules",
+  "dataflows",
+  "deployments",
+  "settings",
+] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
+export type SettingsSection = "integrations" | "env";
 
-/** What the project page shows. `status` filters the runs. */
+/** What the project page shows: `status` filters the runs, `section` is of Settings. */
 export interface ProjectView {
   tab: ProjectTab;
   status?: string;
+  section?: SettingsSection;
 }
 
 /** The page an address names, before the catalog says whether it exists. */
@@ -25,6 +34,8 @@ export type Page =
 function projectView(query: URLSearchParams): ProjectView {
   // An unknown tab opens Overview, as in the console.
   const tab = PROJECT_TABS.find((item) => item === query.get("tab")) ?? "flows";
+  if (tab === "settings")
+    return { tab, section: query.get("section") === "env" ? "env" : "integrations" };
   return { tab, status: (tab === "runs" && query.get("status")) || undefined };
 }
 
@@ -76,6 +87,7 @@ export function projectOf(flow: FlowInfoMsg): string {
 export function projectAddress(project: string, view: ProjectView = { tab: "flows" }): string {
   const query = new URLSearchParams();
   if (view.tab !== "flows") query.set("tab", view.tab);
+  if (view.section !== undefined) query.set("section", view.section);
   if (view.status !== undefined) query.set("status", view.status);
   const search = query.toString();
   return `/projects/${encodeURIComponent(project)}${search && `?${search}`}`;

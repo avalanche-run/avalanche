@@ -14,7 +14,8 @@
   flex: none;
 }
 
-.local-shell .project-page button {
+/* Not the buttons of the operator UI's own screens, which a tab can hold. */
+.local-shell .project-page button:where(:not(:is(.integrations-panel, .dataflows-panel) *)) {
   border: 0;
   padding: 0;
   background: transparent;
@@ -102,6 +103,36 @@
   margin: 0;
   padding: 24px 16px;
   color: var(--shell-muted);
+}
+
+.local-shell .project-panel > p + table {
+  border-top: 1px solid var(--shell-line);
+}
+
+.local-shell .project-panel > p a {
+  color: var(--shell-accent);
+}
+
+.local-shell .project-panel > p[role="alert"] {
+  max-width: none;
+  padding-top: 0;
+  color: var(--color-error-ink);
+  font-size: inherit;
+}
+
+.local-shell .project-page :is(.integrations-panel, .dataflows-panel) > div {
+  max-width: none;
+  padding: 0;
+}
+
+.local-shell .project-missing {
+  color: var(--color-error-ink);
+}
+
+/* Screens of the operator UI, which scroll by themselves on a page of their own. */
+.local-shell .project-page :is(.avalanche-operator-ui, .integrations-panel, .dataflows-panel) {
+  height: auto;
+  overflow: visible;
 }
 
 .local-shell .project-panel table {
@@ -316,6 +347,11 @@
 @media (max-width: 700px) {
   .local-shell .project-page {
     padding-inline: 12px;
+  }
+
+  .local-shell .project-tabs {
+    overflow: auto hidden;
+    white-space: nowrap;
   }
 }
 

@@ -12,6 +12,11 @@
 - Added: the local operator's web UI has an Activity page with the runs of every
   project and a status filter, and a Workspaces page with each workspace's versions
   and files. Both are in the sidebar.
+- Added: a project's page in the local operator's web UI has three more tabs. Data flows
+  lists the project's own. Deployments says that runs here use the code in the folder.
+  Settings holds the integrations the project's flows declare, and the names they list
+  under `[env]` in `avalanche.toml` with whether each is set in the operator's
+  environment, never a value. The operator serves these with `ListProjectEnvironment`.
 - Added: each project has a page in the local operator's web UI, with the cloud
   console's tabs. Overview lists its flows with their triggers and newest runs, Runs
   lists its runs with a status filter, and Schedules switches each cron schedule on

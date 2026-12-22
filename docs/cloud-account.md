@@ -38,7 +38,8 @@ uses that account. A step still gets an integration only by declaring it, so an
 account you connect reaches no flow by itself. See [integrations](integrations.md).
 
 A connection belongs to a project. With several local projects, choose one at the top of
-the page; it opens on the project of the flow you came from.
+the page; it opens on the project of the flow you came from. A project's page has the same
+list under **Settings**, for that project only.
 
 If the catalog cannot be listed, the page says why and still shows what your flows
 declare.

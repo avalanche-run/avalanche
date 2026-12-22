@@ -1317,6 +1317,56 @@ export interface ListDataflowsResponseV2 {
     dataflows: DataflowInfoV2[];
 }
 /**
+ * @generated from protobuf message avalanche.operator.ListProjectEnvironmentRequestV2
+ */
+export interface ListProjectEnvironmentRequestV2 {
+    /**
+     * The local project, named as on its flows.
+     *
+     * @generated from protobuf field: string project = 1
+     */
+    project: string;
+}
+/**
+ * @generated from protobuf message avalanche.operator.DeclaredEnvNameV2
+ */
+export interface DeclaredEnvNameV2 {
+    /**
+     * @generated from protobuf field: string name = 1
+     */
+    name: string;
+    /**
+     * False for an empty value too.
+     *
+     * @generated from protobuf field: bool is_set = 2
+     */
+    isSet: boolean;
+}
+/**
+ * @generated from protobuf message avalanche.operator.FlowEnvironmentV2
+ */
+export interface FlowEnvironmentV2 {
+    /**
+     * The flow's name as the project file writes it; it may name no flow.
+     *
+     * @generated from protobuf field: string flow = 1
+     */
+    flow: string;
+    /**
+     * @generated from protobuf field: repeated avalanche.operator.DeclaredEnvNameV2 names = 2
+     */
+    names: DeclaredEnvNameV2[];
+}
+/**
+ * @generated from protobuf message avalanche.operator.ProjectEnvironmentV2
+ */
+export interface ProjectEnvironmentV2 {
+    /**
+     * @generated from protobuf field: repeated avalanche.operator.FlowEnvironmentV2 flows = 1
+     */
+    flows: FlowEnvironmentV2[];
+}
+/**
  * @generated from protobuf message avalanche.operator.DataflowInfoV2
  */
 export interface DataflowInfoV2 {
@@ -7515,6 +7565,210 @@ class ListDataflowsResponseV2$Type extends MessageType<ListDataflowsResponseV2> 
  */
 export const ListDataflowsResponseV2 = new ListDataflowsResponseV2$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class ListProjectEnvironmentRequestV2$Type extends MessageType<ListProjectEnvironmentRequestV2> {
+    constructor() {
+        super("avalanche.operator.ListProjectEnvironmentRequestV2", [
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ListProjectEnvironmentRequestV2>): ListProjectEnvironmentRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.project = "";
+        if (value !== undefined)
+            reflectionMergePartial<ListProjectEnvironmentRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListProjectEnvironmentRequestV2): ListProjectEnvironmentRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string project */ 1:
+                    message.project = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ListProjectEnvironmentRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project = 1; */
+        if (message.project !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.project);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.ListProjectEnvironmentRequestV2
+ */
+export const ListProjectEnvironmentRequestV2 = new ListProjectEnvironmentRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DeclaredEnvNameV2$Type extends MessageType<DeclaredEnvNameV2> {
+    constructor() {
+        super("avalanche.operator.DeclaredEnvNameV2", [
+            { no: 1, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "is_set", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DeclaredEnvNameV2>): DeclaredEnvNameV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.name = "";
+        message.isSet = false;
+        if (value !== undefined)
+            reflectionMergePartial<DeclaredEnvNameV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeclaredEnvNameV2): DeclaredEnvNameV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string name */ 1:
+                    message.name = reader.string();
+                    break;
+                case /* bool is_set */ 2:
+                    message.isSet = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DeclaredEnvNameV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string name = 1; */
+        if (message.name !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.name);
+        /* bool is_set = 2; */
+        if (message.isSet !== false)
+            writer.tag(2, WireType.Varint).bool(message.isSet);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.DeclaredEnvNameV2
+ */
+export const DeclaredEnvNameV2 = new DeclaredEnvNameV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class FlowEnvironmentV2$Type extends MessageType<FlowEnvironmentV2> {
+    constructor() {
+        super("avalanche.operator.FlowEnvironmentV2", [
+            { no: 1, name: "flow", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "names", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => DeclaredEnvNameV2 }
+        ]);
+    }
+    create(value?: PartialMessage<FlowEnvironmentV2>): FlowEnvironmentV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.flow = "";
+        message.names = [];
+        if (value !== undefined)
+            reflectionMergePartial<FlowEnvironmentV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: FlowEnvironmentV2): FlowEnvironmentV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string flow */ 1:
+                    message.flow = reader.string();
+                    break;
+                case /* repeated avalanche.operator.DeclaredEnvNameV2 names */ 2:
+                    message.names.push(DeclaredEnvNameV2.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: FlowEnvironmentV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string flow = 1; */
+        if (message.flow !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.flow);
+        /* repeated avalanche.operator.DeclaredEnvNameV2 names = 2; */
+        for (let i = 0; i < message.names.length; i++)
+            DeclaredEnvNameV2.internalBinaryWrite(message.names[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.FlowEnvironmentV2
+ */
+export const FlowEnvironmentV2 = new FlowEnvironmentV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ProjectEnvironmentV2$Type extends MessageType<ProjectEnvironmentV2> {
+    constructor() {
+        super("avalanche.operator.ProjectEnvironmentV2", [
+            { no: 1, name: "flows", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => FlowEnvironmentV2 }
+        ]);
+    }
+    create(value?: PartialMessage<ProjectEnvironmentV2>): ProjectEnvironmentV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.flows = [];
+        if (value !== undefined)
+            reflectionMergePartial<ProjectEnvironmentV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ProjectEnvironmentV2): ProjectEnvironmentV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated avalanche.operator.FlowEnvironmentV2 flows */ 1:
+                    message.flows.push(FlowEnvironmentV2.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ProjectEnvironmentV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated avalanche.operator.FlowEnvironmentV2 flows = 1; */
+        for (let i = 0; i < message.flows.length; i++)
+            FlowEnvironmentV2.internalBinaryWrite(message.flows[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.ProjectEnvironmentV2
+ */
+export const ProjectEnvironmentV2 = new ProjectEnvironmentV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class DataflowInfoV2$Type extends MessageType<DataflowInfoV2> {
     constructor() {
         super("avalanche.operator.DataflowInfoV2", [
@@ -13227,6 +13481,7 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "ListRunOutputArtifacts", options: {}, I: ListRunOutputArtifactsRequestV2, O: RunOutputArtifactPageV2 },
     { name: "ReadRunOutputArtifact", serverStreaming: true, options: {}, I: ReadRunOutputArtifactRequestV2, O: RunOutputArtifactChunkV2 },
     { name: "WatchRunStatus", serverStreaming: true, options: {}, I: WatchRunStatusRequestV2, O: RunStatusEnvelopeV2 },
+    { name: "ListProjectEnvironment", options: {}, I: ListProjectEnvironmentRequestV2, O: ProjectEnvironmentV2 },
     { name: "GetCloudAccount", options: {}, I: GetCloudAccountRequestV2, O: CloudAccountV2 },
     { name: "StartCloudSignIn", options: {}, I: StartCloudSignInRequestV2, O: CloudSignInV2 },
     { name: "GetCloudSignIn", options: {}, I: GetCloudSignInRequestV2, O: CloudSignInV2 },

@@ -140,6 +140,8 @@ interface IntegrationsProviderProps {
   offersShown?: boolean;
   /** The local project of the flow on screen: whose built-in connections are shown. */
   flowProject?: string;
+  /** Lists what the flows of this local project declare, and offers no other project. */
+  onlyProject?: string;
   openIntegrations?: (name?: string) => void;
   children: ReactNode;
 }
@@ -155,6 +157,7 @@ export function IntegrationsProvider({
   catalogAccount,
   offersShown = false,
   flowProject,
+  onlyProject,
   openIntegrations,
   children,
 }: IntegrationsProviderProps) {
@@ -171,19 +174,22 @@ export function IntegrationsProvider({
   if (!offersShown && chosen !== undefined) setChosen(undefined);
   // More projects can be chosen once the offers are listed: the choice waits for them, so
   // it does not move to another project while someone uses it.
-  const choosing = offered && !listed?.offered && Boolean(listed?.projects?.length);
-  const projects = !choosing && listed?.projects?.length ? listed.projects : undefined;
+  const choices = onlyProject === undefined ? listed?.projects : undefined;
+  const choosing = offered && !listed?.offered && Boolean(choices?.length);
+  const projects = !choosing && choices?.length ? choices : undefined;
   const project =
     projects &&
     ([chosen, lastFlowProject].find((name) => name !== undefined && projects.includes(name)) ??
       projects[0]);
+  // Whose connection a built-in's connect and disconnect change.
+  const connectionProject = onlyProject ?? project;
   const [icons, setIcons] = useState<Record<string, string>>({});
   const requestedIcons = useRef<{ api: IntegrationsApi; keys: Set<string> }>(undefined);
 
   useEffect(() => {
     if (!api.listIntegrations) return;
     const controller = new AbortController();
-    readList(api, offered, controller.signal).then(
+    readList(api, offered, controller.signal, onlyProject).then(
       (list) => {
         if (!controller.signal.aborted) setListed({ api, ...list });
       },
@@ -197,7 +203,7 @@ export function IntegrationsProvider({
       },
     );
     return () => controller.abort();
-  }, [api, catalog, accountsEventUlid, catalogAccount, offered]);
+  }, [api, catalog, accountsEventUlid, catalogAccount, offered, onlyProject]);
 
   useEffect(() => {
     if (project === undefined) return;
@@ -270,11 +276,11 @@ export function IntegrationsProvider({
         throw new Error("This host has no browser login");
       }
       const builtIn =
-        project !== undefined &&
+        connectionProject !== undefined &&
         statuses?.some((status) => status.name === name && isBuiltIn(status));
       let current = await api.startIntegrationLogin(
         name,
-        builtIn ? { ...client, project } : client,
+        builtIn ? { ...client, project: connectionProject } : client,
       );
       if (signal.aborted) return;
       onPage(current.authorization_url);
@@ -283,26 +289,32 @@ export function IntegrationsProvider({
       }
       if (current.status === "failed") throw new Error(current.error ?? "The login failed");
       if (current.status === "connected" && api.listIntegrations) {
-        const list = await readList(api, offered, signal, builtIn ? project : undefined);
-        if (!signal.aborted) (builtIn ? setOfProject : setListed)({ api, ...list });
+        const ofChosen = builtIn && project !== undefined;
+        const list = await readList(api, offered, signal, ofChosen ? project : onlyProject);
+        if (!signal.aborted) (ofChosen ? setOfProject : setListed)({ api, ...list });
       }
     },
-    [api, offered, project, statuses],
+    [api, connectionProject, offered, onlyProject, project, statuses],
   );
   const disconnect = useCallback(
     async (name: string, slug?: string) => {
       if (!api.disconnectIntegration) throw new Error("This host cannot remove accounts");
       const builtIn =
-        project !== undefined &&
+        connectionProject !== undefined &&
         statuses?.some((status) => status.name === name && isBuiltIn(status));
-      const status = await api.disconnectIntegration(name, slug, builtIn ? project : undefined);
-      if (!builtIn) setListed((current) => replaceStatus(current, status));
+      const status = await api.disconnectIntegration(
+        name,
+        slug,
+        builtIn ? connectionProject : undefined,
+      );
+      if (!builtIn || project === undefined)
+        setListed((current) => replaceStatus(current, status));
       else
         setOfProject((current) =>
           current?.project === project ? replaceStatus(current, status) : current,
         );
     },
-    [api, project, statuses],
+    [api, connectionProject, project, statuses],
   );
 
   const error =

@@ -258,6 +258,7 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
       {renderPage?.({
         catalog: state.catalog,
         runs: state.runs,
+        integrationAccountsEventUlid: state.integrationAccountsEventUlid,
         onSelect: select,
         setScheduleEnabled,
       })}

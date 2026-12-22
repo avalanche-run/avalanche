@@ -1,9 +1,11 @@
 import {
+  DataflowsScreen,
   describeCron,
   runStatusLive,
   RunStatus,
   TimeAgo,
   type FlowInfoMsg,
+  type GrpcWebOperatorApi,
   type OperatorUiHostPageProps,
   type RunSummaryMsg,
 } from "@avalanche-run/operator-ui";
@@ -12,12 +14,17 @@ import {
   CalendarClock,
   LayoutList,
   RefreshCcwDot,
+  Rocket,
+  Settings,
+  Table2,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { goTo, projectAddress, type ProjectTab, type ProjectView } from "./address";
+import { HOSTING_GUIDE } from "./brand";
+import { ProjectSettings } from "./ProjectSettings";
 import { Panel, RunButton, runsOf, RunsTable } from "./RunsTable";
 import "./project.css";
 
@@ -25,9 +32,13 @@ const TABS: { tab: ProjectTab; label: string; icon: LucideIcon }[] = [
   { tab: "flows", label: "Overview", icon: LayoutList },
   { tab: "runs", label: "Runs", icon: Activity },
   { tab: "schedules", label: "Schedules", icon: CalendarClock },
+  { tab: "dataflows", label: "Data flows", icon: Table2 },
+  { tab: "deployments", label: "Deployments", icon: Rocket },
+  { tab: "settings", label: "Settings", icon: Settings },
 ];
 
 interface ProjectPageProps extends OperatorUiHostPageProps, ProjectView {
+  api: GrpcWebOperatorApi;
   project: string;
   /** The project's flows; never empty. */
   flows: readonly FlowInfoMsg[];
@@ -231,12 +242,31 @@ function Schedules({
   );
 }
 
-/** One project, with the cloud console's tabs. The address holds the tab and the filter. */
+function Deployments() {
+  return (
+    <Panel label="Deployments">
+      <p>
+        Runs on this operator use the code in the project&apos;s folder: save a file, and the
+        next run uses it. There is nothing to deploy here. A deployment is a copy of the project
+        on Avalanche Cloud, which <code>delta deploy</code> makes.{" "}
+        <a href={HOSTING_GUIDE} target="_blank" rel="noreferrer">
+          Host on Avalanche Cloud
+        </a>
+      </p>
+    </Panel>
+  );
+}
+
+/** One project, with the cloud console's tabs. The address holds the tab and its view. */
 export function ProjectPage({
+  api,
   project,
   tab,
   status,
+  section = "integrations",
   flows,
+  catalog,
+  integrationAccountsEventUlid,
   runs,
   onSelect,
   setScheduleEnabled,
@@ -245,6 +275,7 @@ export function ProjectPage({
     () => [...flows].sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [flows],
   );
+  const served = useMemo(() => new Set(flows.map((flow) => flow.workflowId)), [flows]);
   const projectRuns = useMemo(() => runsOf(flows, runs), [flows, runs]);
   const show = (view: ProjectView) => goTo(projectAddress(project, view), { replace: false });
   return (
@@ -256,7 +287,9 @@ export function ProjectPage({
             key={value}
             type="button"
             aria-current={value === tab ? "page" : undefined}
-            onClick={() => show({ tab: value })}
+            onClick={() =>
+              show({ tab: value, section: value === "settings" ? "integrations" : undefined })
+            }
           >
             <Icon aria-hidden="true" />
             {label}
@@ -275,6 +308,25 @@ export function ProjectPage({
       )}
       {tab === "schedules" && (
         <Schedules flows={listed} onSelect={onSelect} setScheduleEnabled={setScheduleEnabled} />
+      )}
+      {tab === "dataflows" && (
+        <DataflowsScreen
+          api={api}
+          workflowIds={served}
+          onOpenRun={(runId, workflowId) => onSelect({ kind: "run", workflowId, runId })}
+        />
+      )}
+      {tab === "deployments" && <Deployments />}
+      {tab === "settings" && (
+        <ProjectSettings
+          api={api}
+          project={project}
+          catalog={catalog}
+          flows={listed}
+          integrationAccountsEventUlid={integrationAccountsEventUlid}
+          section={section}
+          onSection={(next) => show({ tab, section: next })}
+        />
       )}
     </div>
   );

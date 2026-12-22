@@ -2562,12 +2562,15 @@ def _prove_links_without_plug_in(tmp_path: Path) -> None:
         (work / name / "avalanche.toml").write_text('flows = ["flow.py"]\n')
         (work / name / "flow.py").write_text("import avalanche as ava\n")
     linked = work / "linked" / "avalanche.toml"
-    linked.write_text('flows = ["flow.py"]\n[cloud]\nproject = "proj_here"\n')
-    web_port = _free_port()
+    linked.write_text(
+        'flows = ["flow.py"]\n[cloud]\nproject = "proj_here"\n'
+        '[env]\nsend = ["PROOF_SET_NAME", "PROOF_EMPTY_NAME", "PROOF_MISSING_NAME"]\n'
+    )
+    web_port, address = _free_port(), f"127.0.0.1:{_free_port()}"
     with _operator(
         tmp_path / "links.db",
-        f"127.0.0.1:{_free_port()}",
-        {},
+        address,
+        {"PROOF_SET_NAME": "value-to-hide", "PROOF_EMPTY_NAME": ""},
         tmp_path / "links.log",
         work,
         web_port=web_port,
@@ -2580,6 +2583,42 @@ def _prove_links_without_plug_in(tmp_path: Path) -> None:
             {"project": "loose"},
         ]
         assert set(broken) == {"project", "error"} and "avalanche.toml" in broken["error"]
+        _prove_project_environment(address)
+
+
+def _prove_project_environment(address: str) -> None:
+    """The operator says which declared env names it has set, and never a value."""
+    with grpc.insecure_channel(address) as channel:
+        stub = pb_grpc.OperatorServiceV2Stub(channel)
+
+        def names_of(project: str) -> pb.ProjectEnvironmentV2:
+            return stub.ListProjectEnvironment(
+                pb.ListProjectEnvironmentRequestV2(project=project), timeout=30
+            )
+
+        answer = names_of("linked")
+        assert [
+            (flow.flow, [(item.name, item.is_set) for item in flow.names])
+            for flow in answer.flows
+        ] == [
+            (
+                "send",
+                [
+                    ("PROOF_SET_NAME", True),
+                    ("PROOF_EMPTY_NAME", False),
+                    ("PROOF_MISSING_NAME", False),
+                ],
+            )
+        ]
+        assert b"value-to-hide" not in answer.SerializeToString()
+        assert not names_of("loose").flows
+        for project, code, reason in (
+            ("broken", grpc.StatusCode.FAILED_PRECONDITION, "avalanche.toml"),
+            ("nowhere", grpc.StatusCode.NOT_FOUND, "No local project is named 'nowhere'"),
+        ):
+            with pytest.raises(grpc.RpcError) as refused:
+                names_of(project)
+            assert refused.value.code() is code and reason in refused.value.details()
 
 
 def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
