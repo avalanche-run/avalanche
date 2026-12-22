@@ -9,18 +9,18 @@ Related: [Avalanche Cloud](../run/cloud.md), [templates and sharing](../run/temp
 ## Conventions
 
 - **Sign-in.** `delta login` opens the browser and stores credentials; with no terminal (a coding agent) it prints a page and a code for a person to approve. For scripts, pass a token with `--token` or `DELTA_TOKEN` instead. A token is never read from a config file.
-- **Project binding.** `delta init` (or the first `delta deploy`, after a person confirms creation at a terminal) writes `delta.toml` at the project root. Commands run inside that folder use its organization and project.
-- **Where a setting comes from**, first match wins: the flag, the environment variable, `delta.toml`, the user config file `~/.config/trampoline-ai/delta/config.toml`, the default.
+- **Project link.** `delta init` (or the first `delta deploy`, after a person confirms creation at a terminal) writes the `[cloud]` table of `avalanche.toml` at the project root: `organization`, `project` and `api_url`. A folder without `avalanche.toml` gets it with a `flows` list, confirmed once at a terminal. Commands run inside that folder use its organization and project. A project that has `delta.toml` and no `avalanche.toml` keeps its link there (`org`, `project`, `api_url`).
+- **Where a setting comes from**, first match wins: the flag, the environment variable, the project's files (`[cloud]` in `avalanche.toml`, else `delta.toml`), the user config file `~/.config/trampoline-ai/delta/config.toml`, the default.
 
-| Setting | Flag | Environment | `delta.toml` key | Default |
+| Setting | Flag | Environment | Project file key | Default |
 | --- | --- | --- | --- | --- |
-| API URL | `--api-url` | `DELTA_API_URL` | `api_url` | `https://api.avalanche.run` |
-| Organization | `--org` | `DELTA_ORG` | `org` | the signed-in organization |
-| Project | `--project` | `DELTA_PROJECT` | `project` | none; required by most commands |
+| API URL | `--api-url` | `DELTA_API_URL` | `[cloud] api_url` (`api_url` in `delta.toml`) | `https://api.avalanche.run` |
+| Organization | `--org` | `DELTA_ORG` | `[cloud] organization` (`org` in `delta.toml`) | the signed-in organization |
+| Project | `--project` | `DELTA_PROJECT` | `[cloud] project` (`project` in `delta.toml`) | none; required by most commands |
 | Token | `--token` | `DELTA_TOKEN` | not allowed | the `delta login` credentials |
-| Execution environment | `--execution-env` | `DELTA_EXECUTION_ENV` | `execution_env` | none |
-| Project interpreter | `--python` (`delta tui`) | `DELTA_PROJECT_PYTHON` | `python` | `<project>/.venv/bin/python` |
-| Flow search paths | `--flow-path` (`delta init`) | none | `[flows] paths` | set by `delta init` |
+| Execution environment | `--execution-env` | `DELTA_EXECUTION_ENV` | `execution_env` in `delta.toml` | none |
+| Project interpreter | `--python` (`delta tui`) | `DELTA_PROJECT_PYTHON` | `python` in `delta.toml` | `<project>/.venv/bin/python` |
+| Flow search paths | `--flow-path` (`delta init`, for a new `avalanche.toml`) | none | `flows` (`[flows] paths` in `delta.toml`) | the files that import Avalanche |
 
 - **Common options.** Most commands accept `--org ORG` (organization ID), `--project PROJECT` (project ID `proj_...` or exact project name), `--api-url URL` and `--token TOKEN`. Each command below lists which of them it takes under "Common options". `delta env`, `delta connect` and `delta disconnect` spell them `--org-id` and `--project-id`, because there `--org` and `--project` choose a scope.
 - **Global option.** `delta --no-retry COMMAND ...` turns off HTTP retries for that command. It goes before the command name.
@@ -186,15 +186,15 @@ delta version
 
 ### `delta init [LOCAL_PATH]`
 
-Bind a local project folder to a cloud project by writing `delta.toml`. Reuses a project you can access with that name, or creates it. The name defaults to `[project].name` in `pyproject.toml`. Prints `Created PATH: NAME (proj_...)`.
+Link a local project folder to a cloud project by writing the `[cloud]` table of `avalanche.toml`; a folder without that file gets it with a `flows` list. Reuses a project you can access with that name, or creates it. The name defaults to `[project].name` in `pyproject.toml`. Prints `Created PATH: NAME (proj_...)`.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `LOCAL_PATH` | optional | Project folder. |
 | `--name NAME` | none | Project name to reuse or create (default: pyproject.toml [project].name). |
-| `--execution-env EXECUTION_ENV` | none | Default execution environment. |
-| `--flow-path FLOW_PATH` (repeatable) | none | Project-root-relative flow search path. May be repeated. |
-| `--force` | off | Overwrite config, preserving its ID. |
+| `--execution-env EXECUTION_ENV` | none | Default execution environment, for an older project that keeps delta.toml. |
+| `--flow-path FLOW_PATH` (repeatable) | none | Path that holds flows, relative to the project folder, for a new avalanche.toml. May be repeated. Default: the files that import Avalanche. |
+| `--force` | off | Replace the folder's link, keeping its project ID. |
 
 Common options: `--org`, `--project`, `--api-url`.
 
@@ -204,12 +204,12 @@ delta init --name invoice-review --flow-path src
 
 ### `delta deploy [LOCAL_PATH]`
 
-Build the project in `LOCAL_PATH` and upload it as a new deployment, which becomes current for its flows. Without `delta.toml` it reuses the project named by `--name` or `pyproject.toml`, or offers to create it (default answer: no). Prints the deployment ID, the source commit, the bundle and the deployed flows, then any discovery diagnostics.
+Build the project in `LOCAL_PATH` and upload it as a new deployment, which becomes current for its flows. In a folder not linked yet it reuses the project named by `--name` or `pyproject.toml`, or offers to create it (default answer: no). Prints the deployment ID, the source commit, the bundle and the deployed flows, then any discovery diagnostics.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `LOCAL_PATH` | optional | Project folder. |
-| `--name NAME` | none | Exact project name when delta.toml is missing; default: pyproject.toml [project].name. Reuses an existing project, or offers creation with interactive default-no confirmation. Never renames a project. |
+| `--name NAME` | none | Exact project name when the folder is not linked yet; default: pyproject.toml [project].name. Reuses an existing project, or offers creation with interactive default-no confirmation. Never renames a project. |
 | `--execution-env EXECUTION_ENV` | none | Execution environment override, such as local-ray. |
 | `--s3-endpoint-url S3_ENDPOINT_URL` | none | S3 endpoint URL override for local and S3-compatible deployments. |
 | `--env-file ENV_FILE` | none | Set each variable in a UTF-8 dotenv file as a mutable project-scoped secret before deploying; the file is excluded from source and build inputs. |
@@ -238,7 +238,7 @@ delta build --out bundle.zip --runtime-pins pins.json
 
 ### `delta clone PROJECT [DIRECTORY]`
 
-Fetch the source of a project's current deployment into a new folder: a git repository with one commit and a `delta.toml` that points at the project, ready for `delta deploy`. The folder must not exist or must be empty.
+Fetch the source of a project's current deployment into a new folder: a git repository of the deployed source, linked to the project (in `avalanche.toml` when the deployment has one, else `delta.toml`), ready for `delta deploy`. The folder must not exist or must be empty.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ delta projects list --json
 
 ### `delta projects rename NAME`
 
-Set the display name of the project in `delta.toml` (or `--project`). The project ID does not change.
+Set the display name of the project this folder is linked to (or `--project`). The project ID does not change.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
@@ -789,7 +789,7 @@ Set an environment variable that runs see, at organization, project (default) or
 | `--project` | off | Project scope (default). |
 | `--flow SLUG` | none | Flow scope in the current project. |
 | `--org-id ORG_ID` | none | Organization ID (otherwise current configuration). |
-| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to delta.toml/environment. |
+| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to the folder's link or the environment. |
 | `--json` | off | Print JSON. |
 | `--secret` | off | Encrypt this value; omit it from list responses. |
 | `--value-file VALUE_FILE` | none | UTF-8 value file; otherwise read stdin verbatim. |
@@ -811,7 +811,7 @@ List the variables of one scope. Secret values are not shown.
 | `--project` | off | Project scope (default). |
 | `--flow SLUG` | none | Flow scope in the current project. |
 | `--org-id ORG_ID` | none | Organization ID (otherwise current configuration). |
-| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to delta.toml/environment. |
+| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to the folder's link or the environment. |
 | `--json` | off | Print JSON. |
 
 Common options: `--api-url`.
@@ -831,7 +831,7 @@ Remove a variable from one scope.
 | `--project` | off | Project scope (default). |
 | `--flow SLUG` | none | Flow scope in the current project. |
 | `--org-id ORG_ID` | none | Organization ID (otherwise current configuration). |
-| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to delta.toml/environment. |
+| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to the folder's link or the environment. |
 | `--json` | off | Print JSON. |
 
 Common options: `--api-url`.
@@ -854,7 +854,7 @@ Without `NAME`, list the integrations the project's current flows declare and wh
 | `--create-project` | off | Explicitly create/link a project on first built-in connect (requires --project-name or pyproject name). |
 | `--project-name PROJECT_NAME` | none | Name for an explicitly created project; never inferred from the folder. |
 | `--org-id ORG_ID` | none | Organization ID (otherwise current configuration). |
-| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to delta.toml/environment. |
+| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to the folder's link or the environment. |
 | `--json` | off | Print JSON. |
 
 Common options: `--api-url`.
@@ -873,7 +873,7 @@ Remove the account stored for an integration.
 | --- | --- | --- |
 | `NAME` | required | Integration name, such as acme-crm. |
 | `--org-id ORG_ID` | none | Organization ID (otherwise current configuration). |
-| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to delta.toml/environment. |
+| `--project-id PROJECT_ID` | none | Delta project ID (proj_...) or exact project name in the selected organization. Defaults to the folder's link or the environment. |
 | `--json` | off | Print JSON. |
 
 Common options: `--api-url`.

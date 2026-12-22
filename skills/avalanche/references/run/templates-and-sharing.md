@@ -85,7 +85,7 @@ A user imported the template `invoice-triage` and asks you to change it.
 ```bash
 # 1. Find the imported project and clone it
 uv run delta projects list                 # find the imported project's ID
-uv run delta clone proj_... invoice-triage # one commit, delta.toml already bound
+uv run delta clone proj_... invoice-triage # a git repository, already linked to the project
 cd invoice-triage && uv sync
 
 # 2. Set the variables the flows need

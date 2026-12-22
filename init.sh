@@ -306,7 +306,7 @@ link the workspace to an organization and project, then deploy:
 
 ```bash
 uv run delta login
-uv run delta init --org <ORG_ID> --project proj_<name>   # writes delta.toml once
+uv run delta init --org <ORG_ID> --project proj_<name>   # links the project in avalanche.toml
 uv run delta deploy
 uv run delta flows list
 uv run delta runs start --flow <FLOW> --input '{}'

@@ -87,7 +87,7 @@ uv run ava schedule disable SELECTOR     # its "selector", such as flows.py::pri
 Then create the project, deploy once with the variables, and start a run:
 
 ```bash
-uv run delta init                     # creates the project and writes delta.toml
+uv run delta init                     # creates the project and links it in avalanche.toml
 uv lock && uv sync                    # after init, which can change the dependency settings
 uv run delta deploy --env-file .env.production
 RUN=$(uv run delta runs start price-orders --input '{"order_id": "A1", "quantity": 4}')
@@ -95,7 +95,7 @@ uv run delta runs get "$RUN" --json
 ```
 
 `delta init` starts nothing. The deploy stores each variable in the file as a secret of the project.
-Commit `delta.toml`. Compare the result with a local run of the same input before you go on.
+Commit `avalanche.toml`. Compare the result with a local run of the same input before you go on.
 
 To change a variable later, use `uv run delta env set NAME --secret`, with the value on stdin. It
 needs the project, so it works only after `delta init`.
@@ -116,7 +116,7 @@ finished. Keep using `ava dev` to change and test the workflows, then `delta dep
 - Give the first deploy its variables with `--env-file`, so the first scheduled run has them.
 - Run `delta init` before the first deploy. Without a terminal to confirm in, `delta deploy` does not
   create a project, and `delta env set` needs one.
-- Never commit `.env*` files or copy them into code or `delta.toml`. `delta deploy` leaves them out.
+- Never commit `.env*` files or copy them into code or `avalanche.toml`. `delta deploy` leaves them out.
 - `delta login` needs a person. An agent asks the user to run it.
 
 ## See also

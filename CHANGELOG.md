@@ -38,6 +38,13 @@
   one function both share.
 - Fixed: two paths in `flows` whose last folder has the same name, such as
   `a/src` and `b/src`, no longer stop startup.
+- Changed: `delta init`, the first `delta deploy` and a first `ava connect`
+  write the project's link to Avalanche Cloud to the `[cloud]` table of
+  `avalanche.toml` instead of `delta.toml`. A folder without `avalanche.toml`
+  gets one with a `flows` list (`delta init --flow-path`, else what imports
+  Avalanche in the folder), which you confirm once at a terminal. A project that
+  still has `delta.toml` and no `avalanche.toml` works unchanged and keeps its
+  link there.
 - Added: `delta` commands and `ava connect` read the project's link to
   Avalanche Cloud from a `[cloud]` table in `avalanche.toml` (`organization`,
   `project`, `api_url`). When the table is present, the link in `delta.toml` is

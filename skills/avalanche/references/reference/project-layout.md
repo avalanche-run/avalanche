@@ -97,7 +97,7 @@ steps = { format_receipt_1 = 900 }
 | --- | --- | --- | --- |
 | `flows` | list of strings | required | files and directories `ava dev` and `ava operator` scan when started without `FLOW` arguments, and the ones `delta deploy` searches |
 | `[env]` | flow name = list of names | none | the variables each flow declares. Read by `delta deploy`: on Avalanche Cloud a step receives only these ([cloud](../run/cloud.md#variables-and-secrets)). The local operator does not use it: a local step sees the operator's whole environment |
-| `[cloud]` | `organization`, `project`, `api_url` | none | the project's link to Avalanche Cloud. Read by every `delta` command and by `ava connect` ([cloud](../run/cloud.md#organization-project-deployment-flow)). When the table is present, the link in `delta.toml` is not used |
+| `[cloud]` | `organization`, `project`, `api_url` | none | the project's link to Avalanche Cloud. Written by `delta init`, the first `delta deploy` and a first `ava connect`; read by every `delta` command and by `ava connect` ([cloud](../run/cloud.md#organization-project-deployment-flow)). When the table is present, the link in `delta.toml` is not used |
 | `[timeouts.<flow>]` | `default_s`, `steps` | none | time budgets in seconds, for the flow's steps and for one step by node ID. Read by `delta deploy` ([cloud](../run/cloud.md#step-timeouts)). The local operator does not use it |
 
 - The nearest `avalanche.toml`, searching from the current directory upward, is used. A `pyproject.toml` without `[tool.avalanche].flow_targets` on the way up is skipped.
@@ -133,7 +133,7 @@ A workflow is found when a scanned module defines a function decorated with `@av
 
 ## `delta.toml`
 
-Written by `delta init` and `delta deploy`; read by every `delta` command run in the project. See [delta-cli.md](delta-cli.md#conventions) for precedence.
+The older project file of Avalanche Cloud. `delta init` and `delta deploy` now write the link to `avalanche.toml`; a project that has `delta.toml` and no `avalanche.toml` keeps its link here. Read by every `delta` command run in the project. See [delta-cli.md](delta-cli.md#conventions) for precedence.
 
 ```toml
 org = "org_..."

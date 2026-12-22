@@ -42,7 +42,7 @@ An agent signs in with `delta login`: show the person the printed page and code,
 | Object | What it is |
 | --- | --- |
 | Organization | The account boundary: members, permissions, org-level variables. ID like `org_...`. |
-| Project | One deployed codebase (one `pyproject.toml`). ID like `proj_...`. Bound to a folder by `delta.toml`. |
+| Project | One deployed codebase (one `pyproject.toml`). ID like `proj_...`. Linked to a folder by `[cloud]` in `avalanche.toml`. |
 | Deployment | An immutable build of the project's source and locked dependencies. ID like `dpl_...`. |
 | Flow | One discovered `@ava.workflow` or `@ava.machine` in a deployment, addressed by its flow slug. |
 
@@ -52,32 +52,19 @@ The flow slug is the workflow function name, lowercased, with every run of chara
 outside `a-z0-9` replaced by `-`: `price_orders` becomes `price-orders`. Two workflows that
 map to the same slug fail the deploy with `Flow slug collision`.
 
-`delta.toml`, written at the project root by `delta init` (or by the first `delta deploy`
-after a person confirms creation at a terminal). Commit it.
-
-```toml
-org = "org_..."
-project = "proj_..."
-api_url = "https://..."
-
-[flows]
-paths = []
-```
-
-| Key | Meaning |
-| --- | --- |
-| `org`, `project`, `api_url` | The binding. Overridden by `--org` / `--project` / `--api-url`, then by `DELTA_ORG` / `DELTA_PROJECT` / `DELTA_API_URL`. |
-| `python` | Project interpreter used to discover flows (default `.venv/bin/python`; also `DELTA_PROJECT_PYTHON`). |
-| `execution_env` | Default execution environment name (also `--execution-env`, `DELTA_EXECUTION_ENV`). |
-| `[flows] paths` | Project-relative folders to search for flows. The older place: `flows` in `avalanche.toml` replaces it. |
-
 `avalanche.toml`, the [project file](../reference/project-layout.md#avalanchetoml), at the
-project root. `delta deploy` and `delta build` take three settings from it: the flow paths
-(`flows`), the variables each flow declares (`[env]`) and the step time budgets (`[timeouts]`).
-`ava dev` reads the same `flows` list, so both scan the same files. Commit it.
+project root. It links the folder to its project (`[cloud]`), and `delta deploy` and
+`delta build` take three settings from it: the flow paths (`flows`), the variables each flow
+declares (`[env]`) and the step time budgets (`[timeouts]`). `ava dev` reads the same `flows`
+list, so both scan the same files. Commit it.
 
 ```toml
 flows = ["src"]
+
+[cloud]
+organization = "org_..."
+project = "proj_..."
+api_url = "https://api.avalanche.run"
 
 [env]
 price-orders = ["OPENAI_API_KEY", "MODEL_NAME"]
@@ -86,22 +73,39 @@ price-orders = ["OPENAI_API_KEY", "MODEL_NAME"]
 default_s = 300
 ```
 
-The older places still work: `[flows] paths` in `delta.toml`, and `[tool.delta.env]` and
-`[tool.delta.timeouts]` in `pyproject.toml`. Each setting is decided on its own: when
-`avalanche.toml` holds it, that wins and the deploy prints `Note: ... is ignored` for the older
-place; when `avalanche.toml` leaves it out, the older place is used.
+`delta init` writes the `[cloud]` table (so does the first `delta deploy`, after a person
+confirms creation at a terminal, and a first `ava connect`). An existing `avalanche.toml` keeps
+everything else. A folder without one gets the file with a `flows` list: the paths given with
+`delta init --flow-path`, else the files and folders that import Avalanche (`src` when none does
+yet). At a terminal you confirm that list once; without one it is used and printed. The link is
+overridden by `--org` / `--project` / `--api-url`, then by `DELTA_ORG` / `DELTA_PROJECT` /
+`DELTA_API_URL`. `delta clone` links the clone in `avalanche.toml` when the deployed project has
+one.
 
-The binding can live in `avalanche.toml` too, as a `[cloud]` table. Every `delta` command and
-`ava connect` read it there; when the table is present, `org`, `project` and `api_url` in
-`delta.toml` are not used. `delta init` and the first `delta deploy` still write `delta.toml`.
-`delta clone` binds the clone in `avalanche.toml` when the deployed project has one.
+`delta.toml` is the older file. A project that has it and no `avalanche.toml` works unchanged
+and keeps its link there; nothing moves or deletes it.
 
 ```toml
-[cloud]
-organization = "org_..."
+org = "org_..."
 project = "proj_..."
-api_url = "https://api.avalanche.run"
+api_url = "https://..."
+python = ".venv/bin/python"
+
+[flows]
+paths = ["src"]
 ```
+
+| Key | Meaning |
+| --- | --- |
+| `org`, `project`, `api_url` | The older place of the link. Not used when `avalanche.toml` has a `[cloud]` table. |
+| `python` | Project interpreter used to discover flows (default `.venv/bin/python`; also `DELTA_PROJECT_PYTHON`). |
+| `execution_env` | Default execution environment name (also `--execution-env`, `DELTA_EXECUTION_ENV`). |
+| `[flows] paths` | Project-relative folders to search for flows. The older place: `flows` in `avalanche.toml` replaces it. |
+
+The other older places still work too: `[tool.delta.env]` and `[tool.delta.timeouts]` in
+`pyproject.toml`. Each setting is decided on its own: when `avalanche.toml` holds it, that wins
+and the deploy prints `Note: ... is ignored` for the older place; when `avalanche.toml` leaves it
+out, the older place is used.
 
 ### Deploy
 
@@ -114,7 +118,7 @@ uv run delta deploy --json   # machine-readable result
 
 What `delta deploy [PATH]` does:
 
-1. Resolves the project: `delta.toml`, else `--project ID`, else an existing project named
+1. Resolves the project: the folder's link, else `--project ID`, else an existing project named
    `--name` or `[project].name`. With no match it offers to create one, only in an
    interactive terminal; with `--json` or without a terminal it fails with guidance.
 2. Discovers flows with the project's Python. No flow found: `No Avalanche workflows were
@@ -129,7 +133,7 @@ link to the project in the console. Give the user that link.
 
 | Related command | Meaning |
 | --- | --- |
-| `delta init [PATH] [--org] [--project] [--name] [--flow-path P]` | Create or bind a project and write `delta.toml` without deploying. Also adds `litellm` to `[tool.uv] exclude-dependencies`. |
+| `delta init [PATH] [--org] [--project] [--name] [--flow-path P]` | Create or bind a project and write its link to `avalanche.toml` without deploying. Also adds `litellm` to `[tool.uv] exclude-dependencies`. |
 | `delta projects list`, `rename NAME`, `delete [--yes] [--wait]` | List, rename, or permanently delete a project and all its data. |
 | `delta flows list`, `delta flows get FLOW` | Flows and the deployment each one currently runs. |
 | `delta deployments list`, `get DPL` | Finalized deployments. |
@@ -233,7 +237,7 @@ A project that already runs under `ava dev`, deployed and run once:
 ```bash
 uv run delta login                       # prints a page and code; a person approves
 uv lock && uv sync
-uv run delta init                        # creates the project and delta.toml; commit it
+uv run delta init                        # creates the project and links it in avalanche.toml; commit it
 printf '%s' "$OPENAI_API_KEY" | uv run delta env set OPENAI_API_KEY --secret
 uv run delta deploy
 uv run delta flows list
@@ -284,14 +288,14 @@ exclude-dependencies = ["litellm"]
 ## Rules
 
 - Make the flow pass locally first; a deploy does not run your code, it only discovers it.
-- Commit `pyproject.toml`, `uv.lock` and `delta.toml`. `Dependencies require uv.lock. Run uv
+- Commit `pyproject.toml`, `uv.lock` and `avalanche.toml`. `Dependencies require uv.lock. Run uv
   lock and retry.` means the lock is missing or stale.
 - The deploy freezes the working folder as it is, committed or not. It leaves out `.git`,
   `.venv`, `venv`, caches, root-level `build`/`dist`, every `.env*` file, and paths matched
   by the project's `.gitignore` files. It also leaves out symbolic links under a dot folder
   at the project root (`.claude`, `.agents`) and names them; a link anywhere else stops the
   deploy.
-- Never put a secret in code, in `delta.toml` or on a command line. Use `delta env set NAME
+- Never put a secret in code, in `avalanche.toml` or on a command line. Use `delta env set NAME
   --secret` with stdin.
 - Declare every variable a flow reads in `[tool.delta.env]`. A value that is set but not
   declared never reaches the step.
