@@ -212,6 +212,7 @@ from .registry import (
     descriptor_to_info,
     workflow_revision,
 )
+from .request_hosts import RequestHosts
 from .result_store import (
     RESULTS_DIRECTORY,
     PendingResultBundle,
@@ -678,6 +679,7 @@ class Operator:
         cancel_grace: float = DEFAULT_CANCEL_GRACE_SECONDS,
         stream_history_capacity: int = STREAM_HISTORY_CAPACITY,
         webhook_port: int = DEFAULT_WEBHOOK_PORT,
+        allow_hosts: Iterable[str] = (),
         login_port: int = DEFAULT_LOGIN_PORT,
         structural_baseline_capacity: int = STRUCTURAL_BASELINE_CAPACITY,
         subscriber_queue_capacity: int = SUBSCRIBER_QUEUE_CAPACITY,
@@ -704,6 +706,9 @@ class Operator:
         Discovered cron schedules start disabled; ``schedules_enabled`` starts
         them all enabled instead, for this process. Enable and disable choices and
         schedule input are kept in ``state_db`` and apply again after a restart.
+
+        ``allow_hosts`` are the host names, besides loopback ones, that a webhook
+        request may name, such as a tunnel's public name.
 
         ``follow_up_backoff_seconds`` (dev loop only) is the wait before the first
         automatic follow-up of a refresh with failed streaming units; it doubles.
@@ -751,7 +756,9 @@ class Operator:
         self._prepare_timeout = prepare_timeout
         self._registry = WorkflowRegistry(discovery_timeout=discovery_timeout)
         self._workflow_paths = workflow_paths or []
-        self._webhooks = WebhookServer(self, webhook_port)
+        self._webhooks = WebhookServer(
+            self, webhook_port, RequestHosts(allow_hosts, requests="webhook requests")
+        )
         if not 0 < login_port <= 65535:
             raise ValueError("login_port must be between 1 and 65535")
         self._logins = IntegrationLogins(login_port, self._store_login)

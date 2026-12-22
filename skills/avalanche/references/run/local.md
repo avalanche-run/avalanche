@@ -59,6 +59,7 @@ Options shared by `ava dev` and `ava operator`:
 | `--port` | `7433` | gRPC port; every other `ava` command connects to it. |
 | `--web-port` | `7435` | Web UI and REST API (`http://127.0.0.1:7435/api/v1`). |
 | `--login-port` | `7436` | Loopback port a browser login for an integration comes back to. |
+| `--allow-host` | none | Another host name that web and webhook requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
 | `--log-level` | `WARNING` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. `INFO` prints each reload. |
 | `--discovery-timeout` | `60` | Maximum seconds for one scan of the workflow files. |
 | `--prepare-timeout` | `60` | Maximum seconds a run may take to load its flow file. |

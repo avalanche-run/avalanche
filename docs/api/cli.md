@@ -30,6 +30,7 @@ default serve the browser UI and REST API.
 | `--port` | `7433` | gRPC port. |
 | `--webhook-port` | `7434` | Local webhook HTTP port. |
 | `--web-port` | `7435` | Loopback browser UI and REST API HTTP port. |
+| `--allow-host NAME` | None | Another host name that web and webhook requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
 | `--no-web` | Off | Disable the browser/REST listener, leaving gRPC and webhook operation. |
 | `--login-port` | `7436` | Loopback port a [browser login](../integrations.md#log-in-through-the-browser) comes back to. It is listened on only while a login is waiting. |
 | `--log-level` | `WARNING` | Terminal log threshold: `DEBUG`, `INFO`, `WARNING`, `ERROR`; input is case-normalized. |
@@ -78,6 +79,7 @@ execution as `operator`.
 | --- | --- | --- |
 | `--port` | `7433` | Local gRPC listener port. |
 | `--web-port` | `7435` | Local browser/REST port. |
+| `--allow-host NAME` | None | Another host name that web and webhook requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
 | `--login-port` | `7436` | Loopback port a browser login comes back to. |
 | `--log-level` | `WARNING` | `DEBUG`, `INFO`, `WARNING`, or `ERROR`. |
 | `--discovery-timeout SECONDS` | `60.0` | Positive finite discovery deadline. |
@@ -144,7 +146,8 @@ it does not start a second workflow engine.
 | `--connect HOST:PORT` | `localhost:7433` | Upstream operator gRPC address. |
 | `--host` | `127.0.0.1` | HTTP listen host. |
 | `--port` | `7435` | HTTP listen port. |
-| `--trusted-proxy` | Off | Explicitly acknowledge that non-loopback browser access is protected by a trusted proxy; does not implement authentication itself. |
+| `--allow-host NAME` | None | Another host name that browser and REST requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
+| `--trusted-proxy` | Off | Explicitly acknowledge that non-loopback browser access is protected by a trusted proxy; does not implement authentication itself. Requests may then use any host name. |
 
 Browser UI is at `/`; REST endpoints at `/api/v1`; interactive documentation at
 `/api/docs`; OpenAPI JSON at `/api/openapi.json`.

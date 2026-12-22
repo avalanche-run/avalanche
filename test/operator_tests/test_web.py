@@ -307,6 +307,63 @@ def test_rest_routes_never_fall_back_to_the_spa(proxy):
     assert isinstance(page["cursor"]["stream_generation"], str)
 
 
+def test_loopback_listener_answers_only_the_host_names_it_serves(tmp_path):
+    (tmp_path / "index.html").write_text("<main>Avalanche</main>")
+    operator = Operator([], watch=False, schedule=False, state_db=":memory:")
+    upstream = f"127.0.0.1:{(port := _free_port())}"
+    grpc_server = serve_operator(operator, port=port, block=False)
+
+    def statuses(listener, host: str) -> set[int]:
+        """The answers of one route of each kind: assets, REST, API description, gRPC-Web."""
+        answers = set()
+        for method, path, body, headers in (
+            ("GET", "/", None, {}),
+            ("GET", "/api/v1/flows", None, {}),
+            ("GET", "/api/openapi.json", None, {}),
+            (
+                "POST",
+                f"{_SERVICE}DiscoverFlows",
+                _frame(pb.DiscoverFlowsRequestV2()),
+                {"Content-Type": _CONTENT_TYPE},
+            ),
+        ):
+            connection = http.client.HTTPConnection(listener.host, listener.port, timeout=5)
+            try:
+                connection.request(method, path, body=body, headers={**headers, "Host": host})
+                response = connection.getresponse()
+                answer = response.read()
+                answers.add(response.status)
+                if response.status == 403:
+                    error = json.loads(answer)["error"]
+                    assert error["code"] == "HOST_NOT_ALLOWED"
+                    assert "--allow-host" in error["message"]
+            finally:
+                connection.close()
+        return answers
+
+    def start(**options):
+        listener = start_browser_server(upstream, port=0, asset_root=tmp_path, **options)
+        listeners.append(listener)
+        return listener
+
+    listeners = []
+    try:
+        plain = start()
+        for host in ("localhost", "LOCALHOST:1", "a.localhost", "127.0.0.1:7435", "[::1]:80"):
+            assert statuses(plain, host) == {200}, host
+        for host in ("other.example", "localhost.other.example", "192.0.2.1", "a@localhost"):
+            assert statuses(plain, host) == {403}, host
+        allowing = start(allow_hosts=["Tunnel.example"])
+        assert statuses(allowing, "tunnel.example:443") == {200}
+        assert statuses(allowing, "other.example") == {403}
+        assert statuses(start(trust_non_loopback=True), "other.example") == {200}
+    finally:
+        for listener in listeners:
+            listener.close()
+        grpc_server.stop(grace=0).wait()
+        operator.close()
+
+
 @pytest.mark.parametrize(
     ("path", "allowed"),
     (

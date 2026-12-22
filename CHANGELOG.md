@@ -144,6 +144,14 @@
 - `ava.PROTOCOL_VERSION` is 3.4. The machine spec can describe a state that
   waits for a decision; nothing authors one yet. A deployment built on 3.3 runs
   unchanged on a 3.4 worker.
+- Changed (breaking): a webhook tunnel to the local operator now needs its public
+  name allowed: start with `ava dev --allow-host NAME` or
+  `ava operator --allow-host NAME`. Without it the sender gets `403`, and the
+  operator prints a warning with the exact option, once per name. The same holds
+  for a proxy or a container that reaches the web UI or REST API under another
+  name; `ava web` has the option too, and `ava web --trusted-proxy` still accepts
+  any name. Requests to `localhost`, `*.localhost` and loopback IP addresses work
+  as before, on any port.
 
 ## 0.20.87
 

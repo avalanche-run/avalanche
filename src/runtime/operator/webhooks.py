@@ -13,6 +13,7 @@ from urllib.parse import quote, urlsplit
 from avalanche.run_input import RunInputInvalidError
 
 from .models import TriggerKind, WorkflowDescriptor
+from .request_hosts import RequestHosts
 
 if TYPE_CHECKING:
     from .operator import Operator
@@ -52,8 +53,9 @@ def default_path(descriptor: WorkflowDescriptor) -> str:
 class WebhookServer:
     """One small HTTP server whose route snapshot is owned by the Operator."""
 
-    def __init__(self, operator: Operator, port: int) -> None:
+    def __init__(self, operator: Operator, port: int, hosts: RequestHosts) -> None:
         self._operator = operator
+        self._hosts = hosts
         self._port = port
         self._lock = threading.RLock()
         self._routes: dict[str, WebhookRoute] = {}
@@ -96,6 +98,15 @@ class WebhookServer:
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
+            def parse_request(self) -> bool:
+                # Every method passes here once its headers are read.
+                if not super().parse_request():
+                    return False
+                refusal = owner._hosts.refusal(self.headers.get_all("Host", []))
+                if refusal is not None:
+                    owner._reply(self, HTTPStatus.FORBIDDEN, {"error": refusal})
+                return refusal is None
+
             def do_POST(self) -> None:  # noqa: N802
                 owner._handle(self)
 

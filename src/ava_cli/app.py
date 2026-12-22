@@ -46,6 +46,7 @@ from runtime.operator.discovery import (
     validate_discovery_timeout,
     validate_prepare_timeout,
 )
+from runtime.operator.request_hosts import RequestHosts
 from runtime.operator.state import StateStoreError
 from runtime.operator.state.cli import add_state_db_argument
 from runtime.operator.workspace_config import format_scan_targets, select_workflow_targets
@@ -119,6 +120,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_command(arguments)
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.command in {"dev", "operator", "web"}:
+        try:
+            RequestHosts(args.allow_host)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.command in {"dev", "operator"}:
         try:
             validate_discovery_timeout(args.discovery_timeout)
@@ -196,6 +202,16 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     operator.add_argument(
         "--web-port", type=int, default=7435, help="loopback browser UI and REST API HTTP port"
+    )
+    operator.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "another host name web and webhook requests may use, such as a tunnel's; "
+            "repeat for more (default: localhost only)"
+        ),
     )
     operator.add_argument(
         "--no-web", action="store_true", help="serve gRPC without the HTTP listener"
@@ -449,6 +465,16 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="confirm non-loopback browser traffic is protected by a trusted proxy",
     )
+    web.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "another host name requests may use, such as a tunnel's; repeat for more "
+            "(default: localhost only)"
+        ),
+    )
     web.set_defaults(handler=_run_web)
 
     dev = subcommands.add_parser(
@@ -465,6 +491,16 @@ def _build_parser() -> argparse.ArgumentParser:
     dev.add_argument("--port", type=int, default=7433, help="operator gRPC port")
     dev.add_argument(
         "--web-port", type=int, default=7435, help="browser UI and REST API HTTP port"
+    )
+    dev.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "another host name web and webhook requests may use, such as a tunnel's; "
+            "repeat for more (default: localhost only)"
+        ),
     )
     dev.add_argument(
         "--login-port",
@@ -565,6 +601,8 @@ def _run_operator(args: argparse.Namespace) -> int:
         "--state-db",
         args.state_db,
     ]
+    for name in args.allow_host:
+        runtime_args += ["--allow-host", name]
     if args.no_web:
         runtime_args.append("--no-web")
     if args.schedules_enabled:
@@ -582,6 +620,7 @@ def _run_web(args: argparse.Namespace) -> int:
             host=args.host,
             port=args.port,
             trust_non_loopback=args.trusted_proxy,
+            allow_hosts=args.allow_host,
         )
         print(f"Avalanche web UI: {server.endpoint}")
         _open_browser(server.endpoint)
@@ -1847,6 +1886,7 @@ def _run_dev(args: argparse.Namespace) -> int:
             schedules_enabled=args.schedules_enabled,
             state_db=args.state_db,
             login_port=args.login_port,
+            allow_hosts=args.allow_host,
         )
         workflow_count = len(operator.get_catalog().workflows)
         print(
@@ -1866,7 +1906,9 @@ def _run_dev(args: argparse.Namespace) -> int:
         print(f"  Operator ready: grpc://{operator_address}")
 
         stage = "web UI startup"
-        browser_server = start_browser_server(operator_address, port=args.web_port)
+        browser_server = start_browser_server(
+            operator_address, port=args.web_port, allow_hosts=args.allow_host
+        )
         print(f"  Web UI ready: {browser_server.endpoint}")
         print(f"  REST API ready: {browser_server.endpoint}/api/v1")
         _open_browser(browser_server.endpoint)

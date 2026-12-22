@@ -14,6 +14,7 @@ Related: [`ava` CLI](ava-cli.md) (the same operations from a terminal), [running
 | Login callback | `127.0.0.1:7436` | `ava dev`, `ava operator` (`--login-port`) | where a browser login for an integration returns |
 
 - **No authentication.** No route checks a token or a user. The REST and webhook listeners bind to loopback. `ava web --host` refuses a non-loopback host without `--trusted-proxy`; `ava operator --host` accepts one but logs a warning. Put an authenticating proxy in front before exposing either.
+- **Host names.** The REST and webhook listeners answer requests for localhost names only. Another name gets `403`; REST uses the code `HOST_NOT_ALLOWED`. `--allow-host NAME` allows one more name, and `ava web --trusted-proxy` allows any.
 - The machine-readable description is at `GET /api/openapi.json`.
 - `GET /api` and any unknown path under `/api` answer `404` with the error body below.
 

@@ -67,6 +67,7 @@ Start a local operator for development, the browser UI and the REST API in one p
 | `FLOW` ... | optional | Workflow Python file or directory; uses workspace configuration when omitted. |
 | `--port PORT` | `7433` | Operator gRPC port. |
 | `--web-port WEB_PORT` | `7435` | Browser UI and REST API HTTP port. |
+| `--allow-host NAME` | none | Another host name that web and webhook requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
 | `--login-port LOGIN_PORT` | `7436` | Loopback port a browser login comes back to (default: 7436). |
 | `--log-level {DEBUG,INFO,WARNING,ERROR}` | `WARNING` | Terminal log level (default: WARNING). |
 | `--discovery-timeout SECONDS` | `60.0` | Maximum seconds for one discovery scan (default: 60). |
@@ -92,6 +93,7 @@ Start the local operator without opening a browser: gRPC, the webhook listener, 
 | `--host HOST` | `127.0.0.1` | Listen host (default: loopback); non-loopback exposure requires an external trusted and authenticated boundary. |
 | `--webhook-port WEBHOOK_PORT` | `7434` | Loopback webhook HTTP port. |
 | `--web-port WEB_PORT` | `7435` | Loopback browser UI and REST API HTTP port. |
+| `--allow-host NAME` | none | Another host name that web and webhook requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
 | `--no-web` | off | Serve gRPC without the HTTP listener. |
 | `--login-port LOGIN_PORT` | `7436` | Loopback port a browser login comes back to (default: 7436). |
 | `--log-level {DEBUG,INFO,WARNING,ERROR}` | `WARNING` | Terminal log level (default: WARNING). |
@@ -115,7 +117,8 @@ Serve the browser UI and REST API for an operator that is already running (for e
 | `--connect HOST:PORT` | `localhost:7433` | Operator address. |
 | `--host HOST` | `127.0.0.1` | Browser UI listen host. |
 | `--port PORT` | `7435` | Browser UI HTTP port. |
-| `--trusted-proxy` | off | Confirm non-loopback browser traffic is protected by a trusted proxy. |
+| `--allow-host NAME` | none | Another host name that browser and REST requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
+| `--trusted-proxy` | off | Confirm non-loopback browser traffic is protected by a trusted proxy. Requests may then use any host name. |
 
 Output: Prints `Avalanche web UI: http://HOST:PORT`. A non-loopback `--host` without `--trusted-proxy` is refused.
 

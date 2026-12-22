@@ -28,6 +28,7 @@ PYTHONUNBUFFERED=1 uv run ava operator [FLOW ...] \
 | `--no-web` | off | Serve gRPC only. |
 | `--webhook-port` | `7434` | Webhook HTTP listener, on `127.0.0.1`. Started only when a workflow declares a webhook. |
 | `--login-port` | `7436` | Loopback port a browser login for an integration returns to. |
+| `--allow-host` | none | Another host name that web and webhook requests may use, such as a tunnel's public name. Repeat it for more names. Without it, only localhost names are answered; any other gets `403`. |
 | `--state-db` | `.avalanche/operator/state.db` | SQLite state file, relative to the current directory. `:memory:` keeps nothing. |
 | `--schedules-enabled` | off | Turn every cron schedule on for this start only. |
 | `--discovery-timeout` | `60` | Seconds allowed for one scan of the workflow files. |
@@ -38,7 +39,7 @@ The operator reads no configuration from environment variables. Steps inherit th
 operator's environment, so model keys and other secrets are set in the environment of the
 `ava operator` process.
 
-`ava web --connect HOST:PORT [--host H] [--port P] [--trusted-proxy]` serves the UI and REST
+`ava web --connect HOST:PORT [--host H] [--port P] [--allow-host NAME] [--trusted-proxy]` serves the UI and REST
 API as a separate process, for an operator started with `--no-web` or on another machine.
 
 ## What persists across a restart
@@ -73,9 +74,13 @@ cannot be rerun: start the same key again, which makes a fresh run once its run 
 - To reach the UI from another machine, put an authenticating reverse proxy or a tunnel in
   front of the web port. `ava web --host <non-loopback>` refuses to start without
   `--trusted-proxy`, which only records that you did so.
+- The web and webhook listeners answer requests for localhost names only (`localhost`,
+  `*.localhost`, loopback IP addresses) and answer `403` to any other host name. A proxy or
+  tunnel that passes the public name on needs `--allow-host NAME` for it, or must set the
+  `Host` header to `localhost`. `ava web --trusted-proxy` accepts any name.
 - Webhooks are served on loopback only. To receive webhooks from the internet, forward a
-  public URL to `http://127.0.0.1:7434/webhooks/...` yourself. See
-  [triggers.md](../connect/triggers.md).
+  public URL to `http://127.0.0.1:7434/webhooks/...` yourself and allow its host name with
+  `--allow-host NAME`; without it the sender gets `403` and the operator prints a warning. See [triggers.md](../connect/triggers.md).
 - `ava tui --token`, `--tls`, `--tls-ca-cert` (and `AVALANCHE_TUI_GRPC_TOKEN`,
   `AVALANCHE_TUI_GRPC_TLS`, `AVALANCHE_TUI_GRPC_TLS_CA_CERT`) configure the TUI client for an
   endpoint that terminates TLS and checks a bearer token in front of the operator. The

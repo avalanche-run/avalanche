@@ -203,8 +203,11 @@ def _operator(
             while True:
                 try:
                     provider.list_integrations()
+                    # The web listener opens after the gRPC one.
+                    if web_port is not None:
+                        socket.create_connection(("127.0.0.1", web_port), 5).close()
                     break
-                except OperatorCallError:
+                except (OperatorCallError, OSError):
                     assert process.poll() is None, log.read_text()
                     assert time.monotonic() < deadline, log.read_text()
                     time.sleep(0.1)

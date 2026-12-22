@@ -759,8 +759,8 @@ def ingress():
     stop_scheduler = Scheduler.stop
     init_webhooks = WebhookServer.__init__
 
-    def ephemeral_webhooks(self, operator, port):
-        init_webhooks(self, operator, 0)
+    def ephemeral_webhooks(self, operator, port, hosts):
+        init_webhooks(self, operator, 0, hosts)
 
     def interrupted_stop(self):
         operator = self._operator
@@ -826,6 +826,8 @@ def ingress():
         ["operator", "--web-port", "7434"],
         ["operator", "--port", "7434", "--no-web"],
         ["dev", "--web-port", "7434"],
+        ["dev", "--allow-host", "https://tunnel.example"],
+        ["operator", "--allow-host", "tunnel.example:443"],
     ),
 )
 def test_conflicting_listener_ports_fail_before_discovery(monkeypatch, argv):

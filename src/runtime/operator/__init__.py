@@ -14,7 +14,7 @@ import threading
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from contextlib import AbstractContextManager
     from types import FrameType
 
@@ -116,6 +116,7 @@ def serve(
     host: str = "127.0.0.1",
     webhook_port: int = 7434,
     web_port: int | None = None,
+    allow_hosts: Sequence[str] = (),
     **kwargs,
 ) -> None:
     """Serve gRPC, optionally with a loopback browser UI and JSON REST API."""
@@ -137,7 +138,9 @@ def serve(
                 previous_handlers[signum] = signal.getsignal(signum)
                 signal.signal(signum, request_shutdown)
 
-        op = Operator(workflow_paths, webhook_port=webhook_port, **kwargs)
+        op = Operator(
+            workflow_paths, webhook_port=webhook_port, allow_hosts=allow_hosts, **kwargs
+        )
         _report_workflow_scan(op)
         server = _serve(op, port=port, block=False, host=host)
         bound_port = server._avalanche_bound_port
@@ -148,7 +151,10 @@ def serve(
             target_host = host.removeprefix("[").removesuffix("]")
             target_host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(target_host, target_host)
             browser_server = start_browser_server(
-                _listen_address(target_host, bound_port), host="127.0.0.1", port=web_port
+                _listen_address(target_host, bound_port),
+                host="127.0.0.1",
+                port=web_port,
+                allow_hosts=allow_hosts,
             )
             print(f"  Web UI ready: {browser_server.endpoint}")
             print(f"  REST API ready: {browser_server.endpoint}/api/v1")

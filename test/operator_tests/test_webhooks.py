@@ -41,7 +41,7 @@ def test_default_routes_are_hierarchical_and_collisions_reject_the_catalog():
         )
 
 
-def test_webhook_executes_json_input_and_rejects_invalid_or_removed_routes(tmp_path):
+def test_webhook_executes_json_input_and_rejects_invalid_or_removed_routes(tmp_path, caplog):
     workflow_path = tmp_path / "ingress.py"
     workflow_path.write_text(
         """import avalanche as ava
@@ -63,7 +63,12 @@ def keyed_ingress():
 """
     )
     operator = Operator(
-        [str(workflow_path)], schedule=False, watch=False, webhook_port=0, state_db=":memory:"
+        [str(workflow_path)],
+        schedule=False,
+        watch=False,
+        webhook_port=0,
+        allow_hosts=["Hooks.example"],
+        state_db=":memory:",
     )
     try:
         flow = next(item for item in operator.list_workflows() if item.name == "ingress")
@@ -71,11 +76,17 @@ def keyed_ingress():
         assert address.hostname == "127.0.0.1"
 
         def request(
-            method, body=b"", *, path="/ingest", content_type="application/json", length=None
+            method,
+            body=b"",
+            *,
+            path="/ingest",
+            content_type="application/json",
+            length=None,
+            host="localhost",
         ):
             connection = http.client.HTTPConnection(address.hostname, address.port, timeout=5)
             try:
-                headers = {"Content-Type": content_type}
+                headers = {"Content-Type": content_type, "Host": host}
                 if length is not None:
                     headers["Content-Length"] = str(length)
                 connection.request(method, path, body=body, headers=headers)
@@ -118,6 +129,19 @@ def keyed_ingress():
             assert body["error"] == f"The run's input is invalid: {reason} (Input)"
         assert [run.run_id for run in operator.list_runs(flow.selector)] == [run_id]
         assert operator.list_runs("keyed_ingress") == []
+
+        # Another host name is refused before anything else, unless it was allowed.
+        for method in ("POST", "GET"):
+            status, body = request(method, b'{"message":"x"}', host="other.example:7434")
+            assert status == 403
+            assert "--allow-host other.example" in body["error"]
+        # The operator's own terminal says it too, once for the name.
+        assert [record.getMessage() for record in caplog.records] == [
+            "Refused webhook requests for the host name other.example (403). "
+            "To allow it, restart with --allow-host other.example"
+        ]
+        assert [run.run_id for run in operator.list_runs(flow.selector)] == [run_id]
+        assert request("POST", b"[]", host="hooks.example")[0] == 400
 
         operator._webhooks.reconcile({})
         assert request("POST", b'{"message":"removed"}')[0] == 404

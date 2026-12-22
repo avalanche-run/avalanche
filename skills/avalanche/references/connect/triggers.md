@@ -120,6 +120,13 @@ fields are refused. The body limit is 4 MiB. Other useful routes: `GET /api/v1/f
 
 ### Webhook
 
+To receive webhooks through a tunnel, allow the tunnel's public host name, without scheme or
+port. Otherwise the sender gets `403`, and the operator prints a warning with the exact option:
+
+```bash
+ava dev --allow-host hooks.example.com         # or: ava operator --allow-host ...; repeat for more
+```
+
 ```bash
 ava webhooks list [--connect HOST:PORT]        # every webhook: selector, method, path, url, active
 ava webhooks get SELECTOR [--connect HOST:PORT]
@@ -133,11 +140,12 @@ ava webhooks get SELECTOR [--connect HOST:PORT]
 | Body is not JSON, or not an object | `400` |
 | Body over 1 MiB | `413` |
 | `GET`, `PUT`, `PATCH`, `DELETE` | `405 {"error": "POST is required"}` |
+| The request names a host other than localhost | `403`; allow the name with `--allow-host NAME` |
 | The run could not be started | `409 {"error": "workflow could not be started"}` |
 
 The webhook server listens on `127.0.0.1` only, on the operator's webhook port (`7434`;
-`ava operator --webhook-port N` changes it). Request headers and query strings are not passed to
-the workflow and nothing is verified: there is no signature or token check.
+`ava operator --webhook-port N` changes it). Request headers and query strings are not passed
+to the workflow and nothing is verified: there is no signature or token check.
 
 ### Cron schedule
 

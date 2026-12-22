@@ -9,7 +9,7 @@ import re
 import socket
 import struct
 import threading
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -34,6 +34,7 @@ from ._grpc import _BOUNDED_MESSAGE_OPTIONS
 from .convert_v2 import RERUN_REFUSAL_TRAILER
 from .input_files import MAX_STAGED_INPUT_FILE_BYTES
 from .proto import operator_pb2 as pb
+from .request_hosts import RequestHosts
 from .rest import create_rest_app
 
 logger = logging.getLogger(__name__)
@@ -185,6 +186,27 @@ class _OptionsMiddleware:
             await self.app(scope, receive, send)
 
 
+class _RequestHostMiddleware:
+    """Refuse a request for a host name this listener does not answer to, on every route."""
+
+    def __init__(self, app: ASGIApp, hosts: RequestHosts) -> None:
+        self.app = app
+        self._hosts = hosts
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            refusal = self._hosts.refusal(Request(scope).headers.getlist("host"))
+            if refusal is not None:
+                response = JSONResponse(
+                    {"error": {"code": "HOST_NOT_ALLOWED", "message": refusal}},
+                    status_code=HTTPStatus.FORBIDDEN,
+                    headers={**_GRPC_HEADERS, "Connection": "close"},
+                )
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 def _serve_asset(request: Request, asset_root: Path, operator_port: int) -> Response:
     if request.method != "GET":
         status = (
@@ -221,7 +243,7 @@ def _serve_asset(request: Request, asset_root: Path, operator_port: int) -> Resp
 
 
 def _create_browser_app(
-    channel: grpc.Channel, asset_root: Path, operator_port: int
+    channel: grpc.Channel, asset_root: Path, operator_port: int, hosts: RequestHosts | None
 ) -> Starlette:
     async def grpc_web(request: Request) -> Response:
         method_name = request.path_params["method_name"]
@@ -278,6 +300,9 @@ def _create_browser_app(
     def asset(request: Request) -> Response:
         return _serve_asset(request, asset_root, operator_port)
 
+    middleware = [Middleware(_OptionsMiddleware)]
+    if hosts is not None:
+        middleware.insert(0, Middleware(_RequestHostMiddleware, hosts=hosts))
     app = Starlette(
         routes=[
             Route("/api", _api_root, methods=_HTTP_METHODS),
@@ -285,7 +310,7 @@ def _create_browser_app(
             Route(f"{_GRPC_SERVICE_PATH}{{method_name}}", grpc_web, methods=["POST"]),
             Route("/{path:path}", asset, methods=_HTTP_METHODS),
         ],
-        middleware=[Middleware(_OptionsMiddleware)],
+        middleware=middleware,
     )
     app.router.redirect_slashes = False
     return app
@@ -406,8 +431,16 @@ def start_browser_server(
     port: int = DEFAULT_WEB_PORT,
     asset_root: Path | None = None,
     trust_non_loopback: bool = False,
+    allow_hosts: Iterable[str] = (),
 ) -> BrowserServer:
-    """Start the loopback-default browser listener for a remote operator."""
+    """Start the loopback-default browser listener for a remote operator.
+
+    It answers requests that name a loopback host or one of ``allow_hosts``. With
+    ``trust_non_loopback`` the proxy in front decides, and every name is answered.
+    """
+    hosts = None if trust_non_loopback else RequestHosts(
+        allow_hosts, requests="web requests"
+    )
     if not _is_loopback_host(host) and not trust_non_loopback:
         raise ValueError(
             "Non-loopback web UI exposure requires ava web --trusted-proxy and an "
@@ -420,7 +453,7 @@ def start_browser_server(
     browser_server: BrowserServer | None = None
     try:
         channel = grpc.insecure_channel(operator_address, options=_BOUNDED_MESSAGE_OPTIONS)
-        app = _create_browser_app(channel, root, operator_port)
+        app = _create_browser_app(channel, root, operator_port, hosts)
         config = uvicorn.Config(
             app,
             loop="asyncio",

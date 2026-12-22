@@ -14,6 +14,7 @@ from .discovery import (
     validate_discovery_timeout,
     validate_prepare_timeout,
 )
+from .request_hosts import RequestHosts
 from .state import StateStoreError
 from .state.cli import add_state_db_argument
 from .workspace_config import format_scan_targets, select_workflow_targets
@@ -45,6 +46,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--web-port", type=int, default=7435, help="loopback browser UI and REST API HTTP port"
+    )
+    parser.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help=(
+            "another host name web and webhook requests may use, such as a tunnel's; "
+            "repeat for more (default: localhost only)"
+        ),
     )
     parser.add_argument(
         "--no-web", action="store_true", help="serve gRPC without the HTTP listener"
@@ -102,6 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _validate_listener_ports(
             args.port, args.webhook_port, None if args.no_web else args.web_port
         )
+        RequestHosts(args.allow_host)
         validate_discovery_timeout(args.discovery_timeout)
         validate_prepare_timeout(args.prepare_timeout)
         selection = select_workflow_targets(args.flows)
@@ -131,6 +143,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             webhook_port=args.webhook_port,
             web_port=None if args.no_web else args.web_port,
             login_port=args.login_port,
+            allow_hosts=args.allow_host,
             discovery_timeout=args.discovery_timeout,
             prepare_timeout=args.prepare_timeout,
             schedules_enabled=args.schedules_enabled,
