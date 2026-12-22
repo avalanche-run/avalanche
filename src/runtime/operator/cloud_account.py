@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable
 from importlib.metadata import entry_points
+from pathlib import Path
 
 from avalanche.cloud_account import (
     CLOUD_ACCOUNT_GROUP,
@@ -15,6 +16,9 @@ from avalanche.cloud_account import (
     CloudAccountRefusedError,
     CloudAccountStatus,
     CloudAccountUnavailableError,
+    CloudDeploy,
+    CloudDeployment,
+    CloudDeployPreview,
     CloudProject,
     CloudSignIn,
 )
@@ -24,7 +28,7 @@ from .project_roots import project_for
 
 logger = logging.getLogger(__name__)
 
-_SIGN_IN_POLL_SECONDS = 0.1
+_POLL_SECONDS = 0.1
 
 
 class CloudAccountNotAvailableError(CloudAccountError):
@@ -76,13 +80,11 @@ class CloudAccountSlot:
     def sign_in(self, sign_in_id: str, wait_seconds: float) -> CloudSignIn:
         """How far a sign-in is, waiting up to ``wait_seconds`` for it to end."""
         account = self._load()
-        deadline = time.monotonic() + wait_seconds
-        while True:
-            sign_in = _expect(CloudSignIn, lambda: account.sign_in(sign_in_id))
-            left = deadline - time.monotonic()
-            if sign_in.status != "waiting" or left <= 0:
-                return sign_in
-            time.sleep(min(_SIGN_IN_POLL_SECONDS, left))
+        return _wait_for_change(
+            lambda: _expect(CloudSignIn, lambda: account.sign_in(sign_in_id)),
+            pending="waiting",
+            wait_seconds=wait_seconds,
+        )
 
     def sign_out(self) -> CloudAccountStatus:
         account = self._load()
@@ -103,20 +105,38 @@ class CloudAccountSlot:
         outside the projects this operator was started on.
         """
         account = self._load()
-        root = next((root for root in roots if root.project == name), None)
-        if root is None:
-            known = ", ".join(sorted({root.project for root in roots}))
-            raise UnknownLocalProjectError(
-                f"No local project is named {name!r}. Local projects: {known}."
-            )
-        try:
-            project = project_for(root.target)
-        except ValueError as exc:
-            # The project file was broken after the operator read it.
-            raise CloudAccountRefusedError(str(exc)) from None
-        folder = root.path if project is None else project.root
+        folder = _project_folder(roots, name)
         with self._change_lock:
             return _expect(CloudProject, lambda: account.link_project(folder, name, project_id))
+
+    def preview_deploy(
+        self, roots: tuple[ConfiguredRoot, ...], name: str
+    ) -> CloudDeployPreview:
+        account = self._load()
+        folder = _project_folder(roots, name)
+        return _expect(CloudDeployPreview, lambda: account.preview_deploy(folder, name))
+
+    def start_deploy(self, roots: tuple[ConfiguredRoot, ...], name: str) -> CloudDeploy:
+        account = self._load()
+        folder = _project_folder(roots, name)
+        with self._change_lock:
+            return _expect(CloudDeploy, lambda: account.start_deploy(folder, name))
+
+    def deploy(self, deploy_id: str, wait_seconds: float) -> CloudDeploy:
+        """How far a deploy is, waiting up to ``wait_seconds`` for its next step or end."""
+        account = self._load()
+        return _wait_for_change(
+            lambda: _expect(CloudDeploy, lambda: account.deploy(deploy_id)),
+            pending="running",
+            wait_seconds=wait_seconds,
+        )
+
+    def last_deployment(
+        self, roots: tuple[ConfiguredRoot, ...], name: str
+    ) -> CloudDeployment | None:
+        account = self._load()
+        folder = _project_folder(roots, name)
+        return _expect((CloudDeployment, type(None)), lambda: account.last_deployment(folder))
 
     def _load(self) -> CloudAccount:
         with self._load_lock:
@@ -135,7 +155,38 @@ class CloudAccountSlot:
             return self._account
 
 
-def _expect[T](expected: type[T], call: Callable[[], object]) -> T:
+def _project_folder(roots: tuple[ConfiguredRoot, ...], name: str) -> Path:
+    """The folder of a project the operator scans, named as on its flows."""
+    root = next((root for root in roots if root.project == name), None)
+    if root is None:
+        known = ", ".join(sorted({root.project for root in roots}))
+        raise UnknownLocalProjectError(
+            f"No local project is named {name!r}. Local projects: {known}."
+        )
+    try:
+        project = project_for(root.target)
+    except ValueError as exc:
+        # The project file was broken after the operator read it.
+        raise CloudAccountRefusedError(str(exc)) from None
+    return root.path if project is None else project.root
+
+
+def _wait_for_change[T: (CloudSignIn, CloudDeploy)](
+    read: Callable[[], T], *, pending: str, wait_seconds: float
+) -> T:
+    """Read until it is no longer pending as at first, or the time is up."""
+    deadline = time.monotonic() + wait_seconds
+    first = now = read()
+    while now == first and now.status == pending:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        time.sleep(min(_POLL_SECONDS, left))
+        now = read()
+    return now
+
+
+def _expect[T](expected: type[T] | tuple[type[T], type[None]], call: Callable[[], object]) -> T:
     """Run plug-in code. Its own errors pass; the text of any other stays here."""
     try:
         result = call()

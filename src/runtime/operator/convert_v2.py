@@ -14,7 +14,14 @@ from pydantic import JsonValue, TypeAdapter
 from avalanche.agent.declaration import AgentDeclaration
 from avalanche.agent.native import TraceHeaderNative
 from avalanche.agent.trace import AgentTraceStatus, RunCost, TokenUsage
-from avalanche.cloud_account import CloudAccountStatus, CloudProject, CloudSignIn
+from avalanche.cloud_account import (
+    CloudAccountStatus,
+    CloudDeploy,
+    CloudDeployment,
+    CloudDeployPreview,
+    CloudProject,
+    CloudSignIn,
+)
 from avalanche.integrations.declaration import StepIntegrations
 from avalanche.mapping import MapSpec
 from avalanche.policies import StepPolicy, WaitSpec
@@ -1541,3 +1548,55 @@ def cloud_sign_in_to_v2(sign_in: CloudSignIn) -> pb.CloudSignInV2:
 
 def cloud_project_to_v2(project: CloudProject) -> pb.CloudProjectV2:
     return pb.CloudProjectV2(project_id=project.project_id, name=project.name)
+
+
+def cloud_deploy_preview_to_v2(preview: CloudDeployPreview) -> pb.CloudDeployPreviewV2:
+    return pb.CloudDeployPreviewV2(
+        project_name=preview.project_name,
+        project_id=preview.project_id,
+        flows=preview.flows,
+        missing_env=preview.missing_env or (),
+        env_known=preview.missing_env is not None,
+        starting_schedules=(
+            pb.CloudScheduleV2(flow=schedule.flow, cron=schedule.cron)
+            for schedule in preview.starting_schedules
+        ),
+    )
+
+
+_CLOUD_DEPLOY_STATUSES = MappingProxyType(
+    {
+        "running": pb.CLOUD_DEPLOY_STATUS_V2_RUNNING,
+        "succeeded": pb.CLOUD_DEPLOY_STATUS_V2_SUCCEEDED,
+        "failed": pb.CLOUD_DEPLOY_STATUS_V2_FAILED,
+    }
+)
+_CLOUD_DEPLOY_STEPS = MappingProxyType(
+    {
+        "checking": pb.CLOUD_DEPLOY_STEP_V2_CHECKING,
+        "building": pb.CLOUD_DEPLOY_STEP_V2_BUILDING,
+        "uploading": pb.CLOUD_DEPLOY_STEP_V2_UPLOADING,
+        "finishing": pb.CLOUD_DEPLOY_STEP_V2_FINISHING,
+    }
+)
+
+
+def cloud_deploy_to_v2(deploy: CloudDeploy) -> pb.CloudDeployV2:
+    return pb.CloudDeployV2(
+        deploy_id=deploy.deploy_id,
+        status=_CLOUD_DEPLOY_STATUSES[deploy.status],
+        step=_CLOUD_DEPLOY_STEPS[deploy.step],
+        error=deploy.error,
+        deployment=(
+            None if deploy.deployment is None else cloud_deployment_to_v2(deploy.deployment)
+        ),
+    )
+
+
+def cloud_deployment_to_v2(deployment: CloudDeployment) -> pb.CloudDeploymentV2:
+    return pb.CloudDeploymentV2(
+        deployment_id=deployment.deployment_id,
+        project=cloud_project_to_v2(deployment.project),
+        created_at=deployment.created_at.timestamp(),
+        url=deployment.url,
+    )

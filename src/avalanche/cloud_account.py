@@ -1,15 +1,17 @@
-"""The contract of a cloud-account plug-in: sign in to a cloud and link projects to it.
+"""The contract of a cloud-account plug-in: sign in to a cloud, link projects, deploy them.
 
 A plug-in is a zero-argument factory in the ``avalanche.cloud_accounts`` entry-point
 group. The local operator loads it on the first call that needs it and keeps that one
-instance until it stops, so a plug-in may hold a sign-in in progress in memory. It
-stores the finished sign-in itself. Without a plug-in the operator says the cloud
-account is not available, and everything else works the same.
+instance until it stops, so a plug-in may hold a sign-in or a deploy in progress in
+memory; both end with the operator. It stores the finished sign-in itself. Without a
+plug-in the operator says the cloud account is not available, and everything else works
+the same.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
@@ -36,6 +38,10 @@ class CloudAccountUnavailableError(CloudAccountError):
 
 class UnknownCloudSignInError(CloudAccountError):
     """No sign-in with this ID is waiting or recently finished."""
+
+
+class UnknownCloudDeployError(CloudAccountError):
+    """No deploy with this ID is running or recently finished."""
 
 
 class _Model(BaseModel):
@@ -72,13 +78,67 @@ class CloudProject(_Model):
     name: str = Field(min_length=1)
 
 
+class CloudSchedule(_Model):
+    """A cron schedule a flow declares."""
+
+    flow: str = Field(min_length=1)
+    cron: str = Field(min_length=1)
+
+
+class CloudDeployPreview(_Model):
+    """What a deploy of a local project would do. It changes nothing.
+
+    Env variables are named, never read: a deploy sends no value.
+    """
+
+    # The cloud project's name, and its ID unless the deploy would create it.
+    project_name: str = Field(min_length=1)
+    project_id: str | None = Field(default=None, min_length=1)
+    flows: tuple[str, ...]
+    # Names the flows declare that have no value in the cloud, or None when the person
+    # may not read the names set there.
+    missing_env: tuple[str, ...] | None
+    # Schedules that are not running now and would be after the deploy.
+    starting_schedules: tuple[CloudSchedule, ...] = ()
+
+
+class CloudDeployment(_Model):
+    """A finished deploy of a project."""
+
+    deployment_id: str = Field(min_length=1)
+    project: CloudProject
+    created_at: datetime
+    # The project's page in the cloud, when it has one.
+    url: str | None = Field(default=None, pattern=r"^https?://")
+
+
+class CloudDeploy(_Model):
+    """One deploy and how far it is."""
+
+    deploy_id: str = Field(min_length=1)
+    status: Literal["running", "succeeded", "failed"]
+    # The step a running deploy is at, or the one a failed deploy stopped at.
+    step: Literal["checking", "building", "uploading", "finishing"] = "checking"
+    error: str | None = None
+    deployment: CloudDeployment | None = None
+
+    @model_validator(mode="after")
+    def _ends_with_its_result(self) -> CloudDeploy:
+        if (self.deployment is not None) != (self.status == "succeeded"):
+            raise ValueError("a deploy has a deployment exactly when it succeeded")
+        if (self.error is not None) != (self.status == "failed"):
+            raise ValueError("a deploy has an error exactly when it failed")
+        return self
+
+
 @runtime_checkable
 class CloudAccount(Protocol):
     """What a plug-in implements. Calls are synchronous and may come from several threads.
 
-    The operator runs ``start_sign_in``, ``sign_out`` and ``link_project`` one at a
-    time. Report a failure with one of the errors of this module: the operator hides
-    the text of any other exception, because it may hold a credential or a path.
+    The operator runs ``start_sign_in``, ``sign_out``, ``link_project`` and
+    ``start_deploy`` one at a time. Report a failure with one of the errors of this
+    module: the operator hides the text of any other exception, because it may hold a
+    credential or a path.
     """
 
     def status(self) -> CloudAccountStatus:
@@ -111,4 +171,29 @@ class CloudAccount(Protocol):
         Without ``project_id``, create a cloud project called ``name`` first. The link
         is written in ``[cloud]`` of the ``avalanche.toml`` in ``root``.
         """
+        ...
+
+    def preview_deploy(self, root: Path, name: str) -> CloudDeployPreview:
+        """What deploying the local project in ``root`` would do, changing nothing.
+
+        A project without a link goes to the cloud project called ``name``.
+        """
+        ...
+
+    def start_deploy(self, root: Path, name: str) -> CloudDeploy:
+        """Start deploying the project in ``root`` and return without waiting for it.
+
+        Send its code and the names of its env variables, never a value. A project
+        without a link goes to the cloud project called ``name``, created if there is
+        none, and is linked once the deploy succeeded. While a deploy of the project
+        runs, return that one.
+        """
+        ...
+
+    def deploy(self, deploy_id: str) -> CloudDeploy:
+        """How far a deploy is, without waiting for it."""
+        ...
+
+    def last_deployment(self, root: Path) -> CloudDeployment | None:
+        """The newest deployment of the linked cloud project, or None without one."""
         ...

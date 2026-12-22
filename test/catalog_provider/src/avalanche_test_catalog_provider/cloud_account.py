@@ -1,8 +1,9 @@
-"""External proof cloud account. The test approves a sign-in by writing a file."""
+"""External proof cloud account. The test moves a sign-in or a deploy by writing a file."""
 
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 from avalanche.cloud_account import (
@@ -10,10 +11,16 @@ from avalanche.cloud_account import (
     CloudAccountSignedOutError,
     CloudAccountStatus,
     CloudAccountUnavailableError,
+    CloudDeploy,
+    CloudDeployment,
+    CloudDeployPreview,
     CloudProject,
+    CloudSchedule,
     CloudSignIn,
+    UnknownCloudDeployError,
     UnknownCloudSignInError,
 )
+from avalanche.project_file import load_project_file
 
 
 class Account:
@@ -21,6 +28,8 @@ class Account:
         self._folder = Path(os.environ["CLOUD_ACCOUNT_PROOF_DIR"])
         self._organization = self._folder / "organization"
         self._started = 0
+        self._deploys: list[Path] = []
+        self._last: dict[Path, CloudDeployment] = {}
 
     def status(self) -> CloudAccountStatus:
         if (self._folder / "broken").exists():
@@ -71,3 +80,48 @@ class Account:
         text = file.read_text().split("\n[cloud]", 1)[0]
         file.write_text(f'{text}\n[cloud]\nproject = "{project.project_id}"\n')
         return project
+
+    def preview_deploy(self, root: Path, name: str) -> CloudDeployPreview:
+        self.projects()
+        linked = load_project_file(root / "avalanche.toml").cloud.project
+        return CloudDeployPreview(
+            project_name=name,
+            project_id=linked,
+            flows=(f"{name}-flow",),
+            missing_env=None if linked is None else ("SHOP_KEY",),
+            starting_schedules=(CloudSchedule(flow=f"{name}-flow", cron="0 9 * * *"),),
+        )
+
+    def start_deploy(self, root: Path, name: str) -> CloudDeploy:
+        self.projects()
+        self._deploys.append(root)
+        return self.deploy(f"deploy-{len(self._deploys)}")
+
+    def deploy(self, deploy_id: str) -> CloudDeploy:
+        started = {f"deploy-{n}": root for n, root in enumerate(self._deploys, 1)}
+        if deploy_id not in started:
+            raise UnknownCloudDeployError(f"No deploy {deploy_id!r}.")
+        answer = self._folder / deploy_id
+        at = answer.read_text() if answer.exists() else "checking"
+        if at == "failed":
+            return CloudDeploy(
+                deploy_id=deploy_id, status="failed", step="building", error="No lock file."
+            )
+        if at != "done":
+            return CloudDeploy(deploy_id=deploy_id, status="running", step=at)
+        root = started[deploy_id]
+        self._last[root] = CloudDeployment(
+            deployment_id=deploy_id,
+            project=CloudProject(project_id="proj_new", name=root.name),
+            created_at=datetime(2026, 1, 2, tzinfo=UTC),
+            url="https://cloud.example/projects/proj_new",
+        )
+        return CloudDeploy(
+            deploy_id=deploy_id,
+            status="succeeded",
+            step="finishing",
+            deployment=self._last[root],
+        )
+
+    def last_deployment(self, root: Path) -> CloudDeployment | None:
+        return self._last.get(root)

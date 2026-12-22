@@ -4,6 +4,13 @@
 import type { RpcTransport } from "@protobuf-ts/runtime-rpc";
 import type { ServiceInfo } from "@protobuf-ts/runtime-rpc";
 import { OperatorServiceV2 } from "./operator";
+import type { LastCloudDeploymentV2 } from "./operator";
+import type { GetLastCloudDeploymentRequestV2 } from "./operator";
+import type { GetCloudDeployRequestV2 } from "./operator";
+import type { CloudDeployV2 } from "./operator";
+import type { StartCloudDeployRequestV2 } from "./operator";
+import type { CloudDeployPreviewV2 } from "./operator";
+import type { PreviewCloudDeployRequestV2 } from "./operator";
 import type { CloudProjectV2 } from "./operator";
 import type { LinkCloudProjectRequestV2 } from "./operator";
 import type { CloudProjectListV2 } from "./operator";
@@ -327,6 +334,31 @@ export interface IOperatorServiceV2Client {
      * @generated from protobuf rpc: LinkCloudProject
      */
     linkCloudProject(input: LinkCloudProjectRequestV2, options?: RpcOptions): UnaryCall<LinkCloudProjectRequestV2, CloudProjectV2>;
+    /**
+     * What deploying a local project would do. It runs the project's code to find its
+     * flows, as every start does, and changes nothing in the cloud.
+     *
+     * @generated from protobuf rpc: PreviewCloudDeploy
+     */
+    previewCloudDeploy(input: PreviewCloudDeployRequestV2, options?: RpcOptions): UnaryCall<PreviewCloudDeployRequestV2, CloudDeployPreviewV2>;
+    /**
+     * Start deploying a local project, or return its deploy that is running.
+     *
+     * @generated from protobuf rpc: StartCloudDeploy
+     */
+    startCloudDeploy(input: StartCloudDeployRequestV2, options?: RpcOptions): UnaryCall<StartCloudDeployRequestV2, CloudDeployV2>;
+    /**
+     * How far a deploy is, after waiting up to wait_seconds for its next step or end.
+     *
+     * @generated from protobuf rpc: GetCloudDeploy
+     */
+    getCloudDeploy(input: GetCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetCloudDeployRequestV2, CloudDeployV2>;
+    /**
+     * The newest deployment of a linked local project, whoever made it.
+     *
+     * @generated from protobuf rpc: GetLastCloudDeployment
+     */
+    getLastCloudDeployment(input: GetLastCloudDeploymentRequestV2, options?: RpcOptions): UnaryCall<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2>;
 }
 // Breaking migration: the previous full-state run APIs are replaced by bounded
 // summary, snapshot, detail, and typed update APIs below. Remote operators and
@@ -696,5 +728,42 @@ export class OperatorServiceV2Client implements IOperatorServiceV2Client, Servic
     linkCloudProject(input: LinkCloudProjectRequestV2, options?: RpcOptions): UnaryCall<LinkCloudProjectRequestV2, CloudProjectV2> {
         const method = this.methods[39], opt = this._transport.mergeOptions(options);
         return stackIntercept<LinkCloudProjectRequestV2, CloudProjectV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * What deploying a local project would do. It runs the project's code to find its
+     * flows, as every start does, and changes nothing in the cloud.
+     *
+     * @generated from protobuf rpc: PreviewCloudDeploy
+     */
+    previewCloudDeploy(input: PreviewCloudDeployRequestV2, options?: RpcOptions): UnaryCall<PreviewCloudDeployRequestV2, CloudDeployPreviewV2> {
+        const method = this.methods[40], opt = this._transport.mergeOptions(options);
+        return stackIntercept<PreviewCloudDeployRequestV2, CloudDeployPreviewV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * Start deploying a local project, or return its deploy that is running.
+     *
+     * @generated from protobuf rpc: StartCloudDeploy
+     */
+    startCloudDeploy(input: StartCloudDeployRequestV2, options?: RpcOptions): UnaryCall<StartCloudDeployRequestV2, CloudDeployV2> {
+        const method = this.methods[41], opt = this._transport.mergeOptions(options);
+        return stackIntercept<StartCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * How far a deploy is, after waiting up to wait_seconds for its next step or end.
+     *
+     * @generated from protobuf rpc: GetCloudDeploy
+     */
+    getCloudDeploy(input: GetCloudDeployRequestV2, options?: RpcOptions): UnaryCall<GetCloudDeployRequestV2, CloudDeployV2> {
+        const method = this.methods[42], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetCloudDeployRequestV2, CloudDeployV2>("unary", this._transport, method, opt, input);
+    }
+    /**
+     * The newest deployment of a linked local project, whoever made it.
+     *
+     * @generated from protobuf rpc: GetLastCloudDeployment
+     */
+    getLastCloudDeployment(input: GetLastCloudDeploymentRequestV2, options?: RpcOptions): UnaryCall<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2> {
+        const method = this.methods[43], opt = this._transport.mergeOptions(options);
+        return stackIntercept<GetLastCloudDeploymentRequestV2, LastCloudDeploymentV2>("unary", this._transport, method, opt, input);
     }
 }

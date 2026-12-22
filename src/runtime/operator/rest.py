@@ -32,6 +32,8 @@ from .workspace_routes import create_workspace_router
 
 _MAX_BODY_BYTES = 4 * 1024 * 1024
 _RPC_TIMEOUT_SECONDS = 30.0
+# Finding the flows of a project imports its code, which may take its own 30 seconds.
+_PREVIEW_TIMEOUT_SECONDS = 90.0
 _JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 _RESPONSE_HEADERS = {
     "Cache-Control": "no-store",
@@ -140,6 +142,20 @@ class _ActivityQuery(_PageQuery):
 
 class _CloudSignInQuery(_Query):
     wait_seconds: float = Field(default=0.0, ge=0.0, le=20.0)
+
+
+class _CloudDeployQuery(_Query):
+    wait_seconds: float = Field(default=0.0, ge=0.0, le=20.0)
+
+
+class _CloudDeploymentQuery(_Query):
+    project: str = Field(min_length=1, description="The local project, as named on its flows.")
+
+
+class _DeployCloudProject(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    project: str = Field(min_length=1, description="The local project, as named on its flows.")
 
 
 class _LinkCloudProject(BaseModel):
@@ -699,6 +715,53 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
                 timeout=_RPC_TIMEOUT_SECONDS,
             ),
             HTTPStatus.CREATED,
+        )
+
+    @router.post("/v1/cloud/deploys:preview", include_in_schema=False)
+    def preview_cloud_deploy(
+        payload: _DeployCloudProject, query: Annotated[_Query, Query()]
+    ) -> Response:
+        return _protobuf_response(
+            stub.PreviewCloudDeploy(
+                pb.PreviewCloudDeployRequestV2(project=payload.project),
+                timeout=_PREVIEW_TIMEOUT_SECONDS,
+            )
+        )
+
+    @router.post("/v1/cloud/deploys", status_code=201, include_in_schema=False)
+    def start_cloud_deploy(
+        payload: _DeployCloudProject, query: Annotated[_Query, Query()]
+    ) -> Response:
+        return _protobuf_response(
+            stub.StartCloudDeploy(
+                pb.StartCloudDeployRequestV2(project=payload.project),
+                timeout=_RPC_TIMEOUT_SECONDS,
+            ),
+            HTTPStatus.CREATED,
+        )
+
+    @router.get("/v1/cloud/deploys/{deploy_id}", include_in_schema=False)
+    def get_cloud_deploy(
+        deploy_id: str, query: Annotated[_CloudDeployQuery, Query()]
+    ) -> Response:
+        return _protobuf_response(
+            stub.GetCloudDeploy(
+                pb.GetCloudDeployRequestV2(
+                    deploy_id=deploy_id, wait_seconds=query.wait_seconds
+                ),
+                timeout=_RPC_TIMEOUT_SECONDS,
+            )
+        )
+
+    @router.get("/v1/cloud/last-deployment", include_in_schema=False)
+    def get_last_cloud_deployment(
+        query: Annotated[_CloudDeploymentQuery, Query()],
+    ) -> Response:
+        return _protobuf_response(
+            stub.GetLastCloudDeployment(
+                pb.GetLastCloudDeploymentRequestV2(project=query.project),
+                timeout=_RPC_TIMEOUT_SECONDS,
+            )
         )
 
     app.include_router(router)

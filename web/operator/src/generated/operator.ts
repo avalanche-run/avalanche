@@ -3058,6 +3058,165 @@ export interface LinkCloudProjectRequestV2 {
     cloudProjectId?: string;
 }
 /**
+ * @generated from protobuf message avalanche.operator.PreviewCloudDeployRequestV2
+ */
+export interface PreviewCloudDeployRequestV2 {
+    /**
+     * The local project, named as on its flows.
+     *
+     * @generated from protobuf field: string project = 1
+     */
+    project: string;
+}
+/**
+ * @generated from protobuf message avalanche.operator.CloudScheduleV2
+ */
+export interface CloudScheduleV2 {
+    /**
+     * @generated from protobuf field: string flow = 1
+     */
+    flow: string;
+    /**
+     * @generated from protobuf field: string cron = 2
+     */
+    cron: string;
+}
+/**
+ * @generated from protobuf message avalanche.operator.CloudDeployPreviewV2
+ */
+export interface CloudDeployPreviewV2 {
+    /**
+     * @generated from protobuf field: string project_name = 1
+     */
+    projectName: string;
+    /**
+     * Unset: the deploy creates the cloud project.
+     *
+     * @generated from protobuf field: optional string project_id = 2
+     */
+    projectId?: string;
+    /**
+     * @generated from protobuf field: repeated string flows = 3
+     */
+    flows: string[];
+    /**
+     * Env names the flows declare that have no value in the cloud. Never a value.
+     *
+     * @generated from protobuf field: repeated string missing_env = 4
+     */
+    missingEnv: string[];
+    /**
+     * False when the person may not read which names are set; missing_env is empty then.
+     *
+     * @generated from protobuf field: bool env_known = 5
+     */
+    envKnown: boolean;
+    /**
+     * Schedules that are not running now and would be after the deploy.
+     *
+     * @generated from protobuf field: repeated avalanche.operator.CloudScheduleV2 starting_schedules = 6
+     */
+    startingSchedules: CloudScheduleV2[];
+}
+/**
+ * @generated from protobuf message avalanche.operator.StartCloudDeployRequestV2
+ */
+export interface StartCloudDeployRequestV2 {
+    /**
+     * @generated from protobuf field: string project = 1
+     */
+    project: string;
+}
+/**
+ * @generated from protobuf message avalanche.operator.GetCloudDeployRequestV2
+ */
+export interface GetCloudDeployRequestV2 {
+    /**
+     * @generated from protobuf field: string deploy_id = 1
+     */
+    deployId: string;
+    /**
+     * At most 30 seconds.
+     *
+     * @generated from protobuf field: double wait_seconds = 2
+     */
+    waitSeconds: number;
+}
+/**
+ * @generated from protobuf message avalanche.operator.CloudDeploymentV2
+ */
+export interface CloudDeploymentV2 {
+    /**
+     * @generated from protobuf field: string deployment_id = 1
+     */
+    deploymentId: string;
+    /**
+     * @generated from protobuf field: avalanche.operator.CloudProjectV2 project = 2
+     */
+    project?: CloudProjectV2;
+    /**
+     * Unix seconds.
+     *
+     * @generated from protobuf field: double created_at = 3
+     */
+    createdAt: number;
+    /**
+     * The project's page in the cloud, when it has one.
+     *
+     * @generated from protobuf field: optional string url = 4
+     */
+    url?: string;
+}
+/**
+ * @generated from protobuf message avalanche.operator.CloudDeployV2
+ */
+export interface CloudDeployV2 {
+    /**
+     * @generated from protobuf field: string deploy_id = 1
+     */
+    deployId: string;
+    /**
+     * @generated from protobuf field: avalanche.operator.CloudDeployStatusV2 status = 2
+     */
+    status: CloudDeployStatusV2;
+    /**
+     * The step a running deploy is at, or the one a failed deploy stopped at.
+     *
+     * @generated from protobuf field: avalanche.operator.CloudDeployStepV2 step = 3
+     */
+    step: CloudDeployStepV2;
+    /**
+     * @generated from protobuf field: optional string error = 4
+     */
+    error?: string;
+    /**
+     * Set when the deploy succeeded.
+     *
+     * @generated from protobuf field: avalanche.operator.CloudDeploymentV2 deployment = 5
+     */
+    deployment?: CloudDeploymentV2;
+}
+/**
+ * @generated from protobuf message avalanche.operator.GetLastCloudDeploymentRequestV2
+ */
+export interface GetLastCloudDeploymentRequestV2 {
+    /**
+     * @generated from protobuf field: string project = 1
+     */
+    project: string;
+}
+/**
+ * Unset: the project is not linked, or nothing was deployed to it.
+ *
+ * @generated from protobuf message avalanche.operator.LastCloudDeploymentV2
+ */
+export interface LastCloudDeploymentV2 {
+    /**
+     * @generated from protobuf field: avalanche.operator.CloudDeploymentV2 deployment = 1
+     */
+    deployment?: CloudDeploymentV2;
+}
+/**
  * @generated from protobuf enum avalanche.operator.RunRerunModeV2
  */
 export enum RunRerunModeV2 {
@@ -3227,6 +3386,52 @@ export enum CloudSignInStatusV2 {
      * @generated from protobuf enum value: CLOUD_SIGN_IN_STATUS_V2_FAILED = 3;
      */
     FAILED = 3
+}
+/**
+ * @generated from protobuf enum avalanche.operator.CloudDeployStatusV2
+ */
+export enum CloudDeployStatusV2 {
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STATUS_V2_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STATUS_V2_RUNNING = 1;
+     */
+    RUNNING = 1,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STATUS_V2_SUCCEEDED = 2;
+     */
+    SUCCEEDED = 2,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STATUS_V2_FAILED = 3;
+     */
+    FAILED = 3
+}
+/**
+ * @generated from protobuf enum avalanche.operator.CloudDeployStepV2
+ */
+export enum CloudDeployStepV2 {
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STEP_V2_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STEP_V2_CHECKING = 1;
+     */
+    CHECKING = 1,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STEP_V2_BUILDING = 2;
+     */
+    BUILDING = 2,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STEP_V2_UPLOADING = 3;
+     */
+    UPLOADING = 3,
+    /**
+     * @generated from protobuf enum value: CLOUD_DEPLOY_STEP_V2_FINISHING = 4;
+     */
+    FINISHING = 4
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class ControlMachineRequestV2$Type extends MessageType<ControlMachineRequestV2> {
@@ -12210,6 +12415,535 @@ class LinkCloudProjectRequestV2$Type extends MessageType<LinkCloudProjectRequest
  * @generated MessageType for protobuf message avalanche.operator.LinkCloudProjectRequestV2
  */
 export const LinkCloudProjectRequestV2 = new LinkCloudProjectRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class PreviewCloudDeployRequestV2$Type extends MessageType<PreviewCloudDeployRequestV2> {
+    constructor() {
+        super("avalanche.operator.PreviewCloudDeployRequestV2", [
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<PreviewCloudDeployRequestV2>): PreviewCloudDeployRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.project = "";
+        if (value !== undefined)
+            reflectionMergePartial<PreviewCloudDeployRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: PreviewCloudDeployRequestV2): PreviewCloudDeployRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string project */ 1:
+                    message.project = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: PreviewCloudDeployRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project = 1; */
+        if (message.project !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.project);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.PreviewCloudDeployRequestV2
+ */
+export const PreviewCloudDeployRequestV2 = new PreviewCloudDeployRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CloudScheduleV2$Type extends MessageType<CloudScheduleV2> {
+    constructor() {
+        super("avalanche.operator.CloudScheduleV2", [
+            { no: 1, name: "flow", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "cron", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CloudScheduleV2>): CloudScheduleV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.flow = "";
+        message.cron = "";
+        if (value !== undefined)
+            reflectionMergePartial<CloudScheduleV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloudScheduleV2): CloudScheduleV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string flow */ 1:
+                    message.flow = reader.string();
+                    break;
+                case /* string cron */ 2:
+                    message.cron = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloudScheduleV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string flow = 1; */
+        if (message.flow !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.flow);
+        /* string cron = 2; */
+        if (message.cron !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.cron);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.CloudScheduleV2
+ */
+export const CloudScheduleV2 = new CloudScheduleV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CloudDeployPreviewV2$Type extends MessageType<CloudDeployPreviewV2> {
+    constructor() {
+        super("avalanche.operator.CloudDeployPreviewV2", [
+            { no: 1, name: "project_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "project_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "flows", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "missing_env", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "env_known", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "starting_schedules", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CloudScheduleV2 }
+        ]);
+    }
+    create(value?: PartialMessage<CloudDeployPreviewV2>): CloudDeployPreviewV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.projectName = "";
+        message.flows = [];
+        message.missingEnv = [];
+        message.envKnown = false;
+        message.startingSchedules = [];
+        if (value !== undefined)
+            reflectionMergePartial<CloudDeployPreviewV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloudDeployPreviewV2): CloudDeployPreviewV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string project_name */ 1:
+                    message.projectName = reader.string();
+                    break;
+                case /* optional string project_id */ 2:
+                    message.projectId = reader.string();
+                    break;
+                case /* repeated string flows */ 3:
+                    message.flows.push(reader.string());
+                    break;
+                case /* repeated string missing_env */ 4:
+                    message.missingEnv.push(reader.string());
+                    break;
+                case /* bool env_known */ 5:
+                    message.envKnown = reader.bool();
+                    break;
+                case /* repeated avalanche.operator.CloudScheduleV2 starting_schedules */ 6:
+                    message.startingSchedules.push(CloudScheduleV2.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloudDeployPreviewV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project_name = 1; */
+        if (message.projectName !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.projectName);
+        /* optional string project_id = 2; */
+        if (message.projectId !== undefined)
+            writer.tag(2, WireType.LengthDelimited).string(message.projectId);
+        /* repeated string flows = 3; */
+        for (let i = 0; i < message.flows.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.flows[i]);
+        /* repeated string missing_env = 4; */
+        for (let i = 0; i < message.missingEnv.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.missingEnv[i]);
+        /* bool env_known = 5; */
+        if (message.envKnown !== false)
+            writer.tag(5, WireType.Varint).bool(message.envKnown);
+        /* repeated avalanche.operator.CloudScheduleV2 starting_schedules = 6; */
+        for (let i = 0; i < message.startingSchedules.length; i++)
+            CloudScheduleV2.internalBinaryWrite(message.startingSchedules[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.CloudDeployPreviewV2
+ */
+export const CloudDeployPreviewV2 = new CloudDeployPreviewV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class StartCloudDeployRequestV2$Type extends MessageType<StartCloudDeployRequestV2> {
+    constructor() {
+        super("avalanche.operator.StartCloudDeployRequestV2", [
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<StartCloudDeployRequestV2>): StartCloudDeployRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.project = "";
+        if (value !== undefined)
+            reflectionMergePartial<StartCloudDeployRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StartCloudDeployRequestV2): StartCloudDeployRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string project */ 1:
+                    message.project = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: StartCloudDeployRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project = 1; */
+        if (message.project !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.project);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.StartCloudDeployRequestV2
+ */
+export const StartCloudDeployRequestV2 = new StartCloudDeployRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetCloudDeployRequestV2$Type extends MessageType<GetCloudDeployRequestV2> {
+    constructor() {
+        super("avalanche.operator.GetCloudDeployRequestV2", [
+            { no: 1, name: "deploy_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "wait_seconds", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetCloudDeployRequestV2>): GetCloudDeployRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.deployId = "";
+        message.waitSeconds = 0;
+        if (value !== undefined)
+            reflectionMergePartial<GetCloudDeployRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetCloudDeployRequestV2): GetCloudDeployRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string deploy_id */ 1:
+                    message.deployId = reader.string();
+                    break;
+                case /* double wait_seconds */ 2:
+                    message.waitSeconds = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetCloudDeployRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string deploy_id = 1; */
+        if (message.deployId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.deployId);
+        /* double wait_seconds = 2; */
+        if (message.waitSeconds !== 0)
+            writer.tag(2, WireType.Bit64).double(message.waitSeconds);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.GetCloudDeployRequestV2
+ */
+export const GetCloudDeployRequestV2 = new GetCloudDeployRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CloudDeploymentV2$Type extends MessageType<CloudDeploymentV2> {
+    constructor() {
+        super("avalanche.operator.CloudDeploymentV2", [
+            { no: 1, name: "deployment_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "project", kind: "message", T: () => CloudProjectV2 },
+            { no: 3, name: "created_at", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 4, name: "url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CloudDeploymentV2>): CloudDeploymentV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.deploymentId = "";
+        message.createdAt = 0;
+        if (value !== undefined)
+            reflectionMergePartial<CloudDeploymentV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloudDeploymentV2): CloudDeploymentV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string deployment_id */ 1:
+                    message.deploymentId = reader.string();
+                    break;
+                case /* avalanche.operator.CloudProjectV2 project */ 2:
+                    message.project = CloudProjectV2.internalBinaryRead(reader, reader.uint32(), options, message.project);
+                    break;
+                case /* double created_at */ 3:
+                    message.createdAt = reader.double();
+                    break;
+                case /* optional string url */ 4:
+                    message.url = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloudDeploymentV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string deployment_id = 1; */
+        if (message.deploymentId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.deploymentId);
+        /* avalanche.operator.CloudProjectV2 project = 2; */
+        if (message.project)
+            CloudProjectV2.internalBinaryWrite(message.project, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* double created_at = 3; */
+        if (message.createdAt !== 0)
+            writer.tag(3, WireType.Bit64).double(message.createdAt);
+        /* optional string url = 4; */
+        if (message.url !== undefined)
+            writer.tag(4, WireType.LengthDelimited).string(message.url);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.CloudDeploymentV2
+ */
+export const CloudDeploymentV2 = new CloudDeploymentV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class CloudDeployV2$Type extends MessageType<CloudDeployV2> {
+    constructor() {
+        super("avalanche.operator.CloudDeployV2", [
+            { no: 1, name: "deploy_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "status", kind: "enum", T: () => ["avalanche.operator.CloudDeployStatusV2", CloudDeployStatusV2, "CLOUD_DEPLOY_STATUS_V2_"] },
+            { no: 3, name: "step", kind: "enum", T: () => ["avalanche.operator.CloudDeployStepV2", CloudDeployStepV2, "CLOUD_DEPLOY_STEP_V2_"] },
+            { no: 4, name: "error", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "deployment", kind: "message", T: () => CloudDeploymentV2 }
+        ]);
+    }
+    create(value?: PartialMessage<CloudDeployV2>): CloudDeployV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.deployId = "";
+        message.status = 0;
+        message.step = 0;
+        if (value !== undefined)
+            reflectionMergePartial<CloudDeployV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloudDeployV2): CloudDeployV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string deploy_id */ 1:
+                    message.deployId = reader.string();
+                    break;
+                case /* avalanche.operator.CloudDeployStatusV2 status */ 2:
+                    message.status = reader.int32();
+                    break;
+                case /* avalanche.operator.CloudDeployStepV2 step */ 3:
+                    message.step = reader.int32();
+                    break;
+                case /* optional string error */ 4:
+                    message.error = reader.string();
+                    break;
+                case /* avalanche.operator.CloudDeploymentV2 deployment */ 5:
+                    message.deployment = CloudDeploymentV2.internalBinaryRead(reader, reader.uint32(), options, message.deployment);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloudDeployV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string deploy_id = 1; */
+        if (message.deployId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.deployId);
+        /* avalanche.operator.CloudDeployStatusV2 status = 2; */
+        if (message.status !== 0)
+            writer.tag(2, WireType.Varint).int32(message.status);
+        /* avalanche.operator.CloudDeployStepV2 step = 3; */
+        if (message.step !== 0)
+            writer.tag(3, WireType.Varint).int32(message.step);
+        /* optional string error = 4; */
+        if (message.error !== undefined)
+            writer.tag(4, WireType.LengthDelimited).string(message.error);
+        /* avalanche.operator.CloudDeploymentV2 deployment = 5; */
+        if (message.deployment)
+            CloudDeploymentV2.internalBinaryWrite(message.deployment, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.CloudDeployV2
+ */
+export const CloudDeployV2 = new CloudDeployV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetLastCloudDeploymentRequestV2$Type extends MessageType<GetLastCloudDeploymentRequestV2> {
+    constructor() {
+        super("avalanche.operator.GetLastCloudDeploymentRequestV2", [
+            { no: 1, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetLastCloudDeploymentRequestV2>): GetLastCloudDeploymentRequestV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.project = "";
+        if (value !== undefined)
+            reflectionMergePartial<GetLastCloudDeploymentRequestV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetLastCloudDeploymentRequestV2): GetLastCloudDeploymentRequestV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string project */ 1:
+                    message.project = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetLastCloudDeploymentRequestV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string project = 1; */
+        if (message.project !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.project);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.GetLastCloudDeploymentRequestV2
+ */
+export const GetLastCloudDeploymentRequestV2 = new GetLastCloudDeploymentRequestV2$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LastCloudDeploymentV2$Type extends MessageType<LastCloudDeploymentV2> {
+    constructor() {
+        super("avalanche.operator.LastCloudDeploymentV2", [
+            { no: 1, name: "deployment", kind: "message", T: () => CloudDeploymentV2 }
+        ]);
+    }
+    create(value?: PartialMessage<LastCloudDeploymentV2>): LastCloudDeploymentV2 {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<LastCloudDeploymentV2>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LastCloudDeploymentV2): LastCloudDeploymentV2 {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* avalanche.operator.CloudDeploymentV2 deployment */ 1:
+                    message.deployment = CloudDeploymentV2.internalBinaryRead(reader, reader.uint32(), options, message.deployment);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LastCloudDeploymentV2, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* avalanche.operator.CloudDeploymentV2 deployment = 1; */
+        if (message.deployment)
+            CloudDeploymentV2.internalBinaryWrite(message.deployment, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message avalanche.operator.LastCloudDeploymentV2
+ */
+export const LastCloudDeploymentV2 = new LastCloudDeploymentV2$Type();
 /**
  * @generated ServiceType for protobuf service avalanche.operator.OperatorServiceV2
  */
@@ -12253,5 +12987,9 @@ export const OperatorServiceV2 = new ServiceType("avalanche.operator.OperatorSer
     { name: "GetCloudSignIn", options: {}, I: GetCloudSignInRequestV2, O: CloudSignInV2 },
     { name: "SignOutCloud", options: {}, I: SignOutCloudRequestV2, O: CloudAccountV2 },
     { name: "ListCloudProjects", options: {}, I: ListCloudProjectsRequestV2, O: CloudProjectListV2 },
-    { name: "LinkCloudProject", options: {}, I: LinkCloudProjectRequestV2, O: CloudProjectV2 }
+    { name: "LinkCloudProject", options: {}, I: LinkCloudProjectRequestV2, O: CloudProjectV2 },
+    { name: "PreviewCloudDeploy", options: {}, I: PreviewCloudDeployRequestV2, O: CloudDeployPreviewV2 },
+    { name: "StartCloudDeploy", options: {}, I: StartCloudDeployRequestV2, O: CloudDeployV2 },
+    { name: "GetCloudDeploy", options: {}, I: GetCloudDeployRequestV2, O: CloudDeployV2 },
+    { name: "GetLastCloudDeployment", options: {}, I: GetLastCloudDeploymentRequestV2, O: LastCloudDeploymentV2 }
 ]);

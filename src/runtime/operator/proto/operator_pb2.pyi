@@ -58,6 +58,21 @@ class CloudSignInStatusV2(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CLOUD_SIGN_IN_STATUS_V2_WAITING: _ClassVar[CloudSignInStatusV2]
     CLOUD_SIGN_IN_STATUS_V2_SIGNED_IN: _ClassVar[CloudSignInStatusV2]
     CLOUD_SIGN_IN_STATUS_V2_FAILED: _ClassVar[CloudSignInStatusV2]
+
+class CloudDeployStatusV2(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CLOUD_DEPLOY_STATUS_V2_UNSPECIFIED: _ClassVar[CloudDeployStatusV2]
+    CLOUD_DEPLOY_STATUS_V2_RUNNING: _ClassVar[CloudDeployStatusV2]
+    CLOUD_DEPLOY_STATUS_V2_SUCCEEDED: _ClassVar[CloudDeployStatusV2]
+    CLOUD_DEPLOY_STATUS_V2_FAILED: _ClassVar[CloudDeployStatusV2]
+
+class CloudDeployStepV2(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CLOUD_DEPLOY_STEP_V2_UNSPECIFIED: _ClassVar[CloudDeployStepV2]
+    CLOUD_DEPLOY_STEP_V2_CHECKING: _ClassVar[CloudDeployStepV2]
+    CLOUD_DEPLOY_STEP_V2_BUILDING: _ClassVar[CloudDeployStepV2]
+    CLOUD_DEPLOY_STEP_V2_UPLOADING: _ClassVar[CloudDeployStepV2]
+    CLOUD_DEPLOY_STEP_V2_FINISHING: _ClassVar[CloudDeployStepV2]
 RUN_RERUN_MODE_V2_AUTORUN: RunRerunModeV2
 RUN_RERUN_MODE_V2_LAZY: RunRerunModeV2
 START_RUN_TRIGGER_V2_API: StartRunTriggerV2
@@ -86,6 +101,15 @@ CLOUD_SIGN_IN_STATUS_V2_UNSPECIFIED: CloudSignInStatusV2
 CLOUD_SIGN_IN_STATUS_V2_WAITING: CloudSignInStatusV2
 CLOUD_SIGN_IN_STATUS_V2_SIGNED_IN: CloudSignInStatusV2
 CLOUD_SIGN_IN_STATUS_V2_FAILED: CloudSignInStatusV2
+CLOUD_DEPLOY_STATUS_V2_UNSPECIFIED: CloudDeployStatusV2
+CLOUD_DEPLOY_STATUS_V2_RUNNING: CloudDeployStatusV2
+CLOUD_DEPLOY_STATUS_V2_SUCCEEDED: CloudDeployStatusV2
+CLOUD_DEPLOY_STATUS_V2_FAILED: CloudDeployStatusV2
+CLOUD_DEPLOY_STEP_V2_UNSPECIFIED: CloudDeployStepV2
+CLOUD_DEPLOY_STEP_V2_CHECKING: CloudDeployStepV2
+CLOUD_DEPLOY_STEP_V2_BUILDING: CloudDeployStepV2
+CLOUD_DEPLOY_STEP_V2_UPLOADING: CloudDeployStepV2
+CLOUD_DEPLOY_STEP_V2_FINISHING: CloudDeployStepV2
 
 class ControlMachineRequestV2(_message.Message):
     __slots__ = ("request_json",)
@@ -1720,3 +1744,85 @@ class LinkCloudProjectRequestV2(_message.Message):
     project: str
     cloud_project_id: str
     def __init__(self, project: _Optional[str] = ..., cloud_project_id: _Optional[str] = ...) -> None: ...
+
+class PreviewCloudDeployRequestV2(_message.Message):
+    __slots__ = ("project",)
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    def __init__(self, project: _Optional[str] = ...) -> None: ...
+
+class CloudScheduleV2(_message.Message):
+    __slots__ = ("flow", "cron")
+    FLOW_FIELD_NUMBER: _ClassVar[int]
+    CRON_FIELD_NUMBER: _ClassVar[int]
+    flow: str
+    cron: str
+    def __init__(self, flow: _Optional[str] = ..., cron: _Optional[str] = ...) -> None: ...
+
+class CloudDeployPreviewV2(_message.Message):
+    __slots__ = ("project_name", "project_id", "flows", "missing_env", "env_known", "starting_schedules")
+    PROJECT_NAME_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    FLOWS_FIELD_NUMBER: _ClassVar[int]
+    MISSING_ENV_FIELD_NUMBER: _ClassVar[int]
+    ENV_KNOWN_FIELD_NUMBER: _ClassVar[int]
+    STARTING_SCHEDULES_FIELD_NUMBER: _ClassVar[int]
+    project_name: str
+    project_id: str
+    flows: _containers.RepeatedScalarFieldContainer[str]
+    missing_env: _containers.RepeatedScalarFieldContainer[str]
+    env_known: bool
+    starting_schedules: _containers.RepeatedCompositeFieldContainer[CloudScheduleV2]
+    def __init__(self, project_name: _Optional[str] = ..., project_id: _Optional[str] = ..., flows: _Optional[_Iterable[str]] = ..., missing_env: _Optional[_Iterable[str]] = ..., env_known: bool = ..., starting_schedules: _Optional[_Iterable[_Union[CloudScheduleV2, _Mapping]]] = ...) -> None: ...
+
+class StartCloudDeployRequestV2(_message.Message):
+    __slots__ = ("project",)
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    def __init__(self, project: _Optional[str] = ...) -> None: ...
+
+class GetCloudDeployRequestV2(_message.Message):
+    __slots__ = ("deploy_id", "wait_seconds")
+    DEPLOY_ID_FIELD_NUMBER: _ClassVar[int]
+    WAIT_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    deploy_id: str
+    wait_seconds: float
+    def __init__(self, deploy_id: _Optional[str] = ..., wait_seconds: _Optional[float] = ...) -> None: ...
+
+class CloudDeploymentV2(_message.Message):
+    __slots__ = ("deployment_id", "project", "created_at", "url")
+    DEPLOYMENT_ID_FIELD_NUMBER: _ClassVar[int]
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    CREATED_AT_FIELD_NUMBER: _ClassVar[int]
+    URL_FIELD_NUMBER: _ClassVar[int]
+    deployment_id: str
+    project: CloudProjectV2
+    created_at: float
+    url: str
+    def __init__(self, deployment_id: _Optional[str] = ..., project: _Optional[_Union[CloudProjectV2, _Mapping]] = ..., created_at: _Optional[float] = ..., url: _Optional[str] = ...) -> None: ...
+
+class CloudDeployV2(_message.Message):
+    __slots__ = ("deploy_id", "status", "step", "error", "deployment")
+    DEPLOY_ID_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    STEP_FIELD_NUMBER: _ClassVar[int]
+    ERROR_FIELD_NUMBER: _ClassVar[int]
+    DEPLOYMENT_FIELD_NUMBER: _ClassVar[int]
+    deploy_id: str
+    status: CloudDeployStatusV2
+    step: CloudDeployStepV2
+    error: str
+    deployment: CloudDeploymentV2
+    def __init__(self, deploy_id: _Optional[str] = ..., status: _Optional[_Union[CloudDeployStatusV2, str]] = ..., step: _Optional[_Union[CloudDeployStepV2, str]] = ..., error: _Optional[str] = ..., deployment: _Optional[_Union[CloudDeploymentV2, _Mapping]] = ...) -> None: ...
+
+class GetLastCloudDeploymentRequestV2(_message.Message):
+    __slots__ = ("project",)
+    PROJECT_FIELD_NUMBER: _ClassVar[int]
+    project: str
+    def __init__(self, project: _Optional[str] = ...) -> None: ...
+
+class LastCloudDeploymentV2(_message.Message):
+    __slots__ = ("deployment",)
+    DEPLOYMENT_FIELD_NUMBER: _ClassVar[int]
+    deployment: CloudDeploymentV2
+    def __init__(self, deployment: _Optional[_Union[CloudDeploymentV2, _Mapping]] = ...) -> None: ...

@@ -2295,6 +2295,10 @@ def _prove_no_cloud_account(web_port: int) -> None:
         ("POST", "account:sign-out", {}),
         ("GET", "projects", None),
         ("POST", "links", {"project": "fixtures"}),
+        ("POST", "deploys:preview", {"project": "fixtures"}),
+        ("POST", "deploys", {"project": "fixtures"}),
+        ("GET", "deploys/any", None),
+        ("GET", "last-deployment?project=fixtures", None),
     ):
         code, refused = _cloud(web_port, method, path, body)
         assert (code, refused["error"]["code"]) == (409, "FAILED_PRECONDITION"), path
@@ -2371,6 +2375,41 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             linked_file = load_project_file(projects[name] / "avalanche.toml")
             assert linked_file.cloud.project == project_id
 
+        # A deploy says what it would do, then how far it is, then what the cloud runs.
+        code, preview = _cloud(web_port, "POST", "deploys:preview", {"project": "orders"})
+        assert code == 200 and preview == {
+            "project_name": "orders",
+            "project_id": "proj_existing",
+            "flows": ["orders-flow"],
+            "missing_env": ["SHOP_KEY"],
+            "env_known": True,
+            "starting_schedules": [{"flow": "orders-flow", "cron": "0 9 * * *"}],
+        }
+        last = "last-deployment?project=billing"
+        assert _cloud(web_port, "GET", last) == (200, {})
+        code, deploy = _cloud(web_port, "POST", "deploys", {"project": "billing"})
+        assert code == 201 and deploy["step"].endswith("CHECKING")
+        progress = f"deploys/{deploy['deploy_id']}?wait_seconds=20"
+        for step in ("building", "uploading"):
+            moved = threading.Timer(1.0, (account / deploy["deploy_id"]).write_text, [step])
+            moved.start()
+            started = time.monotonic()
+            running = _cloud(web_port, "GET", progress)[1]
+            assert running["status"].endswith("RUNNING") and time.monotonic() - started < 10
+            assert running["step"].endswith(step.upper())
+        (account / deploy["deploy_id"]).write_text("done")
+        done = _cloud(web_port, "GET", progress)[1]
+        assert done["status"].endswith("SUCCEEDED")
+        assert done["deployment"]["project"]["name"] == "billing"
+        assert _cloud(web_port, "GET", last)[1]["deployment"] == done["deployment"]
+        failing = _cloud(web_port, "POST", "deploys", {"project": "billing"})[1]["deploy_id"]
+        (account / failing).write_text("failed")
+        failed = _cloud(web_port, "GET", f"deploys/{failing}")[1]
+        assert failed["status"].endswith("FAILED") and failed["error"] == "No lock file."
+        assert _cloud(web_port, "GET", "deploys/unknown")[0] == 404
+        for path in ("deploys:preview", "deploys"):
+            assert _cloud(web_port, "POST", path, {"project": str(tmp_path)})[0] == 404
+
         before = {
             name: (folder / "avalanche.toml").read_text() for name, folder in projects.items()
         }
@@ -2404,6 +2443,10 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         ("POST", "sign-ins", {}),
         ("GET", "projects", None),
         ("POST", "links", {"project": "billing"}),
+        ("POST", "deploys:preview", {"project": "billing"}),
+        ("POST", "deploys", {"project": "billing"}),
+        ("GET", "deploys/deploy-1", None),
+        ("GET", "last-deployment?project=billing", None),
         ("POST", "account:sign-out", {}),
     )
     web_port, port = _free_port(), _free_port()

@@ -29,6 +29,7 @@ from avalanche._tables import NotQuarantinedError, TableNotFoundError
 from avalanche.cloud_account import (
     CloudAccountError,
     CloudAccountUnavailableError,
+    UnknownCloudDeployError,
     UnknownCloudSignInError,
 )
 from avalanche.integrations.providers import (
@@ -57,6 +58,9 @@ from .convert_v2 import (
     agent_event_activity_to_v2,
     classifier_event_activity_to_v2,
     cloud_account_to_v2,
+    cloud_deploy_preview_to_v2,
+    cloud_deploy_to_v2,
+    cloud_deployment_to_v2,
     cloud_project_to_v2,
     cloud_sign_in_to_v2,
     flow_list_to_v2,
@@ -121,7 +125,11 @@ def _cloud_account_errors(context: grpc.ServicerContext) -> Iterator[None]:
     """Answer a failed cloud-account call with its message and the matching status."""
     try:
         yield
-    except (UnknownCloudSignInError, UnknownLocalProjectError) as exc:
+    except (
+        UnknownCloudDeployError,
+        UnknownCloudSignInError,
+        UnknownLocalProjectError,
+    ) as exc:
         context.abort(grpc.StatusCode.NOT_FOUND, str(exc))
     except CloudAccountUnavailableError as exc:
         context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
@@ -1296,6 +1304,26 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
         project_id = request.cloud_project_id if request.HasField("cloud_project_id") else None
         with self._cloud_account(context):
             return cloud_project_to_v2(self._op.link_cloud_project(request.project, project_id))
+
+    def PreviewCloudDeploy(self, request, context):  # noqa: N802
+        with self._cloud_account(context):
+            return cloud_deploy_preview_to_v2(self._op.preview_cloud_deploy(request.project))
+
+    def StartCloudDeploy(self, request, context):  # noqa: N802
+        with self._cloud_account(context):
+            return cloud_deploy_to_v2(self._op.start_cloud_deploy(request.project))
+
+    def GetCloudDeploy(self, request, context):  # noqa: N802
+        wait_seconds = min(max(request.wait_seconds, 0.0), 30.0)
+        with self._cloud_account(context) as account:
+            return cloud_deploy_to_v2(account.deploy(request.deploy_id, wait_seconds))
+
+    def GetLastCloudDeployment(self, request, context):  # noqa: N802
+        with self._cloud_account(context):
+            deployment = self._op.last_cloud_deployment(request.project)
+            return pb.LastCloudDeploymentV2(
+                deployment=None if deployment is None else cloud_deployment_to_v2(deployment)
+            )
 
     def _start_response(self, run_id: str) -> pb.StartRunResponseV2:
         with self._op._state_store.transaction() as connection:

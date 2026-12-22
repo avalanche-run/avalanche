@@ -60,7 +60,12 @@ from avalanche.classifier.models import (
     ClassifierInvocation,
     NoulAnswer,
 )
-from avalanche.cloud_account import CloudProject
+from avalanche.cloud_account import (
+    CloudDeploy,
+    CloudDeployment,
+    CloudDeployPreview,
+    CloudProject,
+)
 from avalanche.evaluations import EvaluationDeclaration
 from avalanche.integrations import oauth
 from avalanche.integrations.accounts import (
@@ -3299,6 +3304,18 @@ class Operator:
         return self.cloud_account.link_project(
             self._registry.configured_roots, name, project_id
         )
+
+    def preview_cloud_deploy(self, name: str) -> CloudDeployPreview:
+        """What deploying a project this operator scans would do in the cloud."""
+        return self.cloud_account.preview_deploy(self._registry.configured_roots, name)
+
+    def start_cloud_deploy(self, name: str) -> CloudDeploy:
+        """Start deploying a project this operator scans."""
+        return self.cloud_account.start_deploy(self._registry.configured_roots, name)
+
+    def last_cloud_deployment(self, name: str) -> CloudDeployment | None:
+        """The newest cloud deployment of a project this operator scans."""
+        return self.cloud_account.last_deployment(self._registry.configured_roots, name)
 
     def integration_icon(self, name: str) -> IntegrationIcon:
         """The image file a declared integration names as its icon.
