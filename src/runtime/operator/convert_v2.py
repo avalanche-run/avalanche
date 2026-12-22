@@ -171,6 +171,8 @@ def workflow_info_to_v2(info: WorkflowInfo) -> pb.FlowInfoV2:
         machine_spec_json=info.machine_spec_json,
         kind=info.kind,
         dataflow_spec_json=info.dataflow_spec_json,
+        project=info.project,
+        flow_name=info.flow_name,
         node_runs_json={node: spec.model_dump_json() for node, spec in info.node_runs.items()},
         key_fields=info.key_fields,
         agent_declarations_json={
@@ -1039,6 +1041,8 @@ def workflow_info_from_v2(msg: pb.FlowInfoV2) -> WorkflowInfo:
         },
         machine_spec_json=msg.machine_spec_json,
         dataflow_spec_json=msg.dataflow_spec_json,
+        project=msg.project,
+        flow_name=msg.flow_name,
         node_runs={
             node: RunOpSpec.model_validate_json(value)
             for node, value in msg.node_runs_json.items()

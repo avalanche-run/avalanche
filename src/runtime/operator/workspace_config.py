@@ -2,38 +2,18 @@
 
 from __future__ import annotations
 
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-
-from pydantic import BaseModel, ConfigDict, StrictStr, ValidationError
 
 from avalanche.project_file import PROJECT_FILE_NAME, load_project_file
 
 from .discovery import ConfiguredRoot, configure_roots
+from .project_roots import load_flow_targets
 
 _NO_TARGETS = (
     "No workflow targets configured. Pass FLOW [FLOW ...], or add an "
     f'{PROJECT_FILE_NAME} with a flows list, for example: flows = ["src"]'
 )
-
-
-class _AvalancheToolConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    flow_targets: list[StrictStr] | None = None
-
-
-class _ToolConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    avalanche: _AvalancheToolConfig | None = None
-
-
-class _PyprojectConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    tool: _ToolConfig | None = None
 
 
 @dataclass(frozen=True)
@@ -85,7 +65,7 @@ def select_workflow_targets(
         pyproject_path = candidate_directory / "pyproject.toml"
         if not pyproject_path.is_file():
             continue
-        flow_targets = _load_flow_targets(pyproject_path)
+        flow_targets = load_flow_targets(pyproject_path)
         if flow_targets is None:
             continue
         if not flow_targets:
@@ -104,29 +84,6 @@ def _selection(paths: tuple[str, ...], config_path: Path, key: str) -> WorkflowT
     except ValueError as exc:
         raise ValueError(f"Invalid {key} in {config_path}: {exc}") from exc
     return WorkflowTargetSelection(paths=paths, roots=roots, config_path=config_path)
-
-
-def _load_flow_targets(config_path: Path) -> list[str] | None:
-    try:
-        with config_path.open("rb") as config_file:
-            document = tomllib.load(config_file)
-    except tomllib.TOMLDecodeError as exc:
-        raise ValueError(
-            f"Could not parse workspace configuration {config_path}: {exc}"
-        ) from exc
-    except OSError as exc:
-        raise ValueError(
-            f"Could not read workspace configuration {config_path}: {exc}"
-        ) from exc
-    try:
-        config = _PyprojectConfig.model_validate(document)
-    except ValidationError as exc:
-        raise ValueError(
-            f"Invalid [tool.avalanche] configuration in {config_path}: {exc}"
-        ) from exc
-    if config.tool is None or config.tool.avalanche is None:
-        return None
-    return config.tool.avalanche.flow_targets
 
 
 def _workspace_target_path(value: str, workspace_root: Path) -> str:

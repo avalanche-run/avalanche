@@ -2,6 +2,7 @@
 
 import pytest
 
+from runtime.operator.discovery import candidate_files
 from runtime.operator.workspace_config import select_workflow_targets
 
 
@@ -31,6 +32,30 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
         select_workflow_targets([], working_directory=nested)
     project.unlink()
     assert select_workflow_targets([], working_directory=nested).paths == (str(flows),)
+
+    # Below a folder in no project, each project gives its own flow paths. A flow file
+    # outside them is in a project named after the folder; other scripts are left alone.
+    team = tmp_path.parent / f"{tmp_path.name}-team"
+    for name in ("orders", "billing"):
+        (team / name / "src").mkdir(parents=True)
+        (team / name / "avalanche.toml").write_text('flows = ["src"]\n')
+        (team / name / "scratch.py").write_text("import avalanche\n")
+    (team / "tool.py").write_text("import os\n")
+    roots = select_workflow_targets([str(team)]).roots
+    assert [(root.project, root.alias, root.target) for root in roots] == [
+        ("billing", "billing-src", team / "billing/src"),
+        ("orders", "orders-src", team / "orders/src"),
+    ]
+    (team / "loose.py").write_text("import avalanche\n")
+    roots = select_workflow_targets([str(team)]).roots
+    assert (roots[0].project, roots[0].target) == (team.name, team)
+    assert [path for alias, path in candidate_files(roots) if alias == roots[0].alias] == [
+        team / "loose.py",
+        team / "tool.py",
+    ]
+    (team / "billing/avalanche.toml").write_text('name = "orders"\nflows = ["src"]\n')
+    with pytest.raises(ValueError, match="Two projects are named 'orders'"):
+        select_workflow_targets([str(team)])
 
     config.write_text("invalid TOML")
     explicit = select_workflow_targets([str(flows)], working_directory=nested)

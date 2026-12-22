@@ -40,6 +40,8 @@ def _record(workflow: WorkflowInfo) -> dict[str, JsonValue]:
     return {
         "selector": workflow.selector,
         "name": workflow.rendered_name,
+        "project": workflow.project,
+        "flow_name": workflow.flow_name,
         "kind": "machine" if machine is not None else "flow",
         "definition_file": workflow.file_path,
         "key_fields": list(workflow.key_fields),
@@ -57,10 +59,13 @@ def _handle(args: argparse.Namespace) -> int:
             if args.json:
                 print(json.dumps([_record(workflow) for workflow in workflows]))
             else:
-                print("TYPE\tSELECTOR\tNAME")
+                print("TYPE\tSELECTOR\tNAME\tPROJECT\tFLOW")
                 for workflow in workflows:
                     kind = "machine" if workflow.machine_spec_json else "flow"
-                    print(f"{kind}\t{workflow.selector}\t{workflow.rendered_name}")
+                    print(
+                        f"{kind}\t{workflow.selector}\t{workflow.rendered_name}"
+                        f"\t{workflow.project}\t{workflow.flow_name}"
+                    )
         else:
             matches = [
                 workflow for workflow in workflows

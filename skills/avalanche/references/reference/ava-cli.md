@@ -157,7 +157,7 @@ List every flow and machine the operator discovered.
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Print JSON instead of the text table. |
 
-Output: Text: a `TYPE<TAB>SELECTOR<TAB>NAME` table (`TYPE` is `flow` or `machine`). `--json`: an array of `{selector, name, kind, definition_file, key_fields, machine}`; `machine` is the machine spec or null.
+Output: Text: a `TYPE<TAB>SELECTOR<TAB>NAME<TAB>PROJECT<TAB>FLOW` table (`TYPE` is `flow` or `machine`; `FLOW` is the name on Avalanche Cloud, such as `price-orders`). `--json`: an array of `{selector, name, project, flow_name, kind, definition_file, key_fields, machine}`; `machine` is the machine spec or null.
 
 ```bash
 uv run ava flow list --json

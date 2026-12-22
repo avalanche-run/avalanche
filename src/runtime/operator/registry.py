@@ -16,6 +16,7 @@ from typing import Callable
 from avalanche._dataflow import DataflowDefinitionError, DataflowSpec, check_table_owners
 from avalanche.classifier.models import ClassifierDeclaration
 from avalanche.dag import Workflow
+from avalanche.flow_names import FlowNameError, flow_name
 
 from .discovery import (
     DEFAULT_DISCOVERY_TIMEOUT,
@@ -182,6 +183,9 @@ def workflow_revision(info: WorkflowInfo) -> str:
         "schedule_input",
         "webhook_url",
         "webhook_active",
+        # Where the flow lives and what it is called there, not what it does.
+        "project",
+        "flow_name",
     ):
         fields.pop(key)
     fields["map_specs"] = {
@@ -274,9 +278,11 @@ def workflow_to_info(
     )
 
 
-def descriptor_to_info(descriptor: WorkflowDescriptor) -> WorkflowInfo:
+def descriptor_to_info(descriptor: WorkflowDescriptor, *, project: str = "") -> WorkflowInfo:
     """Build a mutable public projection without mutating catalog metadata."""
     return WorkflowInfo(
+        project=project,
+        flow_name=flow_name(descriptor.display_name),
         machine_spec_json=descriptor.machine_spec_json,
         dataflow_spec_json=descriptor.dataflow_spec_json,
         name=descriptor.display_name,
@@ -611,6 +617,32 @@ class WorkflowRegistry:
                 break
             by_id[descriptor.workflow_id] = descriptor
 
+        # A flow answers to one name in its project, as on Avalanche Cloud.
+        projects = {root.alias: root.project for root in roots}
+        named: dict[tuple[str, str], WorkflowDescriptor] = {}
+        for descriptor in descriptors:
+            project = projects[descriptor.locator.root_alias]
+            try:
+                name = flow_name(descriptor.display_name)
+            except FlowNameError as exc:
+                problem = str(exc)
+            else:
+                other = named.setdefault((project, name), descriptor)
+                if other is descriptor:
+                    continue
+                problem = (
+                    f"Two flows in project {project!r} are both named {name!r}: "
+                    f"{other.workflow_id} and {descriptor.workflow_id}. Rename one."
+                )
+            candidate_diagnostics.append(
+                WorkflowDiscoveryDiagnostic(
+                    path=descriptor.locator.relative_file,
+                    kind="invalid_catalog",
+                    message=problem,
+                )
+            )
+            break
+
         try:
             check_table_owners(
                 DataflowSpec.model_validate_json(item.dataflow_spec_json)
@@ -747,9 +779,13 @@ class WorkflowRegistry:
 
     def list_workflows(self, view: CatalogView | None = None) -> list[WorkflowInfo]:
         catalog = view if view is not None else self.view
-        scanned = [descriptor_to_info(item) for item in catalog.by_id.values()]
         with self._lock:
+            projects = {root.alias: root.project for root in self._roots}
             manual = [entry[1] for entry in self._manual.values()]
+        scanned = [
+            descriptor_to_info(item, project=projects[item.locator.root_alias])
+            for item in catalog.by_id.values()
+        ]
         return scanned + manual
 
     def list_diagnostics(self) -> list[WorkflowDiscoveryDiagnostic]:

@@ -268,6 +268,12 @@ uv run ava operator examples
 An explicit target list replaces configured targets. If neither is present, the
 command fails before starting services; it never falls back to the current directory.
 
+`configure_roots` gives every root a project: the nearest `avalanche.toml` (or older
+`pyproject.toml` marker) at or above it, else the folder itself. A folder in no project that
+holds projects expands to the `flows` of each. `avalanche.flow_names.flow_name` is the one rule
+for a flow's name; it imports only the standard library so other hosts can carry a copy, and the
+registry refuses two flows with one name in a project.
+
 ### Live reload and scheduled metadata
 
 The live watcher observes only non-excluded Python files below resolved import

@@ -595,6 +595,19 @@ export interface FlowInfoV2 {
      * @generated from protobuf field: string dataflow_spec_json = 38
      */
     dataflowSpecJson: string;
+    /**
+     * The project the flow belongs to: its avalanche.toml name, else its folder's name.
+     *
+     * @generated from protobuf field: string project = 39
+     */
+    project: string;
+    /**
+     * The name the flow answers to in its project, the same on Avalanche Cloud:
+     * price_orders is price-orders.
+     *
+     * @generated from protobuf field: string flow_name = 40
+     */
+    flowName: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.DiscoveryDiagnosticV2
@@ -4481,7 +4494,9 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
             { no: 35, name: "integration_declarations_json", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 36, name: "node_slugs", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 37, name: "kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 38, name: "dataflow_spec_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 38, name: "dataflow_spec_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 39, name: "project", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 40, name: "flow_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<FlowInfoV2>): FlowInfoV2 {
@@ -4514,6 +4529,8 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
         message.nodeSlugs = {};
         message.kind = "";
         message.dataflowSpecJson = "";
+        message.project = "";
+        message.flowName = "";
         if (value !== undefined)
             reflectionMergePartial<FlowInfoV2>(this, message, value);
         return message;
@@ -4612,6 +4629,12 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
                     break;
                 case /* string dataflow_spec_json */ 38:
                     message.dataflowSpecJson = reader.string();
+                    break;
+                case /* string project */ 39:
+                    message.project = reader.string();
+                    break;
+                case /* string flow_name */ 40:
+                    message.flowName = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4843,6 +4866,12 @@ class FlowInfoV2$Type extends MessageType<FlowInfoV2> {
         /* string dataflow_spec_json = 38; */
         if (message.dataflowSpecJson !== "")
             writer.tag(38, WireType.LengthDelimited).string(message.dataflowSpecJson);
+        /* string project = 39; */
+        if (message.project !== "")
+            writer.tag(39, WireType.LengthDelimited).string(message.project);
+        /* string flow_name = 40; */
+        if (message.flowName !== "")
+            writer.tag(40, WireType.LengthDelimited).string(message.flowName);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

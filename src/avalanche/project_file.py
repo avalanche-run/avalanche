@@ -186,7 +186,7 @@ def propose_flows(root: Path) -> tuple[str, ...]:
             if not name.endswith(".py") or name.startswith("_"):
                 continue
             source = Path(directory, name)
-            if not _AVALANCHE_IMPORT.search(source.read_text("utf-8", errors="replace")):
+            if not imports_avalanche(source):
                 continue
             relative = PurePosixPath(source.relative_to(root).as_posix())
             matches.setdefault(relative.parts[0], []).append(relative)
@@ -196,6 +196,12 @@ def propose_flows(root: Path) -> tuple[str, ...]:
             for top, files in matches.items()
         )
     )
+
+
+def imports_avalanche(source: Path) -> bool:
+    """Whether a Python file imports Avalanche, read as text and never imported."""
+    text = source.read_text("utf-8", errors="replace")
+    return _AVALANCHE_IMPORT.search(text) is not None
 
 
 def _common_folder(files: list[PurePosixPath]) -> str:

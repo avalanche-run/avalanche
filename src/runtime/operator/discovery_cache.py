@@ -27,7 +27,7 @@ from .source import iter_source_paths
 
 logger = logging.getLogger(__name__)
 
-_CACHE_SCHEMA_VERSION = 24
+_CACHE_SCHEMA_VERSION = 25
 
 
 class _CacheModel(BaseModel):
@@ -38,6 +38,7 @@ class _CachedRoot(_CacheModel):
     alias: str
     path: str
     target: str
+    skipped: tuple[str, ...]
 
     @classmethod
     def from_domain(cls, root: ConfiguredRoot) -> _CachedRoot:
@@ -45,6 +46,7 @@ class _CachedRoot(_CacheModel):
             alias=root.alias,
             path=str(root.path.resolve()),
             target=str(root.target.resolve()),
+            skipped=tuple(str(path) for path in root.skipped),
         )
 
 
@@ -226,7 +228,7 @@ class _SourceStamp(_CacheModel):
 
 
 class _CacheDocument(_CacheModel):
-    schema_version: Literal[24]
+    schema_version: Literal[25]
     environment: str
     roots: tuple[_CachedRoot, ...]
     watch_roots: tuple[str, ...]

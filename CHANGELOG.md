@@ -23,6 +23,21 @@
   `ava operator` with the exact line to add. The line names what imports
   Avalanche in the folder, found by reading the Python files without running
   them.
+- Changed (breaking): two flows with the same flow name in one project now stop
+  `ava dev` and `ava operator`, as they stop a deploy. The flow name is the
+  workflow's name in lower case with `-` between words: `price_orders` is
+  `price-orders`. Rename one, or put them in two projects.
+- Added: the local operator groups flows by project. A path given to `ava dev`
+  or `ava operator` belongs to the nearest project at or above it; a folder in
+  no project that holds several `avalanche.toml` files starts all of them, each
+  with its own `flows`; any other folder is one project named after itself.
+  Every project still runs in the operator's one Python environment.
+- Added: `ava flow list` shows each flow's `PROJECT` and `FLOW` name
+  (`project` and `flow_name` with `--json`), and `GET /api/v1/flows` and
+  `DiscoverFlows` return both. The name is the one Avalanche Cloud uses, from
+  one function both share.
+- Fixed: two paths in `flows` whose last folder has the same name, such as
+  `a/src` and `b/src`, no longer stop startup.
 - Added: `delta` commands and `ava connect` read the project's link to
   Avalanche Cloud from a `[cloud]` table in `avalanche.toml` (`organization`,
   `project`, `api_url`). When the table is present, the link in `delta.toml` is

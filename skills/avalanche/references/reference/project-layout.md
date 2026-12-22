@@ -105,7 +105,8 @@ steps = { format_receipt_1 = 900 }
 - `flows` is required. A file without it, or with an empty list, stops startup with `PATH has no flows list.` and the line to add. The line names what imports Avalanche in the folder, found by reading the Python files without running them: a file at the root by name, and for each top-level folder the deepest folder holding all its matching files. With no such file it shows `flows = ["src"]` as an example.
 - Any other mistake stops startup with `Invalid PATH: KEY: ...`, an unknown key included.
 - A flow name in `[env]` and `[timeouts]` is the workflow's name in lower case with `-` between words: `price_orders` is `price-orders`.
-- Arguments on the command line replace `flows` entirely; they are not merged.
+- Arguments on the command line replace `flows` entirely; they are not merged. The flows still belong to the project whose folder holds them.
+- An optional `name` names the project locally; without it the folder's name is used. Two projects scanned together need different names.
 - `ava init` writes this file with `flows = ["src"]`.
 
 ## `[tool.avalanche]` in `pyproject.toml`

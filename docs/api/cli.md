@@ -62,6 +62,12 @@ working directory. Missing, empty, invalid, or inaccessible targets fail rather
 than falling back to scanning the current directory. An alias names a configured
 root used in canonical workflow selectors.
 
+A target belongs to the project whose folder holds it, else to a project named
+after the target's folder. A folder that is in no project but holds several
+`avalanche.toml` files starts every one of them, in one process and one Python
+environment. `ava flow list` shows each flow's project and its name there, the
+same name as on Avalanche Cloud; two flows with one name in a project stop startup.
+
 ## `ava dev [FLOW ...] [options]`
 
 Start the operator and browser/REST listener, open the browser, watch workflows,

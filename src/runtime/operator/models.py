@@ -1027,6 +1027,10 @@ class WorkflowInfo:
     builder_symbol: str = ""
     root_alias: str = ""
     relative_file: str = ""
+    # The project the flow belongs to and the name it answers to there, as on
+    # Avalanche Cloud. Empty for a builder registered by hand, which has no project.
+    project: str = ""
+    flow_name: str = ""
     webhook_path: str | None = None
     webhook_enabled: bool = False
     webhook_url: str | None = None

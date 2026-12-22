@@ -39,6 +39,7 @@ from .models import (
     WorkflowLocator,
     node_display_name,
 )
+from .project_roots import PROJECT_FILE_NAME, ScanProject, project_for, projects_under
 from .source_policy import is_excluded_directory, is_path_in_excluded_directory
 from .windows_job import WindowsJob, assign_process, close_job, create_kill_on_close_job
 from .workflow_metadata import (
@@ -60,6 +61,9 @@ class ConfiguredRoot:
     alias: str
     path: Path
     target: Path
+    project: str
+    # Folders below the target that belong to other projects, left out of the scan.
+    skipped: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -117,48 +121,109 @@ def validate_prepare_timeout(timeout: float) -> None:
 
 
 def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
-    """Normalize explicit file/directory inputs and deterministic aliases."""
+    """Normalize explicit file/directory inputs, their projects and deterministic aliases.
+
+    Each target belongs to one project: the nearest project file at or above it, else
+    the folder itself. A folder that is in no project but holds some gives the flow
+    paths of each project below it, and is itself a project for the flows outside them.
+    """
     if not paths:
         raise ValueError("At least one workflow target is required")
 
-    pending: list[tuple[str | None, Path, Path]] = []
+    pending: list[tuple[str | None, Path, Path, ScanProject]] = []
+    skipped: dict[Path, tuple[Path, ...]] = {}
     for value in paths:
         explicit_alias, raw_path = _split_alias(value)
-        configured_path = Path(raw_path).expanduser()
-        if not configured_path.exists():
-            raise ValueError(f"Workflow target does not exist: {raw_path}")
-        target = configured_path.resolve()
-        if target.is_file():
-            if target.suffix != ".py":
-                raise ValueError(f"Workflow file target must end in .py: {raw_path}")
-            if not os.access(target, os.R_OK):
-                raise ValueError(f"Workflow file target is not readable: {raw_path}")
-            root = target.parent
-        elif target.is_dir():
-            if not os.access(target, os.R_OK | os.X_OK):
-                raise ValueError(f"Workflow directory target is not readable: {raw_path}")
-            root = target
-        else:
-            raise ValueError(f"Workflow target must be a Python file or directory: {raw_path}")
-        pending.append((explicit_alias, root, target))
+        target = _existing_target(raw_path)
+        root = target.parent if target.is_file() else target
+        project = project_for(target)
+        if project is not None:
+            pending.append((explicit_alias, root, target, project))
+            continue
+        nested, loose = projects_under(target) if target.is_dir() else ((), False)
+        if not nested:
+            name = explicit_alias or root.name or "root"
+            pending.append((explicit_alias, root, target, ScanProject(name=name, root=root)))
+            continue
+        if explicit_alias is not None:
+            raise ValueError(f"An alias cannot name a folder that holds projects: {raw_path}")
+        if loose:
+            pending.append(
+                (None, root, target, ScanProject(name=root.name or "root", root=root))
+            )
+            skipped[target] = tuple(item.root for item in nested)
+        for item in nested:
+            for flow_path in item.file.flow_paths:
+                try:
+                    flow_target = _existing_target(str(flow_path))
+                except ValueError as exc:
+                    raise ValueError(f"Invalid flows in {item.file.path}: {exc}") from exc
+                flow_root = flow_target.parent if flow_target.is_file() else flow_target
+                pending.append((None, flow_root, flow_target, item))
 
-    targets = [target for _, _, target in pending]
+    targets = [target for _, _, target, _ in pending]
     if len(set(targets)) != len(targets):
         raise ValueError("Repeated configured workflow target")
 
-    base_aliases = [alias or root.name or "root" for alias, root, _ in pending]
+    named: dict[str, Path] = {}
+    for _, _, _, project in pending:
+        if named.setdefault(project.name, project.root) != project.root:
+            raise ValueError(
+                f"Two projects are named {project.name!r}: {named[project.name]} and "
+                f"{project.root}. Give each its own name in its {PROJECT_FILE_NAME}."
+            )
+
+    base_aliases = [alias or root.name or "root" for alias, root, _, _ in pending]
     counts = {name: base_aliases.count(name) for name in set(base_aliases)}
+    several_projects = len({project.root for _, _, _, project in pending}) > 1
     roots: list[ConfiguredRoot] = []
-    for (explicit_alias, root, target), base_alias in zip(pending, base_aliases, strict=True):
+    for (explicit_alias, root, target, project), base_alias in zip(
+        pending, base_aliases, strict=True
+    ):
+        alias = base_alias
         if counts[base_alias] > 1:
-            if explicit_alias is None:
-                raise ValueError(
-                    f"Configured root basename {base_alias!r} is ambiguous; "
-                    "provide explicit stable aliases"
-                )
-            raise ValueError(f"Duplicate configured root alias: {base_alias}")
-        roots.append(ConfiguredRoot(alias=base_alias, path=root, target=target))
+            if explicit_alias is not None:
+                raise ValueError(f"Duplicate configured root alias: {base_alias}")
+            # Inside a project the path from its folder tells same-named roots apart.
+            inside = root.relative_to(project.root).parts
+            alias = (
+                "-".join((project.name, *inside) if several_projects else inside) or base_alias
+            )
+        roots.append(
+            ConfiguredRoot(
+                alias=alias,
+                path=root,
+                target=target,
+                project=project.name,
+                skipped=skipped.get(target, ()),
+            )
+        )
+    for root in roots:
+        if sum(other.alias == root.alias for other in roots) > 1:
+            raise ValueError(
+                f"Configured root basename {root.path.name!r} is ambiguous; "
+                "provide explicit stable aliases"
+            )
+
     return tuple(roots)
+
+
+def _existing_target(raw_path: str) -> Path:
+    configured_path = Path(raw_path).expanduser()
+    if not configured_path.exists():
+        raise ValueError(f"Workflow target does not exist: {raw_path}")
+    target = configured_path.resolve()
+    if target.is_file():
+        if target.suffix != ".py":
+            raise ValueError(f"Workflow file target must end in .py: {raw_path}")
+        if not os.access(target, os.R_OK):
+            raise ValueError(f"Workflow file target is not readable: {raw_path}")
+    elif target.is_dir():
+        if not os.access(target, os.R_OK | os.X_OK):
+            raise ValueError(f"Workflow directory target is not readable: {raw_path}")
+    else:
+        raise ValueError(f"Workflow target must be a Python file or directory: {raw_path}")
+    return target
 
 
 def discover(
@@ -181,7 +246,13 @@ def discover_files(
     """Discover selected candidate files and retain their local import dependencies."""
     payload = {
         "roots": [
-            {"alias": root.alias, "path": str(root.path), "target": str(root.target)}
+            {
+                "alias": root.alias,
+                "path": str(root.path),
+                "target": str(root.target),
+                "project": root.project,
+                "skipped": [str(path) for path in root.skipped],
+            }
             for root in roots
         ],
         "targets": (
@@ -370,7 +441,9 @@ def _iter_files(root: ConfiguredRoot) -> list[Path]:
     candidates: list[Path] = []
     for directory, subdirectories, file_names in os.walk(root.target):
         subdirectories[:] = sorted(
-            name for name in subdirectories if not is_excluded_directory(name)
+            name
+            for name in subdirectories
+            if not is_excluded_directory(name) and Path(directory, name) not in root.skipped
         )
         candidates.extend(
             Path(directory, name)
@@ -463,7 +536,11 @@ def _purge_modules_under(root: Path) -> None:
 def _worker(payload: dict[str, Any]) -> dict[str, Any]:
     roots = tuple(
         ConfiguredRoot(
-            alias=item["alias"], path=Path(item["path"]), target=Path(item["target"])
+            alias=item["alias"],
+            path=Path(item["path"]),
+            target=Path(item["target"]),
+            project=item["project"],
+            skipped=tuple(Path(path) for path in item["skipped"]),
         )
         for item in payload["roots"]
     )

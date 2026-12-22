@@ -38,6 +38,11 @@ def test_same_named_packages_and_workflows_execute_in_their_own_roots(tmp_path):
     try:
         workflow_ids = [item.workflow_id for item in operator.list_workflows()]
         assert workflow_ids == ["left/shared/flow.py::build", "right/shared/flow.py::build"]
+        # The same flow name is free in another project.
+        assert [(item.project, item.flow_name) for item in operator.list_workflows()] == [
+            ("left", "build"),
+            ("right", "build"),
+        ]
         with pytest.raises(AmbiguousWorkflow):
             operator.start_run("build")
         run_ids = [operator.start_run(workflow_id) for workflow_id in workflow_ids]
@@ -101,6 +106,17 @@ def test_cached_catalog_recovers_from_dependency_errors_additions_and_deletions(
     added.write_text("import avalanche as ava\n@ava.workflow\ndef added():\n    return None\n")
     restarted.rescan((str(added),))
     assert {item.name for item in restarted.list_workflows()} == {"scheduled", "added"}
+
+    # Two flows with one name in a project keep the last catalog until one is renamed.
+    clash = root / "clash.py"
+    clash.write_text("import avalanche as ava\n@ava.workflow\ndef Added():\n    return None\n")
+    restarted.rescan((str(clash),))
+    [diagnostic] = restarted.list_diagnostics()
+    assert "both named 'added'" in diagnostic.message
+    assert {item.name for item in restarted.list_workflows()} == {"scheduled", "added"}
+    clash.unlink()
+    restarted.rescan((str(clash),))
+    assert restarted.list_diagnostics() == []
     flow.unlink()
     restarted.rescan((str(flow),))
     assert [item.name for item in restarted.list_workflows()] == ["added"]

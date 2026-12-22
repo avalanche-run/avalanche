@@ -221,8 +221,18 @@ flows = ["flows"]                    # relative to this file's folder
   `Ambiguous workflow '<name>'; candidates: ...`.
 - No explicit targets, no `avalanche.toml` and no `flow_targets`: `No workflow targets configured.
   Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]`
-- Two targets with the same folder name need aliases: `Configured root basename '<name>' is ambiguous;
-  provide explicit stable aliases`.
+- Each flow belongs to a project: the nearest folder at or above the target with an `avalanche.toml`
+  (or an older `pyproject.toml` with `flow_targets`), else the target folder itself. The project is
+  called `name` in `avalanche.toml`, else like its folder.
+- `ava dev FOLDER`, for a folder in no project that holds projects, scans the `flows` of each one.
+  Files there that are in none of them are scanned too, as a project named after `FOLDER`, when one
+  imports Avalanche. All projects run in the operator's one Python environment.
+- A flow's name in its project is the workflow's name in lower case with `-` between words:
+  `price_orders` is `price-orders`, as on Avalanche Cloud. Two flows with one name in a project stop
+  the scan: `Two flows in project '<project>' are both named '<name>'`.
+- Two targets with the same folder name in different projects, or in different folders of one, are
+  told apart by themselves. Otherwise they need aliases: `Configured root basename '<name>' is
+  ambiguous; provide explicit stable aliases`.
 - A file that fails to import, a builder that raises, or an invalid cron expression is a discovery
   error. At startup the operator prints it and exits with code 1. While the operator runs, the
   previous catalog stays and the error is listed under `diagnostics` of `GET /api/v1/flows`.

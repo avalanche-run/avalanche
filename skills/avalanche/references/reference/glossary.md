@@ -67,6 +67,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Operator | The local process started by `ava dev` or `ava operator`: discovers workflows, runs them, stores state, serves gRPC, the browser UI, the REST API and webhooks. | [local.md](../run/local.md) |
 | Organization | On Avalanche Cloud, the account that owns projects. | [cloud.md](../run/cloud.md) |
 | Outcome | The typed answer of a decision. Also, an "unknown outcome": an outside call that may or may not have happened (`ava.OutcomeUnknownError`). | [approvals.md](../orchestration/approvals.md) |
+| Flow name | The workflow's name in lower case with `-` between words: `price_orders` is `price-orders`. Unique in a project, and the same locally and on Avalanche Cloud. | [workflows.md](../building-blocks/workflows.md) |
 | Project | Locally, the folder with `avalanche.toml` and the workflows. On Avalanche Cloud, the unit a folder deploys to (`delta.toml` binds the two). |
 | Project file | `avalanche.toml`, at the root of a project. Its `flows` list names the files and folders that hold the workflows. | [project-layout.md](project-layout.md) |
 | Receipt | The record returned when an event, decision or machine event is accepted. | [operator-api.md](operator-api.md) |

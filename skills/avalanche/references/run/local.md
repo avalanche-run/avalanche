@@ -75,7 +75,7 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 
 | Command | Output |
 | --- | --- |
-| `ava flow list [--json]` | Discovered flows and machines: `selector`, `name`, `kind`, `definition_file`, `key_fields`. |
+| `ava flow list [--json]` | Discovered flows and machines: `selector`, `name`, `project`, `flow_name`, `kind`, `definition_file`, `key_fields`. |
 | `ava flow show SELECTOR [--json]` (alias `get`) | One definition; for a machine, its full spec (states, transitions). |
 | `ava run FLOW [--input JSON] [--context JSON] [--file FIELD=PATH] [--dir FIELD=DIR]` | Starts a run, prints the run ID. |
 | `ava run FLOW --rerun-of RUN_ID --from SLUG [--from SLUG] [--only] [--input JSON]` | Reruns part of a finished run, prints the new run ID. |

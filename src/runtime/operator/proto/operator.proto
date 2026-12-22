@@ -283,6 +283,11 @@ message FlowInfoV2 {
   string kind = 37;
   // A data flow's DataflowSpec as JSON; empty for workflows and machines.
   string dataflow_spec_json = 38;
+  // The project the flow belongs to: its avalanche.toml name, else its folder's name.
+  string project = 39;
+  // The name the flow answers to in its project, the same on Avalanche Cloud:
+  // price_orders is price-orders.
+  string flow_name = 40;
 }
 
 message DiscoveryDiagnosticV2 {
