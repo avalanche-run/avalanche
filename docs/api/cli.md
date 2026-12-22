@@ -169,6 +169,18 @@ it does not start a second workflow engine.
 Browser UI is at `/`; REST endpoints at `/api/v1`; interactive documentation at
 `/api/docs`; OpenAPI JSON at `/api/openapi.json`.
 
+Every page of the browser UI has an address, so you can reload it, go back, or
+send its link to someone who can reach the operator:
+
+| Address | Page |
+| --- | --- |
+| `/projects/PROJECT/flows/FLOW` | A flow, by its name: `price-orders`. |
+| `/projects/PROJECT/runs/RUN_ID` | A run. |
+| `/integrations` | The integrations the flows declare. |
+| `/dataflows` | The data flows. |
+
+`/` and `/projects/PROJECT` open the first flow.
+
 ## `ava run FLOW [options]`
 
 Submit one run to an existing operator and print its run ID. Submission does not

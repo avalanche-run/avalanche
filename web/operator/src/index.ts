@@ -77,8 +77,11 @@ export { OperatorUi } from "./ui/OperatorUi";
 export type {
   OperatorUiHost,
   OperatorUiNavigation,
+  OperatorUiPage,
+  OperatorUiPages,
   OperatorUiPresentation,
   OperatorUiProps,
+  OperatorUiScreen,
   OperatorUiSelection,
 } from "./ui/types";
 // A flow's DAG alone, read-only, for pages that show a definition (a shared template).

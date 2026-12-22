@@ -2,6 +2,8 @@ import { GrpcWebOperatorApi, OperatorUi } from "@avalanche-run/operator-ui";
 import type { CatalogSnapshotMsg } from "@avalanche-run/operator-ui";
 import { useState } from "react";
 
+import { useAddressPages } from "./useAddressPages";
+
 const avalancheDiamond = new URL(
   "../../../../docs/assets/brand/avalanche-diamond-3d-1024.png",
   import.meta.url,
@@ -27,6 +29,7 @@ interface LocalOperatorShellProps {
 }
 
 export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShellProps) {
+  const pages = useAddressPages();
   const [rootLabel, setRootLabel] = useState(DEFAULT_ROOT_LABEL);
   const [api] = useState(
     () =>
@@ -49,5 +52,5 @@ export function LocalOperatorShell({ operatorPort = "7433" }: LocalOperatorShell
     },
   };
 
-  return <OperatorUi host={host} />;
+  return <OperatorUi host={host} pages={pages} />;
 }

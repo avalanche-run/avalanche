@@ -2251,6 +2251,8 @@ function mapFlowInfo(flow: FlowInfoV2): FlowInfoMsg {
     nodeSlugs: flow.nodeSlugs,
     workflowId: flow.workflowId,
     displayName: flow.displayName,
+    project: flow.project,
+    flowName: flow.flowName,
     rootAlias: "",
     relativeFile: flow.filePath,
     builderSymbol: "",

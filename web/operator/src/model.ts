@@ -156,6 +156,10 @@ export interface FlowInfoMsg {
    * @generated from protobuf field: string display_name = 11
    */
   displayName: string;
+  /** The project the flow belongs to, from a host that serves flows of several projects. */
+  project?: string;
+  /** The name the flow answers to in its project, from the same hosts: `price-orders`. */
+  flowName?: string;
   /**
    * @generated from protobuf field: string root_alias = 12
    */

@@ -209,6 +209,8 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
   workflow?: FlowInfoMsg;
   selectedRunId?: string;
   onSelectRun: (runId: string | undefined, nodeId?: string) => void;
+  /** The page moved to a run that arrived, not a person. Omitted: `onSelectRun` tells it. */
+  onFollowRun?: (runId: string) => void;
   initialNodeId?: string;
   selectRun: (runId?: string) => Promise<void>;
   startRun: (
@@ -301,6 +303,7 @@ export function WorkflowWorkspaceSurface({
   workflow,
   selectedRunId,
   onSelectRun,
+  onFollowRun = onSelectRun,
   initialNodeId,
   selectRun,
   startRun,
@@ -430,12 +433,14 @@ export function WorkflowWorkspaceSurface({
       (!current.pendingSelection || current.pendingSelection.runId !== desiredRunId)
     ) {
       current.pendingSelection = { runId: desiredRunId };
-      onSelectRun(desiredRunId);
+      if (desiredRunId === undefined || startedRunId !== undefined) onSelectRun(desiredRunId);
+      else onFollowRun(desiredRunId);
     }
     // A baseline from another operator drops the projection's selection; reload the user's intent.
     if (state.selectedRunId !== desiredRunId) void selectRun(desiredRunId);
   }, [
     latestRunId,
+    onFollowRun,
     onSelectRun,
     selectRun,
     selectedRunId,

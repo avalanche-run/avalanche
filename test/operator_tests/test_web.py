@@ -180,6 +180,10 @@ def test_asset_and_request_boundaries_reject_unsafe_http(tmp_path: Path):
     try:
         for path, status, body in (
             ("/runs/run-1", 200, b"<main>Application</main>"),
+            # A project's name may hold a dot; a missing file still answers 404.
+            ("/projects/acme.shop", 200, b"<main>Application</main>"),
+            ("/projects/%2e%2e/%2e%2e/secret.txt", 404, None),
+            ("/missing.js", 404, None),
             ("/app.js", 200, b"export default 42"),
             ("/%2e%2e/secret.txt", 404, None),
             ("/escaped.txt", 404, None),

@@ -60,7 +60,7 @@ function IntegrationsEntry({
         aria-current={selected ? "page" : undefined}
         title={`Integrations\n${summary}`}
         data-missing-accounts={missing}
-        onClick={onOpen}
+        onClick={() => onOpen()}
       >
         <span
           aria-hidden="true"

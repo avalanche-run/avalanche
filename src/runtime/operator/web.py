@@ -246,7 +246,9 @@ def _serve_asset(request: Request, asset_root: Path, operator_port: int) -> Resp
     candidate = (asset_root / relative).resolve()
     if not candidate.is_relative_to(asset_root):
         return Response(status_code=HTTPStatus.NOT_FOUND)
-    if not candidate.is_file() and "." not in Path(relative).name:
+    # A project's name may hold a dot, so its pages are told apart by their address.
+    page = relative.startswith("projects/") or "." not in Path(relative).name
+    if not candidate.is_file() and page:
         candidate = (asset_root / "index.html").resolve()
     if not candidate.is_relative_to(asset_root) or not candidate.is_file():
         return Response(status_code=HTTPStatus.NOT_FOUND)

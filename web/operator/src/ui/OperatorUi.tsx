@@ -1,4 +1,4 @@
-import { type CSSProperties, useCallback, useEffect, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { LoaderCircle, PanelLeft } from "lucide-react";
 
 import { DataflowsScreen } from "../Dataflows";
@@ -9,53 +9,97 @@ import { useExplorerPinned } from "../useExplorerPinned";
 import { WorkflowWorkspaceSurface } from "../WorkflowWorkspace";
 import { WorkspaceDivider } from "../WorkspaceDivider";
 import { useOperatorProjection } from "../state";
-import type { OperatorUiProps, OperatorUiSelection } from "./types";
+import type { OperatorUiProps, OperatorUiScreen, OperatorUiSelection } from "./types";
 
 const EXPLORER_MIN_WIDTH = 220;
 const EXPLORER_MAX_WIDTH = 420;
 const EXPLORER_DEFAULT_WIDTH = 280;
 const EXPLORER_RAIL_WIDTH = 48;
-export function OperatorUi({ host, navigation }: OperatorUiProps) {
+
+/** The same object while the selection stays the same, however often the runs change. */
+function useStableSelection(
+  selection: OperatorUiSelection | undefined,
+): OperatorUiSelection | undefined {
+  const workflowId = selection?.workflowId;
+  const runId = selection?.kind === "run" ? selection.runId : undefined;
+  return useMemo(() => {
+    if (workflowId === undefined) return undefined;
+    return runId === undefined
+      ? { kind: "workflow", workflowId }
+      : { kind: "run", workflowId, runId };
+  }, [runId, workflowId]);
+}
+
+export function OperatorUi({ host, navigation, pages }: OperatorUiProps) {
   const { api, presentation } = host;
   const { state, startRun, cancelRun, selectRun, setScheduleEnabled } =
     useOperatorProjection(api);
   const [localSelection, setLocalSelection] = useState<OperatorUiSelection>();
-  const selection = navigation ? navigation.selection : localSelection;
+  const page = useMemo(
+    () =>
+      pages && state.catalog
+        ? pages.pageFor({ catalog: state.catalog, runs: state.runs })
+        : undefined,
+    [pages, state.catalog, state.runs],
+  );
+  const pageSelection = useStableSelection(page?.selection);
+  const selection = pages ? pageSelection : navigation ? navigation.selection : localSelection;
   const workflow = state.catalog?.workflows.find(
     (item) => item.workflowId === selection?.workflowId,
   );
   const setSelection = useCallback(
-    (next: OperatorUiSelection | undefined) => {
+    (next: OperatorUiSelection | undefined, options = { replace: false }) => {
+      if (pages) {
+        const flow = state.catalog?.workflows.find(
+          (item) => item.workflowId === next?.workflowId,
+        );
+        if (flow) pages.onOpen(flow, next?.kind === "run" ? next.runId : undefined, options);
+        return;
+      }
       if (navigation) {
         navigation.onSelectionChange(next);
         return;
       }
       setLocalSelection(next);
     },
-    [navigation],
+    [navigation, pages, state.catalog],
   );
   const [explorerOpen, setExplorerOpen] = useState(false);
-  // The integrations screen takes the workspace's place; the workflow and run
-  // selection stay as they were for the way back.
-  const [integrations, setIntegrations] = useState<{ focusName?: string }>();
-  const openIntegrations = useCallback((focusName?: string) => {
-    setIntegrations({ focusName });
-    setDataflows(false);
-    setExplorerOpen(false);
-  }, []);
-  const closeIntegrations = useCallback(() => setIntegrations(undefined), []);
-  // The data flows screen, like integrations, takes the workspace's place.
-  const [dataflows, setDataflows] = useState(false);
+  // The integrations and data flows screens take the workspace's place; the workflow
+  // and run selection stay as they were for the way back.
+  const [localScreen, setLocalScreen] = useState<OperatorUiScreen>();
+  const screen = pages ? page?.screen : localScreen;
+  const integrations = screen?.kind === "integrations" ? screen : undefined;
+  const dataflows = screen?.kind === "dataflows";
+  const notice = page?.notice;
+  const showScreen = useCallback(
+    (next: OperatorUiScreen | undefined) => {
+      if (pages) pages.onScreenChange(next);
+      else setLocalScreen(next);
+    },
+    [pages],
+  );
+  const openIntegrations = useCallback(
+    (focusName?: string) => {
+      showScreen({ kind: "integrations", focusName });
+      setExplorerOpen(false);
+    },
+    [showScreen],
+  );
   const openDataflows = useCallback(() => {
-    setIntegrations(undefined);
-    setDataflows(true);
+    showScreen({ kind: "dataflows" });
     setExplorerOpen(false);
-  }, []);
+  }, [showScreen]);
+  const closeScreen = useCallback(() => showScreen(undefined), [showScreen]);
   const [explorerPinned, setExplorerPinned] = useExplorerPinned();
   const [explorerHovered, setExplorerHovered] = useState(false);
   const [explorerWidth, setExplorerWidth] = useState(EXPLORER_DEFAULT_WIDTH);
+  const shownRunId = selection?.kind === "run" ? selection.runId : undefined;
   useEffect(() => {
-    if (!state.catalog) return;
+    if (workflow) pages?.onShown(workflow, shownRunId);
+  }, [pages, shownRunId, workflow]);
+  useEffect(() => {
+    if (!state.catalog || pages) return;
     if (
       selection &&
       state.catalog.workflows.some((item) => item.workflowId === selection.workflowId)
@@ -64,7 +108,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
     const first = state.catalog.workflows[0];
     if (first) setSelection({ kind: "workflow", workflowId: first.workflowId });
     else if (selection) setSelection(undefined);
-  }, [selection, setSelection, state.catalog]);
+  }, [pages, selection, setSelection, state.catalog]);
 
   const toggleExplorerPin = useCallback(() => {
     setExplorerPinned((pinned) => !pinned);
@@ -86,8 +130,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
       if (next.workflowId !== selection?.workflowId) void selectRun(undefined);
       setSelection(next);
       setHookReturn(undefined);
-      setIntegrations(undefined);
-      setDataflows(false);
+      setLocalScreen(undefined);
       setExplorerOpen(false);
     },
     [selectRun, selection?.workflowId, setSelection],
@@ -95,8 +138,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
   const selectWorkflowRun = useCallback(
     (runId: string | undefined) => {
       if (!workflow) return;
-      setIntegrations(undefined);
-      setDataflows(false);
+      setLocalScreen(undefined);
       setSelection(
         runId
           ? { kind: "run", workflowId: workflow.workflowId, runId }
@@ -104,6 +146,18 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
       );
     },
     [setSelection, workflow],
+  );
+  // From the workflow's page to a new run is a step to come back from; from one followed
+  // run to the next is not.
+  const followWorkflowRun = useCallback(
+    (runId: string) => {
+      if (!workflow) return;
+      setSelection(
+        { kind: "run", workflowId: workflow.workflowId, runId },
+        { replace: selection?.kind === "run" },
+      );
+    },
+    [selection?.kind, setSelection, workflow],
   );
   // A run tree row or a call node's child run: that run's page, in its own flow or machine.
   const openRun = useCallback(
@@ -223,7 +277,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
                     <strong>Integrations</strong>
                   </>
                 )}
-                {dataflows && !integrations && (
+                {dataflows && (
                   <>
                     <i>/</i>
                     <strong>Data flows</strong>
@@ -280,7 +334,7 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
               onHoverEnd={closeExplorerPreview}
               integrationsSelected={integrations !== undefined}
               onOpenIntegrations={openIntegrations}
-              dataflowsSelected={dataflows && !integrations}
+              dataflowsSelected={dataflows}
               onOpenDataflows={api.listDataflows ? openDataflows : undefined}
               hostingLink={presentation.hostingLink}
             />
@@ -299,40 +353,52 @@ export function OperatorUi({ host, navigation }: OperatorUiProps) {
             {integrations && (
               <IntegrationsScreen
                 focusName={integrations.focusName}
-                onClose={closeIntegrations}
+                onClose={closeScreen}
                 className="col-start-3 max-[700px]:col-start-1"
               />
             )}
-            {dataflows && !integrations && (
+            {dataflows && (
               <DataflowsScreen
                 api={api}
                 onOpenRun={openRun}
-                onClose={() => setDataflows(false)}
+                onClose={closeScreen}
                 className="col-start-3 max-[700px]:col-start-1"
               />
             )}
-            {!integrations &&
-              !dataflows &&
-              (workflow || state.catalog.workflows.length === 0) && (
-                <WorkflowWorkspaceSurface
-                  api={api}
-                  state={state}
-                  workflowId={selection?.workflowId}
-                  workflow={workflow}
-                  selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
-                  onSelectRun={selectWorkflowRun}
-                  onOpenRun={openRun}
-                  onOpenWorkflow={openWorkflow}
-                  returnTo={returnTo}
-                  selectRun={selectRun}
-                  startRun={startRun}
-                  cancelRun={cancelRun}
-                  setScheduleEnabled={setScheduleEnabled}
-                  workflowReloadDescription={presentation.workflowReloadDescription}
-                  definitionLabel={presentation.definitionLabel}
-                  className="col-start-3 max-[700px]:col-start-1"
-                />
-              )}
+            {notice && (
+              <section
+                role="status"
+                className="page-notice col-start-3 grid min-h-0 min-w-0 place-content-center gap-2 bg-canvas p-6 text-center max-[700px]:col-start-1"
+              >
+                <h1 className="m-0 text-lg font-semibold tracking-[-0.02em] text-ink">
+                  {notice.title}
+                </h1>
+                <p className="m-0 max-w-[32rem] text-sm text-muted [overflow-wrap:anywhere]">
+                  {notice.description}
+                </p>
+              </section>
+            )}
+            {!screen && !notice && (workflow || state.catalog.workflows.length === 0) && (
+              <WorkflowWorkspaceSurface
+                api={api}
+                state={state}
+                workflowId={selection?.workflowId}
+                workflow={workflow}
+                selectedRunId={selection?.kind === "run" ? selection.runId : undefined}
+                onSelectRun={selectWorkflowRun}
+                onFollowRun={followWorkflowRun}
+                onOpenRun={openRun}
+                onOpenWorkflow={openWorkflow}
+                returnTo={returnTo}
+                selectRun={selectRun}
+                startRun={startRun}
+                cancelRun={cancelRun}
+                setScheduleEnabled={setScheduleEnabled}
+                workflowReloadDescription={presentation.workflowReloadDescription}
+                definitionLabel={presentation.definitionLabel}
+                className="col-start-3 max-[700px]:col-start-1"
+              />
+            )}
           </main>
         </div>
       </div>

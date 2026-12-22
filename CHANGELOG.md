@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added: every page of the local operator's web UI has an address, such as
+  `/projects/shop/flows/price-orders` and `/projects/shop/runs/RUN_ID`. Reload,
+  back and forward keep the page, and a link opens the same run in another
+  browser. An address that names nothing says what was not found instead of
+  opening another flow. `OperatorUi` takes an optional `pages` for a
+  host that gives its pages addresses; without it nothing changes.
 - Changed: when the flows of several projects use built-ins and the integration provider
   tells projects apart, `ava connect NAME` and `ava disconnect NAME` need
   `--project NAME`. Without it they are refused and name the projects; before, they
