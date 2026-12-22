@@ -1,0 +1,273 @@
+/* The project page: the cloud console's tabs, facts and tables. */
+.local-shell .project-page {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+  padding: 8px 24px 24px;
+  background: var(--color-canvas);
+  font-size: 14px;
+}
+
+.local-shell .project-page > * {
+  flex: none;
+}
+
+.local-shell .project-page button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.local-shell .project-page button:focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: 2px;
+}
+
+.local-shell .project-page button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.local-shell .project-tabs {
+  display: flex;
+  height: 40px;
+  gap: 24px;
+  border-bottom: 1px solid var(--shell-line);
+  color: var(--shell-muted);
+}
+
+.local-shell .project-page .project-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+
+.local-shell .project-page .project-tabs button[aria-current] {
+  border-color: var(--shell-accent);
+  color: var(--shell-accent);
+}
+
+.local-shell :is(.project-tabs, .project-flow) svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.local-shell .project-facts {
+  display: grid;
+  margin: 0;
+  border: 1px solid var(--shell-line);
+  background: var(--color-panel);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.local-shell .project-facts > div {
+  padding: 12px 16px;
+}
+
+.local-shell .project-facts > div + div {
+  border-left: 1px solid var(--shell-line);
+}
+
+.local-shell .project-facts dt {
+  color: var(--shell-muted);
+}
+
+.local-shell .project-facts dd {
+  margin: 4px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.local-shell .project-panel {
+  overflow-x: auto;
+  border: 1px solid var(--shell-line);
+  background: var(--color-panel);
+}
+
+.local-shell .project-panel h2 {
+  margin: 0;
+  border-bottom: 1px solid var(--shell-line);
+  padding: 12px 16px;
+}
+
+.local-shell .project-panel > p {
+  margin: 0;
+  padding: 24px 16px;
+  color: var(--shell-muted);
+}
+
+.local-shell .project-panel table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.local-shell .project-panel :is(th, td) {
+  padding: 10px 16px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.local-shell .project-panel th {
+  color: var(--shell-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.local-shell .project-panel tbody tr {
+  border-top: 1px solid var(--color-line);
+}
+
+.local-shell .project-panel tbody tr:hover {
+  background: var(--shell-surface);
+}
+
+.local-shell .project-panel code {
+  color: var(--shell-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.local-shell .project-panel td > span + code {
+  margin-left: 8px;
+}
+
+.local-shell .project-panel td button:not(.project-switch):hover {
+  color: var(--shell-accent);
+}
+
+.local-shell .project-panel td button > * + * {
+  margin-left: 8px;
+}
+
+.local-shell .project-panel [role="alert"] {
+  max-width: 320px;
+  margin: 4px 0 0;
+  color: var(--color-error-ink);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.local-shell .project-flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.local-shell .project-page .project-flow button {
+  font-weight: 500;
+}
+
+.local-shell .project-flow small {
+  display: block;
+  color: var(--shell-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.local-shell .project-flow svg,
+.local-shell .project-quiet {
+  color: var(--shell-muted);
+}
+
+.local-shell .project-triggers {
+  display: flex;
+  gap: 6px;
+}
+
+.local-shell .project-triggers span {
+  border: 1px solid var(--shell-line);
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.local-shell .project-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.local-shell .project-page .project-filters button {
+  height: 28px;
+  border: 1px solid var(--shell-line);
+  padding: 0 10px;
+  background: var(--color-panel);
+  font-size: 12px;
+}
+
+.local-shell .project-page .project-filters button::first-letter {
+  text-transform: uppercase;
+}
+
+.local-shell .project-page .project-filters button[aria-pressed="true"] {
+  border-color: var(--shell-accent);
+  color: var(--shell-accent);
+}
+
+.local-shell .project-filters span {
+  color: var(--shell-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.local-shell .project-page .project-more {
+  width: 100%;
+  border-top: 1px solid var(--color-line);
+  padding: 12px 16px;
+  color: var(--shell-accent);
+}
+
+.local-shell .project-page .project-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.local-shell .project-switch > span {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--shell-line);
+  transition: background 120ms linear;
+}
+
+.local-shell .project-switch > span::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  transition: transform 120ms ease-out;
+}
+
+.local-shell .project-switch[aria-checked="true"] > span {
+  background: var(--shell-accent);
+}
+
+.local-shell .project-switch[aria-checked="true"] > span::after {
+  transform: translateX(12px);
+}
+
+@media (max-width: 700px) {
+  .local-shell .project-page {
+    padding-inline: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .local-shell .project-switch > span,
+  .local-shell .project-switch > span::after {
+    transition: none;
+  }
+}

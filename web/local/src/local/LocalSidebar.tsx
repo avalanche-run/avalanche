@@ -243,7 +243,9 @@ export function LocalSidebar({
   }, [refreshLinks, catalog, account]);
   const projects = useMemo(() => projectTree(catalog.workflows), [catalog]);
   const { collapsed, setOpen } = useCollapsedProjects();
-  const atHome = pageAt(useAddress()).kind === "home";
+  const page = pageAt(useAddress());
+  const atHome = page.kind === "home";
+  const shownProject = page.kind === "project" ? page.project : undefined;
   const open = (address: string) => {
     goTo(address, { replace: false });
     onNavigate();
@@ -308,6 +310,7 @@ export function LocalSidebar({
                   <button
                     type="button"
                     className="shell-project-name"
+                    aria-current={project === shownProject ? "page" : undefined}
                     aria-label={`Open project ${project}`}
                     title={project}
                     onClick={() => {

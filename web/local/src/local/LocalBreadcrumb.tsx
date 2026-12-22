@@ -2,7 +2,7 @@ import type { OperatorUiFrameProps } from "@avalanche-run/operator-ui";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { goTo, projectAddress, projectOf } from "./address";
+import { goTo, pageAt, projectAddress, projectOf, useAddress } from "./address";
 
 interface Crumb {
   key: string;
@@ -12,7 +12,10 @@ interface Crumb {
   onOpen?: () => void;
 }
 
-function crumbsFor({ flow, run, screen, onSelect }: OperatorUiFrameProps): Crumb[] {
+function crumbsFor(
+  { catalog, flow, run, screen, onSelect }: OperatorUiFrameProps,
+  address: string,
+): Crumb[] {
   if (screen)
     return [
       { key: "screen", label: screen.kind === "integrations" ? "Integrations" : "Data flows" },
@@ -22,15 +25,21 @@ function crumbsFor({ flow, run, screen, onSelect }: OperatorUiFrameProps): Crumb
     label: "All projects",
     onOpen: () => goTo("/", { replace: false }),
   };
-  if (!flow) return [projects];
-  const project = projectOf(flow);
+  const projectCrumb = (project: string): Crumb => ({
+    key: "project",
+    label: project,
+    onOpen: () => goTo(projectAddress(project), { replace: false }),
+  });
+  if (!flow) {
+    const page = pageAt(address);
+    return page.kind === "project" &&
+      catalog.workflows.some((item) => item.project === page.project)
+      ? [projects, projectCrumb(page.project)]
+      : [projects];
+  }
   const crumbs: Crumb[] = [
     projects,
-    {
-      key: "project",
-      label: project,
-      onOpen: () => goTo(projectAddress(project), { replace: false }),
-    },
+    projectCrumb(projectOf(flow)),
     {
       key: "flow",
       label: flow.displayName,
@@ -49,12 +58,12 @@ function crumbsFor({ flow, run, screen, onSelect }: OperatorUiFrameProps): Crumb
 
 /** All projects / project / flow / run, as in the cloud console. */
 export function LocalBreadcrumb(props: OperatorUiFrameProps) {
-  const crumbs = crumbsFor(props);
+  const crumbs = crumbsFor(props, useAddress());
   return (
     <nav className="breadcrumb shell-breadcrumb" aria-label="Location">
       <ol>
         {crumbs.map(({ key, label, title, onOpen }, index) => {
-          const current = index === crumbs.length - 1 && (props.flow || props.screen);
+          const current = index === crumbs.length - 1 && key !== "projects";
           return (
             <li key={key}>
               {index > 0 && <ChevronRight aria-hidden="true" />}

@@ -413,7 +413,7 @@
   line-height: 12px;
 }
 
-.local-shell .shell-tree .shell-flow > button[aria-current] {
+.local-shell .shell-tree :is(.shell-project-name, .shell-flow > button)[aria-current] {
   color: var(--shell-accent);
 }
 

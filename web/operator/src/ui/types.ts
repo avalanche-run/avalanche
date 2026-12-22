@@ -28,10 +28,23 @@ export type OperatorUiScreen =
   /** `focusName` is the integration to bring into view with its connect form open. */
   { kind: "integrations"; focusName?: string } | { kind: "dataflows" };
 
-/** What an address shows: a screen, else a selection, else a notice that it names no page. */
+/** What a page the host draws itself gets: what the operator serves now, and its controls. */
+export interface OperatorUiHostPageProps {
+  catalog: CatalogSnapshotMsg;
+  runs: Readonly<Record<string, RunSummaryMsg>>;
+  onSelect: (selection: OperatorUiSelection) => void;
+  /** Keeps the schedule's stored input. The next catalog carries the change. */
+  setScheduleEnabled: (workflowId: string, enabled: boolean) => Promise<void>;
+}
+
+/**
+ * What an address shows: a screen, a selection, a page the host draws itself, or a
+ * notice that it names no page.
+ */
 export interface OperatorUiPage {
   screen?: OperatorUiScreen;
   selection?: OperatorUiSelection;
+  render?: (props: OperatorUiHostPageProps) => ReactNode;
   notice?: { title: string; description: string };
 }
 

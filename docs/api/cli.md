@@ -174,12 +174,15 @@ send its link to someone who can reach the operator:
 
 | Address | Page |
 | --- | --- |
+| `/projects/PROJECT` | A project: its flows. |
+| `/projects/PROJECT?tab=runs` | The project's runs. `&status=failed` keeps the runs with one status. |
+| `/projects/PROJECT?tab=schedules` | The project's cron schedules, each with its switch. |
 | `/projects/PROJECT/flows/FLOW` | A flow, by its name: `price-orders`. |
 | `/projects/PROJECT/runs/RUN_ID` | A run. |
 | `/integrations` | The integrations the flows declare. |
 | `/dataflows` | The data flows. |
 
-`/` and `/projects/PROJECT` open the first flow.
+`/` opens the first flow.
 
 ## `ava run FLOW [options]`
 

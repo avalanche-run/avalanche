@@ -1,14 +1,30 @@
 import type { FlowInfoMsg, OperatorUiScreen } from "@avalanche-run/operator-ui";
 import { useSyncExternalStore } from "react";
 
+/** The console's names for the tabs this UI has; Overview is `flows`. */
+export const PROJECT_TABS = ["flows", "runs", "schedules"] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
+
+/** What the project page shows. `status` filters the runs. */
+export interface ProjectView {
+  tab: ProjectTab;
+  status?: string;
+}
+
 /** The page an address names, before the catalog says whether it exists. */
 export type Page =
   | { kind: "home" }
-  | { kind: "project"; project: string }
+  | ({ kind: "project"; project: string } & ProjectView)
   | { kind: "flow"; project: string; flowName: string }
   | { kind: "run"; project: string; runId: string }
   | { kind: "screen"; screen: OperatorUiScreen }
   | { kind: "unknown" };
+
+function projectView(query: URLSearchParams): ProjectView {
+  // An unknown tab opens Overview, as in the console.
+  const tab = PROJECT_TABS.find((item) => item === query.get("tab")) ?? "flows";
+  return { tab, status: (tab === "runs" && query.get("status")) || undefined };
+}
 
 function decodeSegment(segment: string): string {
   try {
@@ -34,7 +50,8 @@ export function pageAt(address: string): Page {
   if (area === "dataflows" && segments.length === 1)
     return { kind: "screen", screen: { kind: "dataflows" } };
   if (area === "projects" && project !== undefined) {
-    if (segments.length === 2) return { kind: "project", project };
+    if (segments.length === 2)
+      return { kind: "project", project, ...projectView(url.searchParams) };
     if (segments.length === 4 && section === "flows")
       return { kind: "flow", project, flowName: name };
     if (segments.length === 4 && section === "runs")
@@ -50,8 +67,12 @@ export function projectOf(flow: FlowInfoMsg): string {
   return flow.project;
 }
 
-export function projectAddress(project: string): string {
-  return `/projects/${encodeURIComponent(project)}`;
+export function projectAddress(project: string, view: ProjectView = { tab: "flows" }): string {
+  const query = new URLSearchParams();
+  if (view.tab !== "flows") query.set("tab", view.tab);
+  if (view.status !== undefined) query.set("status", view.status);
+  const search = query.toString();
+  return `/projects/${encodeURIComponent(project)}${search && `?${search}`}`;
 }
 
 export function flowAddress(project: string, flowName: string): string {

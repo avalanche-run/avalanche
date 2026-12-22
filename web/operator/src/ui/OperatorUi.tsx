@@ -72,6 +72,9 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
   const integrations = screen?.kind === "integrations" ? screen : undefined;
   const dataflows = screen?.kind === "dataflows";
   const notice = page?.notice;
+  const renderPage = page?.render;
+  // Something else takes the workspace's place.
+  const replaced = Boolean(screen || notice || renderPage);
   const showScreen = useCallback(
     (next: OperatorUiScreen | undefined) => {
       if (pages) pages.onScreenChange(next);
@@ -248,6 +251,12 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
           className={paneClass}
         />
       )}
+      {renderPage?.({
+        catalog: state.catalog,
+        runs: state.runs,
+        onSelect: select,
+        setScheduleEnabled,
+      })}
       {notice && (
         <section
           role="status"
@@ -261,7 +270,7 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
           </p>
         </section>
       )}
-      {!screen && !notice && (workflow || state.catalog.workflows.length === 0) && (
+      {!replaced && (workflow || state.catalog.workflows.length === 0) && (
         <WorkflowWorkspaceSurface
           api={api}
           state={state}

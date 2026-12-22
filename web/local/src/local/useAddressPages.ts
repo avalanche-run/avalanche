@@ -4,7 +4,7 @@ import type {
   OperatorUiPage,
   OperatorUiPages,
 } from "@avalanche-run/operator-ui";
-import { useMemo, useRef } from "react";
+import { createElement, useEffect, useMemo, useRef } from "react";
 
 import {
   flowAddress,
@@ -16,6 +16,7 @@ import {
   useAddress,
   type Page,
 } from "./address";
+import { ProjectPage } from "./ProjectPage";
 
 /** The address of a flow's page, or of one of its runs. */
 function addressOf(flow: FlowInfoMsg, runId: string | undefined): string {
@@ -44,28 +45,31 @@ function runPage(
       );
 }
 
-function flowPage(
-  page: Extract<Page, { kind: "home" | "project" | "flow" }>,
+/** The projects list does not exist yet: the first flow stands in. */
+function homePage(catalog: CatalogSnapshotMsg): OperatorUiPage {
+  const flow = catalog.workflows.at(0);
+  if (flow) return { selection: { kind: "workflow", workflowId: flow.workflowId } };
+  return {
+    notice: {
+      title: "No flows yet",
+      description: "Flows appear here as the operator finds them in your projects.",
+    },
+  };
+}
+
+function projectPage(
+  page: Extract<Page, { kind: "project" | "flow" }>,
   catalog: CatalogSnapshotMsg,
 ): OperatorUiPage {
-  const flows =
-    page.kind === "home"
-      ? catalog.workflows
-      : catalog.workflows.filter((flow) => flow.project === page.project);
-  if (page.kind !== "home" && flows.length === 0)
+  const flows = catalog.workflows.filter((flow) => flow.project === page.project);
+  if (flows.length === 0)
     return notFound("Project", `This operator serves no project named ${page.project}.`);
-  // The projects list and the project page do not exist yet: their first flow stands in.
-  const flow =
-    page.kind === "flow" ? flows.find((item) => item.flowName === page.flowName) : flows.at(0);
-  if (flow) return { selection: { kind: "workflow", workflowId: flow.workflowId } };
-  return page.kind === "flow"
-    ? notFound("Flow", `Project ${page.project} has no flow named ${page.flowName}.`)
-    : {
-        notice: {
-          title: "No flows yet",
-          description: "Flows appear here as the operator finds them in your projects.",
-        },
-      };
+  if (page.kind === "project")
+    return { render: (props) => createElement(ProjectPage, { ...props, ...page, flows }) };
+  const flow = flows.find((item) => item.flowName === page.flowName);
+  return flow
+    ? { selection: { kind: "workflow", workflowId: flow.workflowId } }
+    : notFound("Flow", `Project ${page.project} has no flow named ${page.flowName}.`);
 }
 
 /** Keeps the page in the address, so reload, back, forward and a shared link work. */
@@ -75,6 +79,9 @@ export function useAddressPages(): OperatorUiPages {
   const openedRuns = useRef(new Map<string, string>());
   // Closing a screen returns to the page it was opened from.
   const lastPage = useRef("/");
+  useEffect(() => {
+    if (pageAt(address).kind === "project") lastPage.current = address;
+  }, [address]);
   return useMemo(() => {
     const page = pageAt(address);
     return {
@@ -82,7 +89,8 @@ export function useAddressPages(): OperatorUiPages {
         if (page.kind === "screen") return { screen: page.screen };
         if (page.kind === "unknown")
           return notFound("Page", "This address names no page. Pick a flow in the sidebar.");
-        if (page.kind !== "run") return flowPage(page, catalog);
+        if (page.kind === "home") return homePage(catalog);
+        if (page.kind !== "run") return projectPage(page, catalog);
         const workflowId = runs[page.runId]?.workflowId ?? openedRuns.current.get(page.runId);
         return runPage(page.runId, workflowId, catalog);
       },

@@ -82,12 +82,18 @@ export { ReloadIssues } from "./ReloadIssues";
 export { useExplorerPinned } from "./useExplorerPinned";
 export { useIntegrationsView } from "./integrationsView";
 export { WorkspaceDivider } from "./WorkspaceDivider";
+// Pieces of the run list and the schedule control, for a page a host draws itself.
+export { RunStatus } from "./RunStatusBadge";
+export { compareNewestRun } from "./RunListPanel";
+export { formatElapsedSeconds } from "./elapsedDuration";
+export { describeCron } from "./cron";
 export type {
   OperatorUiHost,
   OperatorUiNavigation,
   OperatorUiFrameProps,
   OperatorUiPage,
   OperatorUiPages,
+  OperatorUiHostPageProps,
   OperatorUiPresentation,
   OperatorUiProps,
   OperatorUiScreen,

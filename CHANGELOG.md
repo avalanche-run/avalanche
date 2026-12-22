@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added: each project has a page in the local operator's web UI, with the cloud
+  console's tabs. Overview lists its flows with their triggers and newest runs, Runs
+  lists its runs with a status filter, and Schedules switches each cron schedule on
+  and off. For hosts of `OperatorUi`, an address can show a page the host draws
+  itself, through `render`.
 - Added: once connected to a cloud account, the local operator's Integrations page
   also lists the integrations its provider offers and no flow declares, and connects
   them. A step still gets an integration only by declaring it. `ListIntegrations`
