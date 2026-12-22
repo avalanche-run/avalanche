@@ -68,7 +68,7 @@ export function errorMessage(code: string, step?: string,
                              file?: string, seconds?: number): string {
   let template: string = Object.hasOwn(ERROR_TEMPLATES, code)
     ? ERROR_TEMPLATES[code as keyof typeof ERROR_TEMPLATES] : ERROR_TEMPLATES.unknown;
-  const typed = errorType
+  const typed = errorType !== undefined
     && /^[A-Za-z_][A-Za-z0-9_.]{0,63}$/.exec(errorType)?.[0] === errorType;
   if (code === "flow_load_failed" && typed) template = ERROR_TEMPLATES.flow_load_failed_type;
   else if (code === "node_failed") {
