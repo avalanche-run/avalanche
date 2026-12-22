@@ -88,6 +88,7 @@ from avalanche.integrations.providers import (
     named_integration_provider,
 )
 from avalanche.local_waits import WaitRefusalError
+from avalanche.local_workspaces import LocalWorkspaceStore
 from avalanche.mapping import MapSpec, NodesExpanded
 from avalanche.policies import MAX_GENERATION, NonRetryableError, is_failure_code
 from avalanche.references import read_stored_trees
@@ -4029,7 +4030,9 @@ class Operator:
         self._table_cleanup_thread.start()
 
     def _table_cleanup_loop(self) -> None:
-        """Sweep replaced table files now and every ten minutes until close.
+        """Sweep replaced table files and deleted workspaces' files until close.
+
+        Runs now and every ten minutes.
 
         A failed sweep is logged and the next one retries: every sweep decides from
         the catalog rows alone, so nothing is lost by skipping one.
@@ -4045,6 +4048,12 @@ class Operator:
                     )
             except Exception:
                 logger.exception("Table cleanup sweep failed; the next sweep retries")
+            try:
+                removed = LocalWorkspaceStore().sweep(time.time())
+                if removed:
+                    logger.info("Workspace cleanup deleted %d unused files", removed)
+            except Exception:
+                logger.exception("Workspace cleanup sweep failed; the next sweep retries")
             if self._table_cleanup_stop.wait(_TABLE_CLEANUP_INTERVAL_SECONDS):
                 return
 

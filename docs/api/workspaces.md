@@ -112,7 +112,7 @@ call, on any machine and Python version.
 
 | Error | `code` | When |
 | --- | --- | --- |
-| `ava.WorkspaceNotFound` | `workspace_not_found` | The workspace, or the pinned version, does not exist and `create` is not set. |
+| `ava.WorkspaceNotFound` | `workspace_not_found` | The workspace, or the pinned version, does not exist and `create` is not set, or the workspace was deleted while the step ran. |
 | `ava.WorkspaceConflictError` | `workspace_conflict` | Publishing would overwrite a concurrent change to the same path. |
 | `ava.WorkspaceContendedError` | `workspace_contended` | Too many concurrent writers: the publish lost every retry. |
 
@@ -123,9 +123,33 @@ a field nested inside one. Declaring it raises `TypeError` when the step or
 input is defined. `ava.Workspace()` raises `TypeError`: the run's own files are
 `ava.Directory()`.
 
+## List and delete by prefix
+
+Names that share a prefix are listed and deleted together:
+
+```bash
+ava workspaces list --prefix customer-
+ava workspaces delete --prefix customer-   # shows the names, then asks
+ava workspaces delete customer-acme        # one workspace
+```
+
+- A delete removes the workspace with every version and cannot be undone. It
+  shows what it will delete and asks first. `--yes` skips the question; without a
+  terminal, `--yes` is required.
+- The name is free at once: loading it with `create=True` starts a new, empty
+  workspace at version 0.
+- A step that loaded the workspace before the delete cannot save into it. The
+  attempt fails with `workspace_not_found` and publishes nothing, even if the
+  name was created again since. A retry loads the name again.
+- The operator's REST API has `GET /api/v1/workspaces?prefix=`,
+  `DELETE /api/v1/workspaces/{slug}` and `POST /api/v1/workspace-deletions` with
+  `{"prefix": "customer-"}`. The last one only lists the matching names unless
+  the body also has `"confirm": true`.
+- The operator frees the disk space of deleted files about an hour later.
+
 ## Inspecting workspaces
 
-Locally, `ava workspaces list|create|versions|files|download` reads the
+Locally, `ava workspaces list|create|versions|files|download|delete` uses the
 operator's store, `workspaces/workspaces/` beside its state database. On Delta,
 use `delta workspaces` with the same subcommands, the `workspace_*` MCP tools,
 or the console's Workspaces page.

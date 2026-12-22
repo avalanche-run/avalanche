@@ -5,6 +5,10 @@
 - Added: `ava.workspace_slug(*parts, prefix=...)` turns a key, such as an email or a
   customer id, into a valid workspace name for `ava.Workspace.load`. Keys that differ
   get different names. See [the guide](docs/api/workspaces.md#avaworkspace_slug).
+- Added: `ava workspaces delete NAME` and `ava workspaces delete --prefix PREFIX`
+  delete workspaces with every version, after showing them and asking.
+  `ava workspaces list --prefix PREFIX` lists the matching ones. The operator's REST
+  API does the same. See [the guide](docs/api/workspaces.md#list-and-delete-by-prefix).
 - Changed: `ava init` installs the Avalanche skill in `.agents/skills/avalanche`,
   which Codex and other coding agents read, instead of `.agent/skills/avalanche`. It
   also makes `.claude/skills/avalanche` a relative link to it, for Claude Code. Where

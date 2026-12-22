@@ -9,6 +9,11 @@ written before the rename (``named/``) are not read:
   key is the compare-and-swap that publishes a version.
 - ``mounts/<token>/``: one private copy per step attempt, removed afterwards.
 
+Deleting a workspace removes its rows at once. Its file contents may be shared, so
+:meth:`LocalWorkspaceStore.sweep` (the operator, every ten minutes) removes the
+unused ones later. A workspace is identified by its slug and creation time: a step
+that loaded a workspace deleted since cannot publish into a new one of that name.
+
 Each attempt gets a private copy of the version it loads (APFS ``clonefile``
 where available, a plain copy otherwise). When the step succeeds and changed
 the copy, the host publishes the next version; if another run published first,
@@ -25,6 +30,7 @@ import shutil
 import sqlite3
 import stat
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
@@ -66,7 +72,12 @@ CREATE TABLE IF NOT EXISTS workspace_versions (
     size_bytes INTEGER NOT NULL,
     PRIMARY KEY (slug, version)
 );
+CREATE TABLE IF NOT EXISTS workspace_deletions (
+    deleted_at REAL NOT NULL
+);
 """
+_BLOB_GRACE_SECONDS = 3600
+"""A blob written this recently may belong to a publish that has no row yet."""
 
 
 @dataclass(frozen=True)
@@ -141,20 +152,32 @@ class LocalWorkspaceStore:
 
     # --- Reads -----------------------------------------------------------------
 
-    def list_workspaces(self) -> list[WorkspaceRecord]:
+    def list_workspaces(self, prefix: str = "") -> list[WorkspaceRecord]:
+        """The workspaces whose slug starts with ``prefix``, in slug order."""
         with self._connect() as db:
             rows = db.execute(
                 "SELECT w.slug, w.created_at, MAX(v.version) FROM workspaces w "
                 "JOIN workspace_versions v ON v.slug = w.slug "
-                "GROUP BY w.slug ORDER BY w.slug"
+                "WHERE substr(w.slug, 1, ?) = ? GROUP BY w.slug ORDER BY w.slug",
+                (len(prefix), prefix),
             ).fetchall()
         return [WorkspaceRecord(slug, created, head) for slug, created, head in rows]
 
+    def find(self, slug: str) -> WorkspaceRecord | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT w.slug, w.created_at, MAX(v.version) FROM workspaces w "
+                "JOIN workspace_versions v ON v.slug = w.slug "
+                "WHERE w.slug = ? GROUP BY w.slug",
+                (validate_slug(slug),),
+            ).fetchone()
+        return None if row is None else WorkspaceRecord(*row)
+
     def get(self, slug: str) -> WorkspaceRecord:
-        for record in self.list_workspaces():
-            if record.slug == validate_slug(slug):
-                return record
-        raise WorkspaceNotFound(f"workspace_not_found: {slug!r}")
+        record = self.find(slug)
+        if record is None:
+            raise WorkspaceNotFound(f"workspace_not_found: {slug!r}")
+        return record
 
     def head(self, slug: str) -> int | None:
         with self._connect() as db:
@@ -218,6 +241,50 @@ class LocalWorkspaceStore:
                 (slug, _now(), json.dumps(created_by)),
             )
 
+    def delete(self, workspaces: list[WorkspaceRecord]) -> list[str]:
+        """Delete these workspaces with every version; return the slugs deleted.
+
+        One deleted already, or deleted and created again since it was read, is left.
+        """
+        deleted: list[str] = []
+        with self._connect() as db:
+            for record in workspaces:
+                if db.execute(
+                    "DELETE FROM workspaces WHERE slug = ? AND created_at = ?",
+                    (record.slug, record.created_at),
+                ).rowcount:
+                    db.execute("DELETE FROM workspace_versions WHERE slug = ?", (record.slug,))
+                    deleted.append(record.slug)
+            if deleted:
+                db.execute("INSERT INTO workspace_deletions VALUES (?)", (time.time(),))
+        return deleted
+
+    def sweep(self, now: float) -> int:
+        """Remove file contents no version uses any more; return how many.
+
+        Does nothing until a deletion is older than the grace period, so a store with
+        no deletions costs one query.
+        """
+        due = now - _BLOB_GRACE_SECONDS
+        with self._connect() as db:
+            if not db.execute(
+                "SELECT 1 FROM workspace_deletions WHERE deleted_at <= ? LIMIT 1", (due,)
+            ).fetchone():
+                return 0
+            used = {
+                entry[0]
+                for (files,) in db.execute("SELECT files FROM workspace_versions")
+                for entry in json.loads(files).values()
+            }
+        removed = 0
+        for blob in self.objects.iterdir():
+            if blob.name not in used and blob.stat().st_mtime <= due:
+                blob.unlink()
+                removed += 1
+        with self._connect() as db:
+            db.execute("DELETE FROM workspace_deletions WHERE deleted_at <= ?", (due,))
+        return removed
+
     def put_blob(self, source: Path) -> tuple[str, int]:
         digest = hashlib.sha256()
         size = 0
@@ -227,9 +294,12 @@ class LocalWorkspaceStore:
                 size += len(chunk)
         sha = digest.hexdigest()
         target = self.objects / sha
-        if not target.exists():
+        try:
+            os.utime(target)  # in use again: a sweep keeps it until its version row exists
+        except FileNotFoundError:
             draft = self.objects / f".{uuid4().hex}.tmp"
             _clone(source, draft)
+            os.utime(draft)  # a clone keeps the source's time
             os.chmod(draft, 0o444)
             os.replace(draft, target)
         return sha, size
@@ -240,9 +310,13 @@ class LocalWorkspaceStore:
         base_version: int,
         ours: dict[str, StoredFile],
         *,
+        created_at: str,
         created_by: dict[str, str],
     ) -> int:
         """Publish ``ours`` (edited from ``base_version``) as the next version.
+
+        ``created_at`` names the workspace that was loaded: if it was deleted since,
+        even if created again, this raises :class:`WorkspaceNotFound`.
 
         Merges with concurrent versions using Delta's per-path rules; raises
         :class:`WorkspaceConflictError` or :class:`WorkspaceContendedError`.
@@ -253,8 +327,7 @@ class LocalWorkspaceStore:
             try:
                 with self._connect() as db:
                     db.execute(
-                        "INSERT INTO workspace_versions "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO workspace_versions VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             slug,
                             parent + 1,
@@ -272,10 +345,18 @@ class LocalWorkspaceStore:
                             sum(f.size_bytes for f in candidate.values()),
                         ),
                     )
+                    # In the insert's transaction, which this refusal rolls back.
+                    if not db.execute(
+                        "SELECT 1 FROM workspaces WHERE slug = ? AND created_at = ?",
+                        (slug, created_at),
+                    ).fetchone():
+                        raise WorkspaceNotFound(_deleted(slug))
                 return parent + 1
             except sqlite3.IntegrityError:
-                head = self.head(slug)
-                assert head is not None and head > parent
+                current = self.find(slug)
+                if current is None or current.created_at != created_at:
+                    raise WorkspaceNotFound(_deleted(slug)) from None
+                head = current.head_version
                 theirs = self.files(slug, head)
                 sizes = {f.sha256: f.size_bytes for f in (*theirs.values(), *ours.values())}
                 result = merge_path_maps(_states(base), _states(ours), _states(theirs))
@@ -312,6 +393,10 @@ class LocalWorkspaceStore:
             for folder, _, _ in os.walk(target):
                 os.chmod(folder, 0o555)
         return written
+
+
+def _deleted(slug: str) -> str:
+    return f"workspace_not_found: {slug!r} was deleted while the step ran"
 
 
 def _states(files: dict[str, StoredFile]) -> dict[str, FileState]:
@@ -352,7 +437,8 @@ class _Mount:
     handle: Workspace
     folder: Path
     loaded: dict[str, tuple[int, int, StoredFile]]
-    create: bool
+    created_at: str | None
+    """When the loaded workspace was created; ``None`` if this step creates it."""
 
 
 @dataclass
@@ -369,7 +455,8 @@ class LocalWorkspaceAttempt:
             return self.mounts[key].handle
         if self.store is None:
             self.store = LocalWorkspaceStore()
-        head = self.store.head(slug)
+        record = self.store.find(slug)
+        head = None if record is None else record.head_version
         if head is None and not create:
             raise WorkspaceNotFound(
                 f"workspace_not_found: {slug!r} (create it with `ava workspaces create "
@@ -387,7 +474,8 @@ class LocalWorkspaceAttempt:
             else {}
         )
         handle = Workspace.bound(slug, loaded_version, folder, read_only=read_only)
-        self.mounts[key] = _Mount(handle, folder, loaded, create)
+        created_at = None if record is None else record.created_at
+        self.mounts[key] = _Mount(handle, folder, loaded, created_at)
         return handle
 
     def commit(self) -> list[tuple[str, int]]:
@@ -402,10 +490,16 @@ class LocalWorkspaceAttempt:
             if ours == {path: entry for path, (_, _, entry) in mount.loaded.items()}:
                 continue
             slug = mount.handle.slug
-            if mount.create:
+            created_at = mount.created_at
+            if created_at is None:
                 self.store.create(slug, created_by=self.created_by, exist_ok=True)
+                created_at = self.store.get(slug).created_at
             version = self.store.publish(
-                slug, mount.handle.version, ours, created_by=self.created_by
+                slug,
+                mount.handle.version,
+                ours,
+                created_at=created_at,
+                created_by=self.created_by,
             )
             published.append((slug, version))
         return published

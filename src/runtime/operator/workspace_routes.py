@@ -1,9 +1,9 @@
-"""Read routes for workspace files kept by this operator's workspace store.
+"""Routes for the workspaces kept by this operator's workspace store.
 
-Workspaces: list workspaces, versions, files at a version, and one file's
-bytes. Run directories: the files of a run's directory folder and one file's
-bytes. Field names follow the hosted workspace contract; a local operator
-serves bytes directly instead of a signed link.
+Workspaces: list workspaces, versions, files at a version, one file's bytes,
+and delete workspaces by name or prefix. Run directories: the files of a run's
+directory folder and one file's bytes. Field names follow the hosted workspace
+contract; a local operator serves bytes directly instead of a signed link.
 """
 
 from __future__ import annotations
@@ -17,12 +17,12 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from avalanche.directory import safe_relative_path
 from avalanche.local_workspaces import LocalWorkspaceStore
 from avalanche.references import RUN_DIRECTORY_FOLDER, local_workspace_root, store_token
-from avalanche.workspace import WorkspaceNotFound, validate_slug
+from avalanche.workspace import SLUG_PATTERN, WorkspaceNotFound, validate_slug
 
 
 class WorkspaceFile(BaseModel):
@@ -54,6 +54,20 @@ class WorkspaceVersionItem(BaseModel):
 class WorkspaceList(BaseModel):
     object: str = "workspace_list"
     workspaces: list[WorkspaceItem]
+    next_cursor: str | None = None
+
+
+class WorkspaceDeletionRequest(BaseModel):
+    prefix: str = Field(pattern=SLUG_PATTERN.pattern)
+    confirm: bool = False
+
+
+class WorkspaceDeletion(BaseModel):
+    """The workspaces starting with the prefix; deleted only when ``confirmed``."""
+
+    object: str = "workspace_deletion"
+    confirmed: bool
+    slugs: list[str]
     next_cursor: str | None = None
 
 
@@ -98,22 +112,35 @@ def create_workspace_router() -> APIRouter:
     router = APIRouter()
 
     @router.get("/v1/workspaces", summary="List workspaces")
-    def list_workspaces() -> WorkspaceList:
+    def list_workspaces(
+        prefix: Annotated[str, Query(max_length=64)] = "",
+    ) -> WorkspaceList:
         return WorkspaceList(
             workspaces=[
-                WorkspaceItem(
-                    slug=w.slug, head_version=w.head_version, created_at=w.created_at
-                )
-                for w in _store().list_workspaces()
+                WorkspaceItem(slug=w.slug, head_version=w.head_version, created_at=w.created_at)
+                for w in _store().list_workspaces(prefix)
             ]
         )
 
     @router.get("/v1/workspaces/{slug}", summary="Get a workspace")
     def get_workspace(slug: str) -> WorkspaceItem:
         w = _store().get(validate_slug(slug))
-        return WorkspaceItem(
-            slug=w.slug, head_version=w.head_version, created_at=w.created_at
-        )
+        return WorkspaceItem(slug=w.slug, head_version=w.head_version, created_at=w.created_at)
+
+    @router.delete("/v1/workspaces/{slug}", status_code=204, summary="Delete a workspace")
+    def delete_workspace(slug: str) -> None:
+        store = _store()
+        store.delete([store.get(validate_slug(slug))])
+
+    @router.post(
+        "/v1/workspace-deletions",
+        summary="Show, or with confirm delete, the workspaces starting with a prefix",
+    )
+    def delete_workspaces(request: WorkspaceDeletionRequest) -> WorkspaceDeletion:
+        store = _store()
+        found = store.list_workspaces(request.prefix)
+        slugs = store.delete(found) if request.confirm else [w.slug for w in found]
+        return WorkspaceDeletion(confirmed=request.confirm, slugs=slugs)
 
     @router.get("/v1/workspaces/{slug}/versions", summary="List a workspace's versions")
     def list_versions(slug: str) -> WorkspaceVersionList:
