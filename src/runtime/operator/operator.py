@@ -247,7 +247,7 @@ from .run_processes import (
 from .run_topology import expand_run
 from .run_worker import run_worker
 from .schedule_moves import move_stored_schedules, stored_schedule_info
-from .source import is_watch_path_included, resolve_live_source, resolve_watch_roots
+from .source import is_watch_path_included, resolve_live_source
 from .state import DEFAULT_STATE_DB, OperatorStateStore, StateDbPath, StateStoreError
 from .state.agent_events import RunAgentEventsTable
 from .state.classifier_events import RunClassifierEventsTable
@@ -691,8 +691,12 @@ class Operator:
         max_run_detail_bytes: int = MAX_RUN_DETAIL_BYTES,
         machine_dev: bool = False,
         follow_up_backoff_seconds: float = 60.0,
+        launch_folder: Path | None = None,
     ) -> None:
         """Create an operator with local execution in spawned coordinators.
+
+        Without ``workflow_paths``, ``launch_folder`` starts the projects below it, which
+        may be none yet, and follows those added, changed or removed while it runs.
 
         ``state_db`` is the SQLite state database file, or ``":memory:"`` for a
         throwaway one. The operator opens and locks it before discovery and
@@ -756,6 +760,8 @@ class Operator:
         self._prepare_timeout = prepare_timeout
         self._registry = WorkflowRegistry(discovery_timeout=discovery_timeout)
         self._workflow_paths = workflow_paths or []
+        # Without paths, start the projects in this folder, now and as they appear.
+        self._launch_folder = None if launch_folder is None else launch_folder.resolve()
         self._webhooks = WebhookServer(
             self, webhook_port, RequestHosts(allow_hosts, requests="webhook requests")
         )
@@ -777,6 +783,11 @@ class Operator:
             initial_view = None
             if self._workflow_paths:
                 initial_view = self._registry.scan(self._workflow_paths, validate=routes_for)
+            elif self._launch_folder is not None:
+                initial_view = self._registry.scan_launch_folder(
+                    self._launch_folder, validate=routes_for
+                )
+            if initial_view is not None:
                 # Existing machines must remain inspectable when their source no
                 # longer imports. Keep diagnostics visible; unrelated discovery
                 # failures retain the normal strict startup contract.
@@ -789,10 +800,11 @@ class Operator:
                         continue
                     relative_file = record.machine.rsplit("::", 1)[0]
                     for root in roots:
-                        prefix = root.alias + "/" if len(roots) > 1 else ""
-                        if relative_file.startswith(prefix):
+                        if relative_file.startswith(root.id_prefix):
                             repairable_paths.add(
-                                (root.path / relative_file.removeprefix(prefix)).resolve()
+                                (
+                                    root.path / relative_file.removeprefix(root.id_prefix)
+                                ).resolve()
                             )
                 raise_for_discovery_diagnostics(
                     tuple(
@@ -947,9 +959,9 @@ class Operator:
                 )
             )
             self._drain_dataflow_triggers()  # commits that landed while it was stopped
-            if watch and self._workflow_paths:
+            if watch and initial_view is not None:
                 self._start_watcher()
-            if schedule and self._workflow_paths:
+            if schedule and initial_view is not None:
                 self._scheduler.start()
         except BaseException as failure:
             with shutdown_cleanup():
@@ -978,7 +990,7 @@ class Operator:
         """
         path = self._state_store.path
         roots = self._registry.configured_roots
-        if path is None or not roots:
+        if path is None or not (roots or self._launch_folder):
             return
         # The folder the default database belongs to; another place says nothing.
         default = path.parts[-len(DEFAULT_STATE_DB.parts) :] == DEFAULT_STATE_DB.parts
@@ -3839,28 +3851,11 @@ class Operator:
             raise failure
 
     def _watch_loop(self) -> None:
-        from watchfiles import watch
-
         try:
-            locators = tuple(descriptor.locator for descriptor in self._registry.descriptors())
-            source_roots = resolve_watch_roots(self._registry.configured_roots, locators)
-            watch_dirs = tuple(str(path) for path in source_roots)
-            state_paths = self._state_paths()
-            logger.info("Workflow watcher started: roots=%s", watch_dirs)
-            for changes in watch(
-                *watch_dirs,
-                stop_event=self._watcher_stop,
-                watch_filter=lambda _, path: (
-                    is_watch_path_included(path, source_roots)
-                    and not _is_within(Path(path).resolve(), state_paths)
-                ),
-                rust_timeout=50,
-                yield_on_timeout=True,
-            ):
+            for changed_files in self._source_changes():
                 self._watcher_ready.set()
-                if not changes:
+                if not changed_files or not self._registry.follows(changed_files):
                     continue
-                changed_files = tuple(sorted(path for _, path in changes))
                 try:
                     self._refresh_workflows(changed_files)
                 except WorkflowDiscoveryError as exc:
@@ -3876,6 +3871,44 @@ class Operator:
         finally:
             self._watcher_ready.set()
             logger.info("Workflow watcher stopped")
+
+    def _source_changes(self) -> Iterator[tuple[str, ...]]:
+        """Watch the live source; an empty tuple means nothing changed for a moment."""
+        from watchfiles import watch
+
+        from .launch_folder import watch_launch_folder
+
+        source_roots = (
+            self._registry.source_roots()
+            if self._launch_folder is None
+            else (self._launch_folder,)
+        )
+        state_paths = self._state_paths()
+
+        def keep(path: str) -> bool:
+            return is_watch_path_included(path, source_roots) and not _is_within(
+                Path(path).resolve(), state_paths
+            )
+
+        logger.info("Workflow watcher started: roots=%s", tuple(map(str, source_roots)))
+        if self._launch_folder is not None:
+            # It compares what changed while it began, so nobody has to wait for that.
+            self._watcher_ready.set()
+            yield from watch_launch_folder(
+                self._launch_folder,
+                self._registry.source_roots,
+                stop_event=self._watcher_stop,
+                keep=keep,
+            )
+            return
+        for changes in watch(
+            *source_roots,
+            stop_event=self._watcher_stop,
+            watch_filter=lambda _, path: keep(path),
+            rust_timeout=50,
+            yield_on_timeout=True,
+        ):
+            yield tuple(sorted(path for _, path in changes))
 
     def _state_paths(self) -> tuple[Path, ...]:
         """The state database files and the folders beside it, which the operator

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import warnings
+from collections.abc import Iterable
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from io import StringIO
@@ -39,7 +40,14 @@ from .models import (
     WorkflowLocator,
     node_display_name,
 )
-from .project_roots import PROJECT_FILE_NAME, ScanProject, project_for, projects_under
+from .project_roots import (
+    PROJECT_FILE_NAME,
+    FileProject,
+    ScanProject,
+    launch_folder_projects,
+    project_for,
+    projects_under,
+)
 from .source_policy import is_excluded_directory, is_path_in_excluded_directory
 from .windows_job import WindowsJob, assign_process, close_job, create_kill_on_close_job
 from .workflow_metadata import (
@@ -64,6 +72,8 @@ class ConfiguredRoot:
     project: str
     # Folders below the target that belong to other projects, left out of the scan.
     skipped: tuple[Path, ...] = ()
+    # What the IDs of this root's flows start with, before the file.
+    id_prefix: str = ""
 
 
 @dataclass(frozen=True)
@@ -120,6 +130,64 @@ def validate_prepare_timeout(timeout: float) -> None:
         raise ValueError("Prepare timeout must be positive and finite")
 
 
+def launch_folder_roots(folder: Path) -> tuple[ConfiguredRoot, ...]:
+    """The flow paths of the projects in a folder nobody named to scan; none is fine.
+
+    Only project files count: a flow file outside every project is not started. IDs always
+    carry the project, so a project that appears later never changes those of another.
+    When the folder itself is the project, they are the ones a start in it gives.
+    """
+    projects = launch_folder_projects(folder)
+    if [project.root for project in projects] == [folder]:
+        return configure_roots([str(path) for path in projects[0].file.flow_paths])
+    pending = [
+        (None, root, target, project)
+        for project in projects
+        for root, target in _project_targets(project)
+    ]
+    _refuse_shared_project_names(project for _, _, _, project in pending)
+    roots = []
+    for _, root, target, project in pending:
+        alias = "-".join((project.name, *root.relative_to(project.root).parts))
+        if any(other.alias == alias for other in roots):
+            raise ValueError(
+                f"Two flows paths of project {project.name!r} are in one folder: {root}. "
+                f"Name the folder in {PROJECT_FILE_NAME} instead."
+            )
+        roots.append(
+            ConfiguredRoot(
+                alias=alias,
+                path=root,
+                target=target,
+                project=project.name,
+                id_prefix=f"{alias}/",
+            )
+        )
+    return tuple(roots)
+
+
+def _project_targets(project: FileProject) -> list[tuple[Path, Path]]:
+    """The scan root and target of each flow path a project file lists."""
+    targets = []
+    for flow_path in project.file.flow_paths:
+        try:
+            target = _existing_target(str(flow_path))
+        except ValueError as exc:
+            raise ValueError(f"Invalid flows in {project.file.path}: {exc}") from exc
+        targets.append((target.parent if target.is_file() else target, target))
+    return targets
+
+
+def _refuse_shared_project_names(projects: Iterable[ScanProject]) -> None:
+    named: dict[str, Path] = {}
+    for project in projects:
+        if named.setdefault(project.name, project.root) != project.root:
+            raise ValueError(
+                f"Two projects are named {project.name!r}: {named[project.name]} and "
+                f"{project.root}. Give each its own name in its {PROJECT_FILE_NAME}."
+            )
+
+
 def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
     """Normalize explicit file/directory inputs, their projects and deterministic aliases.
 
@@ -153,25 +221,16 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
             )
             skipped[target] = tuple(item.root for item in nested)
         for item in nested:
-            for flow_path in item.file.flow_paths:
-                try:
-                    flow_target = _existing_target(str(flow_path))
-                except ValueError as exc:
-                    raise ValueError(f"Invalid flows in {item.file.path}: {exc}") from exc
-                flow_root = flow_target.parent if flow_target.is_file() else flow_target
-                pending.append((None, flow_root, flow_target, item))
+            pending.extend(
+                (None, flow_root, flow_target, item)
+                for flow_root, flow_target in _project_targets(item)
+            )
 
     targets = [target for _, _, target, _ in pending]
     if len(set(targets)) != len(targets):
         raise ValueError("Repeated configured workflow target")
 
-    named: dict[str, Path] = {}
-    for _, _, _, project in pending:
-        if named.setdefault(project.name, project.root) != project.root:
-            raise ValueError(
-                f"Two projects are named {project.name!r}: {named[project.name]} and "
-                f"{project.root}. Give each its own name in its {PROJECT_FILE_NAME}."
-            )
+    _refuse_shared_project_names(project for _, _, _, project in pending)
 
     base_aliases = [alias or root.name or "root" for alias, root, _, _ in pending]
     counts = {name: base_aliases.count(name) for name in set(base_aliases)}
@@ -196,6 +255,7 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
                 target=target,
                 project=project.name,
                 skipped=skipped.get(target, ()),
+                id_prefix=f"{alias}/" if len(pending) > 1 else "",
             )
         )
     for root in roots:
@@ -223,9 +283,8 @@ def stored_flow_files(
     relative_file = workflow_id.rsplit("::", 1)[0]
     files = []
     for root in roots:
-        prefix = f"{root.alias}/" if len(roots) > 1 else ""
-        if relative_file.startswith(prefix):
-            files.append(root.path / relative_file.removeprefix(prefix))
+        if relative_file.startswith(root.id_prefix):
+            files.append(root.path / relative_file.removeprefix(root.id_prefix))
     given = [_existing_target(_split_alias(value)[1]) for value in paths]
     bases = [target.parent if target.is_file() else target for target in given]
     if launch_folder is not None:
@@ -298,6 +357,8 @@ def discover_files(
     timeout: float = DEFAULT_DISCOVERY_TIMEOUT,
 ) -> tuple[tuple[FileDiscoveryResult, ...], tuple[WorkflowDiscoveryDiagnostic, ...]]:
     """Discover selected candidate files and retain their local import dependencies."""
+    if not roots:
+        return (), ()
     payload = {
         "roots": [
             {
@@ -305,6 +366,7 @@ def discover_files(
                 "path": str(root.path),
                 "target": str(root.target),
                 "project": root.project,
+                "id_prefix": root.id_prefix,
                 "skipped": [str(path) for path in root.skipped],
             }
             for root in roots
@@ -594,6 +656,7 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
             path=Path(item["path"]),
             target=Path(item["target"]),
             project=item["project"],
+            id_prefix=item["id_prefix"],
             skipped=tuple(Path(path) for path in item["skipped"]),
         )
         for item in payload["roots"]
@@ -604,7 +667,6 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
         if raw_targets is None
         else {(item["alias"], Path(item["path"]).resolve()) for item in raw_targets}
     )
-    multiple_roots = len(roots) > 1
     files: list[dict[str, Any]] = []
     baseline_sys_path = tuple(sys.path)
     source_roots = tuple(sorted({_configured_import_root(root) for root in roots}))
@@ -689,9 +751,7 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
                             )
                         )
                         continue
-                workflow_id = f"{relative_file}::{symbol}"
-                if multiple_roots:
-                    workflow_id = f"{root.alias}/{workflow_id}"
+                workflow_id = f"{root.id_prefix}{relative_file}::{symbol}"
                 try:
                     descriptor = _descriptor_to_dict(
                         workflow_id, root.alias, relative_file, symbol, workflow

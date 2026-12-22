@@ -2,8 +2,13 @@
 
 import pytest
 
-from runtime.operator.discovery import candidate_files
+from runtime.operator.discovery import candidate_files, launch_folder_roots
 from runtime.operator.workspace_config import select_workflow_targets
+
+
+def _with_project(folder):
+    (folder / "avalanche.toml").write_text('flows = ["flow.py"]\n')
+    return launch_folder_roots(folder)
 
 
 def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
@@ -56,6 +61,32 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
     (team / "billing/avalanche.toml").write_text('name = "orders"\nflows = ["src"]\n')
     with pytest.raises(ValueError, match="Two projects are named 'orders'"):
         select_workflow_targets([str(team)])
+
+    # With nothing named and no project file at or above it, a folder gives only its
+    # projects, never its loose files, and no project at all is fine when allowed.
+    with pytest.raises(ValueError, match="No workflow targets configured"):
+        select_workflow_targets([], working_directory=team)
+    (team / "billing/avalanche.toml").unlink()
+    alone = select_workflow_targets([], working_directory=team, allow_none=True)
+    (team / "billing/avalanche.toml").write_text('flows = ["src"]\n')
+    # Neither an excluded folder nor one deeper than the bounded look adds a project.
+    for hidden in ("node_modules/package", "a/b/c/d/e"):
+        (team / hidden / "src").mkdir(parents=True)
+        (team / hidden / "src/flow.py").write_text("import avalanche\n")
+        (team / hidden / "avalanche.toml").write_text('flows = ["src"]\n')
+    both = select_workflow_targets([], working_directory=team, allow_none=True)
+    # One more project leaves the IDs of the others as they were.
+    assert [(root.target, root.id_prefix) for root in alone.roots] == [
+        (team / "orders/src", "orders-src/")
+    ]
+    assert [root.id_prefix for root in both.roots] == ["billing-src/", "orders-src/"]
+    empty = team / "orders/src"
+    (team / "orders/avalanche.toml").unlink()
+    none = select_workflow_targets([], working_directory=empty, allow_none=True)
+    assert (none.paths, none.roots, none.launch_folder) == ((), (), empty)
+    # A project made in the folder itself has the IDs its next start gives it.
+    (empty / "flow.py").write_text("import avalanche\n")
+    assert [root.id_prefix for root in _with_project(empty)] == [""]
 
     config.write_text("invalid TOML")
     explicit = select_workflow_targets([str(flows)], working_directory=nested)

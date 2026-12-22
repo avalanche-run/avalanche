@@ -45,6 +45,12 @@
   ID changes because you added an `avalanche.toml` or moved the flow file. When
   the flow of a schedule that is on is not found, startup logs a warning with
   the `ava schedule disable` command that turns the old schedule off.
+- Changed: `ava dev` with no path and no project file starts instead of stopping
+  with an error. It serves the projects below the current folder, none at first
+  if there are none, and picks up a project created there while it runs. It
+  still never scans files outside a project. It looks four folders deep and in
+  at most 4,000 folders, so it also starts quickly in a very large folder, and
+  warns when that is not all of it. `ava operator` is unchanged.
 - Changed: `ava.call` and `ava.start_run` with a flow name choose the flow in the
   caller's own project first when several projects have that name.
 - Added: `ava flow list` shows each flow's `PROJECT` and `FLOW` name

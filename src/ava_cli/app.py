@@ -137,7 +137,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 None if args.command == "operator" and args.no_web else args.web_port,
             )
             if args.command == "dev":
-                selection = select_workflow_targets(args.flows)
+                selection = select_workflow_targets(args.flows, allow_none=True)
                 args.flows = list(selection.paths)
                 args.flow_target_selection = selection
         except ValueError as exc:
@@ -486,7 +486,10 @@ def _build_parser() -> argparse.ArgumentParser:
         "flows",
         nargs="*",
         metavar="FLOW",
-        help="workflow Python file or directory; uses workspace configuration when omitted",
+        help=(
+            "workflow Python file or directory; when omitted, uses workspace configuration, "
+            "else the projects below the current folder as they appear"
+        ),
     )
     dev.add_argument("--port", type=int, default=7433, help="operator gRPC port")
     dev.add_argument(
@@ -1880,6 +1883,7 @@ def _run_dev(args: argparse.Namespace) -> int:
         print("  Discovering workflows...")
         operator = Operator(
             args.flows,
+            launch_folder=args.flow_target_selection.launch_folder,
             machine_dev=True,
             discovery_timeout=args.discovery_timeout,
             prepare_timeout=args.prepare_timeout,

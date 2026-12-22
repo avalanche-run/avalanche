@@ -219,7 +219,8 @@ flows = ["flows"]                    # relative to this file's folder
   `orders.py::order_report`. With several targets it is `<alias>/<file>::<function>`.
 - The bare function name works wherever a selector is asked, while it is unique. Otherwise:
   `Ambiguous workflow '<name>'; candidates: ...`.
-- No explicit targets, no `avalanche.toml` and no `flow_targets`: `No workflow targets configured.
+- No explicit targets, no `avalanche.toml` and no `flow_targets`: `ava dev` starts the projects below
+  the current folder, now and as they appear. `ava operator` stops: `No workflow targets configured.
   Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]`
 - Each flow belongs to a project: the nearest folder at or above the target with an `avalanche.toml`
   (or an older `pyproject.toml` with `flow_targets`), else the target folder itself. The project is

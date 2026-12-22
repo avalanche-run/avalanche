@@ -7,7 +7,7 @@ from pathlib import Path
 
 from avalanche.project_file import PROJECT_FILE_NAME, load_project_file
 
-from .discovery import ConfiguredRoot, configure_roots
+from .discovery import ConfiguredRoot, configure_roots, launch_folder_roots
 from .project_roots import load_flow_targets
 
 _NO_TARGETS = (
@@ -23,14 +23,25 @@ class WorkflowTargetSelection:
     paths: tuple[str, ...]
     roots: tuple[ConfiguredRoot, ...]
     config_path: Path | None = None
+    # Set when nothing names flows: the folder whose projects are started as they appear.
+    launch_folder: Path | None = None
 
 
 def format_scan_targets(selection: WorkflowTargetSelection) -> tuple[str, ...]:
     """Render the validated absolute targets that discovery will scan."""
+    if selection.launch_folder is not None and not selection.roots:
+        return (
+            f"  No project in {selection.launch_folder} yet. A folder there starts here once "
+            f"it has an {PROJECT_FILE_NAME} with a flows list.",
+        )
     source = (
-        "command line"
-        if selection.config_path is None
-        else f"workspace config: {selection.config_path}"
+        f"projects in {selection.launch_folder}"
+        if selection.launch_folder is not None
+        else (
+            "command line"
+            if selection.config_path is None
+            else f"workspace config: {selection.config_path}"
+        )
     )
     return (
         f"  Scan targets ({source}):",
@@ -42,13 +53,17 @@ def format_scan_targets(selection: WorkflowTargetSelection) -> tuple[str, ...]:
 
 
 def select_workflow_targets(
-    explicit_paths: list[str], *, working_directory: Path | None = None
+    explicit_paths: list[str],
+    *,
+    working_directory: Path | None = None,
+    allow_none: bool = False,
 ) -> WorkflowTargetSelection:
     """Resolve explicit targets or safe workspace defaults without a CWD fallback.
 
     Without explicit targets, the nearest folder that configures some wins, searching
     upward: its ``avalanche.toml``, else ``[tool.avalanche].flow_targets`` in its
-    ``pyproject.toml``, which older projects still use.
+    ``pyproject.toml``, which older projects still use. When no folder does, the command
+    stops, or with ``allow_none`` starts the projects in the current folder, if any.
     """
     if explicit_paths:
         roots = configure_roots(explicit_paths)
@@ -74,6 +89,10 @@ def select_workflow_targets(
             tuple(_workspace_target_path(value, candidate_directory) for value in flow_targets),
             pyproject_path,
             "[tool.avalanche].flow_targets",
+        )
+    if allow_none:
+        return WorkflowTargetSelection(
+            paths=(), roots=launch_folder_roots(directory), launch_folder=directory
         )
     raise ValueError(_NO_TARGETS)
 

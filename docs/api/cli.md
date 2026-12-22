@@ -59,8 +59,9 @@ flow_targets = ["src/workflows", "reports=src/report.py"]
 ```
 
 Relative configured paths resolve against that file's directory, not the shell's
-working directory. Missing, empty, invalid, or inaccessible targets fail rather
-than falling back to scanning the current directory. An alias names a configured
+working directory. Empty, invalid, or inaccessible targets fail rather than
+falling back to scanning the current directory. With no configuration at all,
+`ava operator` fails too, and `ava dev` [waits for a project](#ava-dev-flow--options). An alias names a configured
 root used in canonical workflow selectors.
 
 A target belongs to the project whose folder holds it, else to a project named
@@ -74,6 +75,22 @@ same name as on Avalanche Cloud; two flows with one name in a project stop start
 Start the operator and browser/REST listener, open the browser, watch workflows,
 and stop owned services on exit. Uses the same target selection and local
 execution as `operator`.
+
+With no `FLOW` and no project file in the working directory or its parents,
+`ava dev` starts the projects below the working directory: every folder with an
+`avalanche.toml`. There may be none yet; the flow list is then empty. A project
+added, changed or removed while it runs is picked up without a restart. Files
+outside every project are never scanned. The IDs of these flows start with the
+project, `orders-src/orders.py::price_orders`, so another project never changes
+them.
+
+It looks for projects up to four folders below the working directory, in at most
+4,000 folders, nearest first. It skips dot folders, `node_modules`, caches and
+virtual environments, folders it may not read, and symbolic links. When there are
+more folders than that, or more than the system lets it watch (on Linux
+`fs.inotify.max_user_watches`), it logs one warning that starts with
+`Too many folders to watch` and says what is not picked up, and keeps serving the
+projects it found. Start it in your project folder instead.
 
 | Option | Default | Meaning |
 | --- | --- | --- |

@@ -39,6 +39,7 @@ class _CachedRoot(_CacheModel):
     path: str
     target: str
     skipped: tuple[str, ...]
+    id_prefix: str = ""
 
     @classmethod
     def from_domain(cls, root: ConfiguredRoot) -> _CachedRoot:
@@ -47,6 +48,7 @@ class _CachedRoot(_CacheModel):
             path=str(root.path.resolve()),
             target=str(root.target.resolve()),
             skipped=tuple(str(path) for path in root.skipped),
+            id_prefix=root.id_prefix,
         )
 
 

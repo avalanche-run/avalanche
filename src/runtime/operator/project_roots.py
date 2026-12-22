@@ -17,10 +17,17 @@ from avalanche.project_file import (
     load_project_file,
 )
 
+# How far below the launch folder a project is found, and how many folders are looked at.
+PROJECT_DEPTH = 4
+FOLDER_LIMIT = 4000
+
 __all__ = [
     "PROJECT_FILE_NAME",
     "FileProject",
+    "LaunchFolderListing",
     "ScanProject",
+    "launch_folder_projects",
+    "list_launch_folder",
     "load_flow_targets",
     "project_for",
     "projects_under",
@@ -85,6 +92,14 @@ def project_for(target: Path) -> ScanProject | None:
     return None
 
 
+def launch_folder_projects(folder: Path) -> tuple[FileProject, ...]:
+    """The projects a look through the launch folder finds."""
+    return tuple(
+        _file_project(project / PROJECT_FILE_NAME)
+        for project in list_launch_folder(folder).projects
+    )
+
+
 def projects_under(folder: Path) -> tuple[tuple[FileProject, ...], bool]:
     """Return every project below a folder, and whether flow files lie outside them all.
 
@@ -132,6 +147,46 @@ def load_flow_targets(config_path: Path) -> list[str] | None:
     if config.tool is None or config.tool.avalanche is None:
         return None
     return config.tool.avalanche.flow_targets
+
+
+@dataclass(frozen=True)
+class LaunchFolderListing:
+    """The folders looked at, those that hold a project file, and whether that was all."""
+
+    folders: tuple[Path, ...]
+    projects: tuple[Path, ...]
+    complete: bool
+
+
+def list_launch_folder(folder: Path) -> LaunchFolderListing:
+    """Look for project files, nearest folders first, never inside a project."""
+    folders: list[Path] = []
+    projects: list[Path] = []
+    level = [folder]
+    for depth in range(PROJECT_DEPTH + 1):
+        below: list[Path] = []
+        for directory in level:
+            if len(folders) == FOLDER_LIMIT:
+                return LaunchFolderListing(tuple(folders), tuple(sorted(projects)), False)
+            try:
+                with os.scandir(directory) as entries:
+                    names = {
+                        entry.name: entry.is_dir(follow_symlinks=False) for entry in entries
+                    }
+            except OSError:
+                # Unreadable, or gone since its parent was read.
+                continue
+            folders.append(directory)
+            if names.get(PROJECT_FILE_NAME) is False:
+                projects.append(directory)
+            elif depth < PROJECT_DEPTH:
+                below.extend(
+                    directory / name
+                    for name in sorted(names)
+                    if names[name] and not is_excluded_directory(name)
+                )
+        level = below
+    return LaunchFolderListing(tuple(folders), tuple(sorted(projects)), True)
 
 
 def _file_project(project_path: Path) -> FileProject:
