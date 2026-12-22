@@ -41,6 +41,10 @@
   `ava run list` shows it as a last column. The first start after the upgrade
   finds the project of earlier runs and schedules from their flow files; an
   earlier Avalanche version can then no longer open the state database.
+- Fixed: when an edit breaks a flow file or a project file, open pages of the
+  local UI show the reload issue at once and remove it when the file is fixed.
+  Before, it appeared only after reloading the page. The flows that worked last
+  stay available meanwhile.
 - Fixed: a cron schedule stays on, with its input and last run, when its flow's
   ID changes because you added an `avalanche.toml` or moved the flow file. When
   the flow of a schedule that is on is not found, startup logs a warning with

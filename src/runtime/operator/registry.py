@@ -439,7 +439,13 @@ class WorkflowRegistry:
             try:
                 current_roots = launch_folder_roots(launch_folder)
             except ValueError as exc:
-                return self._reject_projects(launch_folder, str(exc))
+                return self._keep_catalog(
+                    (
+                        WorkflowDiscoveryDiagnostic(
+                            path=str(launch_folder), kind="invalid_catalog", message=str(exc)
+                        ),
+                    )
+                )
             with self._lock:
                 roots_changed = current_roots != self._roots
                 self._roots_rollback = (self._roots, self._cache) if roots_changed else None
@@ -494,13 +500,10 @@ class WorkflowRegistry:
         watched = self.source_roots()
         return tuple(path for path in changed_files if is_watch_path_included(path, watched))
 
-    def _reject_projects(self, launch_folder: Path, message: str) -> CatalogView:
-        """Keep the catalog and report project files that cannot be used as they are."""
-        diagnostics = (
-            WorkflowDiscoveryDiagnostic(
-                path=str(launch_folder), kind="invalid_catalog", message=message
-            ),
-        )
+    def _keep_catalog(
+        self, diagnostics: tuple[WorkflowDiscoveryDiagnostic, ...]
+    ) -> CatalogView:
+        """Keep the last valid flows and report why the current source is not used."""
         with self._lock:
             self._requires_full_rescan = True
             if self._view.diagnostics != diagnostics:
@@ -561,9 +564,8 @@ class WorkflowRegistry:
                     targets=target_keys,
                     timeout=self._discovery_timeout,
                 )
-            except WorkflowDiscoveryError:
-                with self._lock:
-                    self._requires_full_rescan = True
+            except WorkflowDiscoveryError as exc:
+                self._keep_catalog(exc.diagnostics)
                 raise
         else:
             discovered, diagnostics = (), ()
@@ -629,9 +631,8 @@ class WorkflowRegistry:
             }
         try:
             files, diagnostics = discover_files(roots, timeout=self._discovery_timeout)
-        except WorkflowDiscoveryError:
-            with self._lock:
-                self._requires_full_rescan = True
+        except WorkflowDiscoveryError as exc:
+            self._keep_catalog(exc.diagnostics)
             raise
         view, accepted = self._install_files(roots, files, diagnostics, validate=validate)
         if accepted:

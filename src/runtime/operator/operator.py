@@ -3963,6 +3963,18 @@ class Operator:
 
     def _reload_workflow_catalog(self, changed_files: tuple[str, ...] = ()) -> None:
         previous = self._registry.view
+        try:
+            self._install_workflow_catalog(previous, changed_files)
+        except WorkflowDiscoveryError:
+            # The last valid flows stay; what stopped the reload is news to open clients.
+            rejected = self._registry.view
+            if rejected is not previous:
+                self._publish_catalog(rejected)
+            raise
+
+    def _install_workflow_catalog(
+        self, previous: CatalogView, changed_files: tuple[str, ...]
+    ) -> None:
         logger.info(
             "Workflow reload started: revision=%d changed_files=%s",
             previous.revision,

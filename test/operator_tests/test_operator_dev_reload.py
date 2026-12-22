@@ -12,6 +12,7 @@ import pytest
 from runtime.operator import Operator, run_processes
 from runtime.operator import operator as operator_module
 from runtime.operator.models import (
+    CatalogReplaced,
     NodeStatus,
     RunStatus,
     RunStatusChanged,
@@ -147,9 +148,21 @@ def test_concurrent_runs_have_isolated_module_globals(tmp_path):
 
 def test_prepare_failure_publishes_failed_run(tmp_path):
     workflow = _write_standalone(tmp_path)
-    operator = Operator([str(workflow)], watch=False, schedule=False, state_db=":memory:")
+    text = workflow.read_text()
+    operator = Operator([str(workflow)], schedule=False, state_db=":memory:")
+    updates = operator.subscribe_operator_updates()
+
+    def reload_issues() -> list[str]:
+        """What the next catalog sent to open clients reports."""
+        while True:
+            change = updates.get(timeout=20).update.change
+            if isinstance(change, CatalogReplaced):
+                assert [flow.name for flow in change.catalog.workflows] == ["flow"]
+                return [issue.kind for issue in change.catalog.diagnostics]
+
     try:
         workflow.write_text("this is invalid Python !!!\n")
+        assert reload_issues() == ["import_error"]
         run = _wait_terminal(operator, operator.start_run("flow"))
         assert run.status == RunStatus.FAILED
         # The run names the load failure itself; its log keeps one prefix.
@@ -159,6 +172,11 @@ def test_prepare_failure_publishes_failed_run(tmp_path):
         assert entry.message.startswith("Workflow preparation failed: SyntaxError")
         assert entry.message.count("Workflow preparation failed") == 1
         _wait_inactive(operator, run.run_id)
+        # Clients hear that the file is fixed, and that a module it imports is gone.
+        workflow.write_text(text)
+        assert reload_issues() == []
+        (tmp_path / "helper.py").unlink()
+        assert reload_issues() == ["import_error"]
     finally:
         operator.close()
 
