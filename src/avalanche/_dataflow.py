@@ -47,7 +47,12 @@ from ._tables._schema import (
 from ._tables._scope import require_table_scope
 from ._tables._table import TableRead, TableRef, check_read_version
 from .dag import Node, NodeFuture, NodeType, Workflow, WorkflowContext, _workflow_context
-from .integrations.core import Integration, step_integrations, with_integrations
+from .integrations.core import (
+    NOT_GIVEN,
+    Integration,
+    step_integrations,
+    with_integrations,
+)
 from .machine_spec import _valid_reaction_cron
 from .mapping import HARD_CAP, AcceptedItemError
 from .policies import StepPolicy
@@ -307,7 +312,8 @@ class TableFunction:
         schema: TableSchema | None = None,
         kind: TableKind = "table",
         parallel: int = 1,
-        integrations: Sequence[Integration] = (),
+        connections: Sequence[Integration] = NOT_GIVEN,
+        integrations: Sequence[Integration] = NOT_GIVEN,
         namespace: dict[str, object] | None = None,
     ) -> None:
         label = getattr(fn, "__name__", repr(fn))
@@ -344,7 +350,10 @@ class TableFunction:
         self.parallel = parallel
         self.source = False
         if kind == "streaming_table":
-            self._streaming(fn, signature, label, namespace, integrations)
+            declared = step_integrations(
+                "ava.streaming_table", integrations, agent=False, connections=connections
+            )
+            self._streaming(fn, signature, label, namespace, declared)
             return
 
         annotations = {name: p.annotation for name, p in signature.parameters.items()}
@@ -395,9 +404,8 @@ class TableFunction:
         signature: inspect.Signature,
         label: str,
         namespace: dict[str, object] | None,
-        integrations: Sequence[Integration],
+        declared: tuple[Integration, ...],
     ) -> None:
-        declared = step_integrations("ava.streaming_table", integrations, agent=False)
         if type(self.parallel) is not int or not 1 <= self.parallel <= HARD_CAP:
             raise DataflowDefinitionError(
                 f"@streaming_table {label!r}: parallel must be between 1 and {HARD_CAP}"
@@ -554,15 +562,16 @@ def streaming_table(
     name: str | None = None,
     schema: TableSchema | None = None,
     parallel: int = 1,
-    integrations: Sequence[Integration] = (),
+    connections: Sequence[Integration] = NOT_GIVEN,
+    integrations: Sequence[Integration] = NOT_GIVEN,
 ) -> TableFunction | Callable[[Callable[..., object]], TableFunction]:
     """Declare an append-only table a data flow extends at each refresh.
 
     A reader (one ``ava.NewCommit[T]`` parameter) appends one commit per new commit
     of its append-only input, up to ``parallel`` at once. A source (a generator with
     one ``ava.Position[P]`` parameter) yields ``ava.Batch`` from its last position.
-    ``integrations=`` lists the Connectors its body calls; only streaming tables
-    may declare them.
+    ``connections=`` lists the Connectors its body calls; only streaming tables
+    may declare them. ``integrations=`` is its older name.
     """
     namespace = decoration_namespace()
 
@@ -573,6 +582,7 @@ def streaming_table(
             schema=schema,
             kind="streaming_table",
             parallel=parallel,
+            connections=connections,
             integrations=integrations,
             namespace=namespace,
         )

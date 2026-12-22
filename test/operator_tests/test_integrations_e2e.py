@@ -46,6 +46,7 @@ from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.models import NodeStatus, RunState, RunStatus, WorkflowInfo
 from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.proto import operator_pb2_grpc as pb_grpc
+from runtime.operator.registry import WorkflowRegistry
 from runtime.operator.wait_control import WaitControlRequest
 from runtime.operator.web import start_browser_server
 
@@ -110,6 +111,16 @@ async def ask(*, agent: ava.Agent) -> str:
 def integration_clash():
     return ask()
 """,
+    "both_names.py": """
+@ava.step(connections=[AcmeCrm()], integrations=[])
+def both_names_step() -> None:
+    pass
+
+
+@ava.workflow
+def both_names():
+    return both_names_step()
+""",
     "client_outside_step.py": """
 customers = AcmeCrm().client.get("/customers")
 
@@ -119,6 +130,26 @@ def client_outside_step():
     pass
 """,
 }
+
+
+def _spelled(source: str, names: str) -> str:
+    """A workflow's source under the argument names ``names`` says: "older" or "new"."""
+    if names == "older":
+        return source
+    return source.replace("integrations=", "connections=").replace("connection=", "account=")
+
+
+def _declared(path: Path) -> dict[str, dict[str, str]]:
+    """The declaration JSON discovery records for each flow of a file."""
+    registry = WorkflowRegistry()
+    registry.scan([str(path)])
+    assert registry.list_diagnostics() == []
+    return {
+        flow.name: {
+            node: step.model_dump_json() for node, step in flow.integration_declarations.items()
+        }
+        for flow in registry.list_workflows()
+    }
 
 
 class _CrmService:
@@ -348,7 +379,15 @@ def _stored_text_outside_accounts(state_db: Path) -> str:
         connection.close()
 
 
-def test_connector_accounts_from_connect_to_agent_and_plain_steps(tmp_path):
+@pytest.mark.parametrize("names", ["older", "new"])
+def test_connector_accounts_from_connect_to_agent_and_plain_steps(tmp_path, names):
+    fixture = tmp_path / "flows" / _FIXTURE.name
+    fixture.parent.mkdir()
+    fixture.write_text(_spelled(_FIXTURE.read_text(), names))
+    assert ("connections=[" in fixture.read_text()) is (names == "new")
+    declared_flows = _declared(fixture)
+    assert set(declared_flows) == {"agent_only", "customer_regions", "elsewhere"}
+    assert declared_flows == _declared(_FIXTURE)
     crm = _CrmService()
     other = _CrmService()
     kb = _McpServer(tmp_path / "kb.jsonl", _KB_KEY)
@@ -396,8 +435,9 @@ def test_connector_accounts_from_connect_to_agent_and_plain_steps(tmp_path):
         assert "billing-eu" in refusals["integration_clash.py"]
         assert "billing_eu" in refusals["integration_clash.py"]
         assert "running step" in refusals["client_outside_step.py"]
+        assert "both connections= and integrations=" in refusals["both_names.py"]
 
-        with _operator(state_db, address, environment, log) as provider:
+        with _operator(state_db, address, environment, log, fixture) as provider:
             # The definition says which integrations each step declares, read
             # without running a step, calling the service or holding an account.
             flow = next(
@@ -468,7 +508,7 @@ def test_connector_accounts_from_connect_to_agent_and_plain_steps(tmp_path):
             assert _accounts(address) == {"acme-crm": True, "acme-crm-eu": True, "kb": True}
 
         # The accounts were connected before this operator process existed.
-        with _operator(state_db, address, environment, log) as provider:
+        with _operator(state_db, address, environment, log, fixture) as provider:
             assert _accounts(address) == {"acme-crm": True, "acme-crm-eu": True, "kb": True}
             run = _finished(provider, "customer_regions", journal)
             assert run.status is RunStatus.SUCCESS, [node.error for node in run.nodes.values()]
@@ -2219,8 +2259,9 @@ def _prove_connection_resolution(named: WorkflowInfo, bare: WorkflowInfo) -> Non
         )
 
 
+@pytest.mark.parametrize("names", ["older", "new"])
 def test_catalog_connection_slugs_prefix_tools_and_refuse_conflicts(
-    tmp_path, catalog_provider_path
+    tmp_path, catalog_provider_path, names
 ):
     from avalanche.catalog import slack
     from avalanche.integrations.declaration import CatalogDeclaration
@@ -2262,9 +2303,15 @@ class Research(ava.Signature):
     for name, (members, _) in declarations.items():
         (mistakes / f"{name}.py").write_text(
             header
-            + f"@ava.agent_step(Research, integrations=[{members}])\n"
+            + _spelled(f"@ava.agent_step(Research, integrations=[{members}])\n", names)
             + "async def ask(*, agent: ava.Agent): pass\n"
             + "@ava.workflow\ndef refused(): return ask()\n"
+        )
+    # Both names on one built-in, also with equal values.
+    for name, older in (("both_names", "partner-ws"), ("both_names_equal", "acme-hq")):
+        declarations[name] = ("", "both account= and connection=")
+        (mistakes / f"{name}.py").write_text(
+            header + f"bound = slack(account='acme-hq', connection='{older}')\n"
         )
     refused = subprocess.run(
         [sys.executable, "-m", "ava_cli", "operator", str(mistakes), "--no-web"],
@@ -2281,7 +2328,8 @@ class Research(ava.Signature):
     fixture = tmp_path / "named_catalog.py"
     fixture.write_text(
         header
-        + """@ava.agent_step(
+        + _spelled(
+            """@ava.agent_step(
     Research,
     runtime=ava.runtimes.OpenAIAgent(model="gpt-5.4-mini", narrate=False),
     integrations=[
@@ -2304,6 +2352,18 @@ def unbound_catalog():
 @ava.workflow
 def named_catalog():
     return named_tools()
+""",
+            names,
+        )
+        + """
+class Pair(ava.Signature):
+    item: str = ava.InputField()
+    connections: list[str] = ava.InputField()
+    answer: str = ava.OutputField()
+
+@ava.workflow
+def field_named_connections():
+    return ava.agent.step.map(Pair, ["a", "b"], connections=["x"], integrations=[slack])
 """
     )
     calls = [("acme_hq__search", {"query": "refunds"}), ("partner_ws__ping", {})]
@@ -2348,6 +2408,12 @@ def named_catalog():
             with _operator(state_db, address, environment, log, fixture) as provider:
                 flows = {item.name: item for item in provider.list_workflows()}
                 flow = flows["named_catalog"]
+                # A signature's own field keeps the name connections: it is data.
+                mapped = flows["field_named_connections"]
+                (spec,) = mapped.map_specs.values()
+                assert spec.broadcast_args == ("connections",)
+                (tools,) = mapped.integration_declarations.values()
+                assert [entry.name for entry in tools.integrations] == ["slack"]
                 # Resolve the operator's real discovered/stored declarations, not
                 # handwritten declarations; hosts use this same resolver.
                 _prove_connection_resolution(flow, flows["unbound_catalog"])

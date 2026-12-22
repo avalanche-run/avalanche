@@ -41,6 +41,7 @@ from ..dag import MapFuture, Node, NodeFuture, NodeType, _workflow_context
 from ..evaluations import Evaluations
 from ..input_ref import InputRef
 from ..integrations.core import (
+    NOT_GIVEN,
     Integration,
     IntegrationTool,
     StepAccounts,
@@ -665,7 +666,8 @@ def agent_step(
     runtime: AgentRuntime | None = None,
     tools: Sequence[Callable[..., Any]] = (),
     skills: Sequence[Skill] = (),
-    integrations: Sequence[Integration] = (),
+    connections: Sequence[Integration] = NOT_GIVEN,
+    integrations: Sequence[Integration] = NOT_GIVEN,
     evaluations: Evaluations[InputT, OutputT] | None = None,
     retries: int = 7,
     on_uncertain: UncertaintyPolicy = "retry",
@@ -678,8 +680,9 @@ def agent_step(
     ``ava.agent.Signature(...)``, or another DSPy Signature class. ``runtime``
     defaults to the workflow's ``agent_defaults`` runtime, else PredictRLM.
     ``skills`` are ``ava.agent.Skill`` objects the agent may load when needed.
-    ``integrations`` are ``ava.Connector`` instances and ``ava.MCP`` servers; a
+    ``connections`` are ``ava.Connector`` instances and ``ava.MCP`` servers; a
     Connector's tools reach the agent as ``<integration>__<tool>``.
+    ``integrations`` is its older name; give one of the two.
     ``allow_failure`` offers the agent a ``fail_step(reason)`` tool: calling it
     fails the step with ``AgentCouldNotFinishError``, without retry.
     """
@@ -691,7 +694,9 @@ def agent_step(
     step_runtime, step_tools, step_skills = _step_configuration(
         owner="ava.agent_step", runtime=runtime, tools=tools, skills=skills, removed=removed
     )
-    declared = step_integrations("ava.agent_step", integrations, agent=True, tools=step_tools)
+    declared = step_integrations(
+        "ava.agent_step", integrations, agent=True, tools=step_tools, connections=connections
+    )
 
     def decorator(user_fn: Callable[..., Any]) -> Node:
         _reject_nested_agent_decorator()
@@ -784,7 +789,8 @@ def _step(
     runtime: AgentRuntime | None = None,
     tools: Sequence[Callable[..., Any]] = (),
     skills: Sequence[Skill] = (),
-    integrations: Sequence[Integration] = (),
+    connections: Sequence[Integration] = NOT_GIVEN,
+    integrations: Sequence[Integration] = NOT_GIVEN,
     evaluations: Evaluations[InputT, OutputT] | None = None,
     retries: int = 7,
     on_uncertain: UncertaintyPolicy = "retry",
@@ -800,6 +806,7 @@ def _step(
             runtime=runtime,
             tools=tools,
             skills=skills,
+            connections=connections,
             integrations=integrations,
             evaluations=evaluations,
             retries=retries,
@@ -820,6 +827,7 @@ def _step(
     node = _inline_agent_node(
         signature, slug, runtime, tools, skills, evaluations, removed,
         StepPolicy(retries=retries, on_uncertain=on_uncertain),
+        connections,
         integrations,
         allow_failure,
     )
@@ -835,13 +843,16 @@ def _inline_agent_node(
     evaluations: Evaluations[InputT, OutputT] | None,
     removed: Mapping[str, object],
     policy: StepPolicy,
-    integrations: Sequence[Integration] = (),
+    connections: object,
+    integrations: object,
     allow_failure: bool = True,
 ) -> _InlineAgentNode:
     step_runtime, step_tools, step_skills = _step_configuration(
         owner="ava.agent.step", runtime=runtime, tools=tools, skills=skills, removed=removed
     )
-    declared = step_integrations("ava.agent.step", integrations, agent=True, tools=step_tools)
+    declared = step_integrations(
+        "ava.agent.step", integrations, agent=True, tools=step_tools, connections=connections
+    )
     output_fields = signature.output_fields
     output_names = tuple(output_fields)
     output_annotations = tuple(field.rebuild_annotation() for field in output_fields.values())
@@ -915,7 +926,8 @@ class _StepFactory:
         runtime: AgentRuntime | None = None,
         tools: Sequence[Callable[..., B]] = (),
         skills: Sequence[Skill] = (),
-        integrations: Sequence[Integration] = (),
+        connections: Sequence[Integration] | B = NOT_GIVEN,
+        integrations: Sequence[Integration] = NOT_GIVEN,
         evaluations: Evaluations[I, O] | None = None,
         retries: int = 7,
         on_uncertain: UncertaintyPolicy = "retry",
@@ -924,9 +936,15 @@ class _StepFactory:
     ) -> MapFuture:
         """Map signature input fields positionally; remaining fields are broadcast."""
         signature = resolve_signature(signature, name="inline agent map")
+        if connections is not NOT_GIVEN and "connections" in signature.input_fields:
+            # The signature's own field: broadcast like any other. Such a step
+            # lists its connections with integrations=.
+            broadcast["connections"] = connections
+            connections = NOT_GIVEN
         node = _inline_agent_node(
             signature, slug, runtime, tools, skills, evaluations, {},
             StepPolicy(retries=retries, on_uncertain=on_uncertain),
+            connections,
             integrations,
             allow_failure,
         )

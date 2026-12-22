@@ -83,6 +83,16 @@ and leaves by its answer. Protocol **3.4** extends 3.3. A deployment built on
 needs a 3.4 worker. A machine with no such state exports the same spec bytes as
 before. Nothing authors one yet.
 
+## Protocol 3.5: `connections=` and `account=`
+
+A step may list its outside services as `connections=[...]`, and a built-in may
+name its account as `account="..."`. `integrations=` and `connection=` are the
+older names of the same arguments and keep working. Protocol **3.5** extends
+3.4. A deployment built on 3.4 runs unchanged on a 3.5 worker, with no redeploy.
+A deployment built on 3.5 needs a 3.5 worker, because the worker's Avalanche
+must know the arguments. The recorded declarations are the same bytes under
+either name.
+
 ## Avalanche 0.18.0
 
 Ray execution is removed: the `ray` extra, `RayExecutor` export, `--ray`

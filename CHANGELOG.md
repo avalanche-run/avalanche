@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added: a step accepts its outside services as `connections=[...]`, and a built-in
+  its account as `account="..."`. `integrations=` and `connection=` are the older names
+  of the same arguments and keep working. Giving both names at once is an
+  `IntegrationError`. The Delta protocol becomes 3.5: a project on this release needs a
+  Delta worker on 3.5, and `delta deploy` names the version to pin when it is older.
 - Added: `ava.workspace_slug(*parts, prefix=...)` turns a key, such as an email or a
   customer id, into a valid workspace name for `ava.Workspace.load`. Keys that differ
   get different names. See [the guide](docs/api/workspaces.md#avaworkspace_slug).

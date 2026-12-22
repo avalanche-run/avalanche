@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
-from typing import TYPE_CHECKING, ClassVar, Literal, get_type_hints
+from typing import TYPE_CHECKING, ClassVar, Final, Literal, get_type_hints
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic_core import to_jsonable_python
@@ -55,6 +55,14 @@ _TOOL_MARKER = "__ava_tool__"
 # A running step asks its account source for a new access token when the one
 # it holds has less than this left.
 TOKEN_RENEW_SECONDS = 30.0
+
+
+class _NotGiven(tuple[()]):
+    """An empty tuple of its own, so ``is`` tells it from one an author wrote."""
+
+
+# The default of a step's ``connections=`` and ``integrations=``: no connections.
+NOT_GIVEN: Final = _NotGiven()
 
 
 class IntegrationError(NonRetryableError, ValueError):
@@ -231,6 +239,24 @@ def _checked_name(owner: str, name: object) -> str:
     return name
 
 
+def _both_names(owner: str, name: str, older: str) -> IntegrationError:
+    return IntegrationError(
+        f"{owner} got both {name}= and {older}=. They are the same setting, and "
+        f"{older}= is the older name: keep only {name}=."
+    )
+
+
+def _checked_account(name: str, account: str | None, connection: str | None) -> str | None:
+    """A built-in's account slug, given as ``account=`` or its older name ``connection=``."""
+    if account is not None and connection is not None:
+        raise _both_names(f"ava.Catalog {name!r}", "account", "connection")
+    if account is not None:
+        return _checked_name("ava.Catalog account", account)
+    if connection is not None:
+        return _checked_name("ava.Catalog connection", connection)
+    return None
+
+
 def _checked_label(owner: str, field: str, value: object) -> str | None:
     if value is not None and (not isinstance(value, str) or not value):
         raise IntegrationError(f"{owner} {field} must be a non-empty string")
@@ -381,20 +407,26 @@ class Catalog(Integration):
         name: str,
         *,
         allow: Sequence[str] | None = None,
+        account: str | None = None,
         connection: str | None = None,
     ) -> None:
         self.name = _checked_name("ava.Catalog", name)
         self.allow = None if allow is None else _string_tuple(name, "allow", allow)
-        self.connection = (
-            None if connection is None else _checked_name("ava.Catalog connection", connection)
-        )
+        self.connection = _checked_account(name, account, connection)
 
     def __call__(
-        self, *, connection: str | None = None, allow: Sequence[str] | None = None
+        self,
+        *,
+        account: str | None = None,
+        connection: str | None = None,
+        allow: Sequence[str] | None = None,
     ) -> Catalog:
+        if account is None and connection is None:
+            account = self.connection
         return Catalog(
             self.name,
-            connection=self.connection if connection is None else connection,
+            account=account,
+            connection=connection,
             allow=self.allow if allow is None else allow,
         )
 
@@ -503,24 +535,35 @@ def step_integrations(
     *,
     agent: bool,
     tools: Sequence[Callable[..., object]] = (),
+    connections: object = NOT_GIVEN,
 ) -> tuple[Integration, ...]:
-    """Validate one step's ``integrations=`` when the step is defined.
+    """Validate one step's ``connections=`` when the step is defined.
+
+    ``integrations=`` is the older name of the same argument: a step gives one of
+    the two, and an error names the one it gave.
 
     Every tool an agent step offers needs its own name: two integrations whose
     tool names collide, or an integration tool named like one of the step's
     ``tools=``, is an error here rather than a surprise in a run.
     """
+    argument = "integrations"
+    if connections is not NOT_GIVEN:
+        if integrations is not NOT_GIVEN:
+            raise _both_names(owner, "connections", "integrations")
+        argument, integrations = "connections", connections
+    if integrations is NOT_GIVEN:
+        return ()
     if isinstance(integrations, str) or not isinstance(integrations, Sequence):
-        raise TypeError(f"{owner} integrations must be a sequence")
+        raise TypeError(f"{owner} {argument} must be a sequence")
     for integration in integrations:
         if isinstance(integration, type) and issubclass(integration, Integration):
             raise IntegrationError(
-                f"{owner} integrations takes instances: write {integration.__name__}(), "
+                f"{owner} {argument} takes instances: write {integration.__name__}(), "
                 f"not {integration.__name__}"
             )
         if not isinstance(integration, Integration):
             raise TypeError(
-                f"{owner} integrations must be ava.Connector, ava.Catalog or ava.MCP "
+                f"{owner} {argument} must be ava.Connector, ava.Catalog or ava.MCP "
                 f"instances, not {type(integration).__name__}"
             )
         if isinstance(integration, MCP | Catalog) and not agent:
@@ -532,20 +575,16 @@ def step_integrations(
     for integration in integrations:
         connection = integration.connection if isinstance(integration, Catalog) else None
         connections_by_name.setdefault(integration.name, []).append(connection)
-    for name, connections in connections_by_name.items():
-        if (
-            len(connections) > 1
-            and None in connections
-            and any(connection is not None for connection in connections)
-        ):
+    for name, slugs in connections_by_name.items():
+        if len(slugs) > 1 and None in slugs and any(slug is not None for slug in slugs):
             raise IntegrationError(
                 f"{owner} mixes bare and connection-bound declarations of {name!r}; "
                 "set connection= on every declaration of this integration"
             )
-        if len(connections) != len(set(connections)):
+        if len(slugs) != len(set(slugs)):
             raise IntegrationError(
                 f"{owner} declares several integrations named {[name]} "
-                f"with the same connection {connections}; declare each only once"
+                f"with the same connection {slugs}; declare each only once"
             )
     prefixes: dict[str, str] = {}
     for integration in integrations:

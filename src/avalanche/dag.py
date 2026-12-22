@@ -66,6 +66,7 @@ from ulid import ULID
 
 from .input_ref import InputRef
 from .integrations.core import (
+    NOT_GIVEN,
     Integration,
     check_workflow_integrations,
     step_integrations,
@@ -820,7 +821,8 @@ def step(
     retries: int = 7,
     on_uncertain: UncertaintyPolicy = "retry",
     emits: tuple[str, ...] = (),
-    integrations: Sequence[Integration] = (),
+    connections: Sequence[Integration] = NOT_GIVEN,
+    integrations: Sequence[Integration] = NOT_GIVEN,
 ) -> Node | Callable[[F], Node]:
     """
     Decorator for step nodes.
@@ -829,9 +831,10 @@ def step(
 
     Args:
         num_returns: Number of values this node returns (for tuple unpacking)
-        integrations: ``ava.Connector`` instances whose tools the step calls as
+        connections: ``ava.Connector`` instances whose tools the step calls as
             methods. Each one's account is looked up when the step starts; a
             missing account fails the step before its code runs.
+        integrations: The older name of ``connections``; give one of the two.
 
     Example:
         @ava.step
@@ -839,7 +842,7 @@ def step(
             ...
     """
     localns = decoration_namespace() if fn is not None else None
-    declared = step_integrations("ava.step", integrations, agent=False)
+    declared = step_integrations("ava.step", integrations, agent=False, connections=connections)
 
     def decorator(f: F) -> Node:
         namespace = localns if fn is not None else decoration_namespace()
