@@ -340,7 +340,7 @@ export function RunControls({
         </div>
       )}
       {(error || (workflow && runActionsEnabled && (runsPaused || (scheduled && showSchedule)))) && (
-        <div className="run-popovers absolute right-0 bottom-[43px] z-20 flex w-[390px] flex-col gap-2 max-[700px]:w-[calc(100vw-32px)]">
+        <div className="run-popovers absolute right-0 bottom-[43px] z-20 flex w-[390px] flex-col gap-2 max-[700px]:w-[calc(100vw-88px)]">
           {runsPaused && workflow && runActionsEnabled && (
             <div
               role="status"

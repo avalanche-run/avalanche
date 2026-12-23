@@ -711,7 +711,7 @@ export function RunLogPane({
               <p className="inspector-loading text-[11px] text-muted italic" role="status">
                 Loading retained logs…
               </p>
-            ) : !combinedLogs.length ? (
+            ) : !combinedLogs.length && pageError ? null : !combinedLogs.length ? (
               <p className="empty-copy text-[11px] text-muted">
                 {nodeId
                   ? "No retained logs are available for this node."
