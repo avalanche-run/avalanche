@@ -8,7 +8,8 @@ validation path.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, ClassVar, Literal, Protocol, Self, runtime_checkable
 
 try:
@@ -210,6 +211,24 @@ class ToolSpec(BaseModel):
     input_schema: dict[str, JsonValue] | None = None
     service: ConnectedService | None = None
     ends_run: bool = False
+
+
+# A service with more tools than this is offered to an agent by tool name, unless the
+# step picked its tools with ``allow=[...]``: the agent reads a tool's arguments when it
+# needs them.
+NAMES_ONLY_ABOVE = 20
+
+
+def tools_on_demand(tools: Sequence[ToolSpec]) -> frozenset[str]:
+    """The names of the tools whose arguments the agent reads only when it needs them."""
+    sizes = Counter(tool.service.name for tool in tools if tool.service is not None)
+    return frozenset(
+        tool.name
+        for tool in tools
+        if tool.service is not None
+        and not tool.service.narrowed
+        and sizes[tool.service.name] > NAMES_ONLY_ABOVE
+    )
 
 
 class AgentRequest(BaseModel):

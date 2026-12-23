@@ -640,9 +640,26 @@ agent must use. An agent that assigns to `hubspot`, or imports a package of that
 name, replaces the object, as in any Python code.
 
 The function `hubspot__list_deals` is still defined for each tool, so a prompt that
-names it keeps working, and it is the name in traces and run views. ClaudeAgent and
-OpenAIAgent offer the tools under these names only. So does every runtime for the
-tools of an `ava.Connector`.
+names it keeps working, and it is the name in traces and run views. It is the only
+name for the tools of an `ava.Connector`, and for every tool on ClaudeAgent and
+OpenAIAgent.
+
+#### ClaudeAgent and OpenAIAgent
+
+These agents call tools directly. The same rule decides what they read at the start:
+every tool with its arguments, except for a service with more than 20 tools whose
+step does not use `allow=[...]`. For such a service the model uses its own tool search:
+
+| Runtime | The model reads at the start | Then |
+| --- | --- | --- |
+| ClaudeAgent | The name of every tool | Claude calls its `ToolSearch` tool, shown in the trace, to load the tools it needs. |
+| OpenAIAgent, GPT-5.4 or later | The name and description of every tool | OpenAI searches inside the model call and loads the tools it needs. The trace shows the calls, not the search. |
+| OpenAIAgent, any other model | Every tool with its arguments | |
+
+OpenAI's nano models have no tool search, so they are in the last row, and so is a
+model whose name does not start with `gpt-` and its version. Behind a server set with
+`OPENAI_BASE_URL`, a model named like GPT-5.4 or later is sent the search too; if that
+server refuses it, pick the tools with `allow=[...]`.
 
 ### Accounts for MCP servers
 

@@ -35,6 +35,7 @@ from claude_agent_sdk import (
     HookInput,
     HookJSONOutput,
     HookMatcher,
+    McpSdkServerConfig,
     Message,
     RateLimitEvent,
     ResultMessage,
@@ -67,6 +68,7 @@ from ...agent.contract import (
     JsonOutputs,
     PythonOutputs,
     ToolSpec,
+    tools_on_demand,
 )
 from ...agent.live import (
     RunStarted,
@@ -98,9 +100,12 @@ from ._prompt import TranscriptFormatError, first_prompt
 from .runtime import unknown_sdk_options
 
 if TYPE_CHECKING:
+    from mcp.types import CallToolRequestParams
+
     from .runtime import ClaudeAgent
 
 _SERVER = "avalanche"
+_TOOL_SEARCH = "ToolSearch"
 # The plugin that carries a step's Agent Skills; Claude names each skill
 # ``avalanche:<name>``.
 _SKILL_PLUGIN = "avalanche"
@@ -215,6 +220,10 @@ async def run(
             # reads nothing outside the plugin, whatever the permission mode.
             if any(skill.files for skill in request.skills) and "Read" not in builtin_tools:
                 skill_tools.append("Read")
+        # Claude's own tool search: it lists these tools by name and loads the ones it
+        # needs. ``tools`` names every built-in Claude gets, so it has to be named too.
+        on_demand = tools_on_demand(request.tools)
+        search_tools = [_TOOL_SEARCH] if on_demand else []
         # A Read the user enables through the SDK ``tools`` option keeps its usual
         # scope, as one in builtin_tools does.
         read_guard = "Read" in skill_tools and not _lists_read(runtime.sdk_options)
@@ -226,7 +235,7 @@ async def run(
             permission_mode=runtime.permission_mode,
             # User and project Claude settings never leak into a workflow step.
             setting_sources=[],
-            tools=[*builtin_tools, *skill_tools],
+            tools=[*builtin_tools, *skill_tools, *search_tools],
             allowed_tools=[
                 *builtin_tools,
                 *(_tool_name(spec.name) for spec in request.tools),
@@ -240,7 +249,9 @@ async def run(
                 if request.skills
                 else None
             ),
-            mcp_servers={_SERVER: _tool_server(request.tools)} if request.tools else {},
+            mcp_servers=(
+                {_SERVER: _tool_server(request.tools, on_demand)} if request.tools else {}
+            ),
             # Only the step's own tools: no MCP servers or connectors from the user's
             # Claude account or configuration.
             strict_mcp_config=True,
@@ -633,9 +644,7 @@ async def _session(*, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator
 
 def _prompt_path(path: Path, work_dir: Path) -> str:
     """A path relative to the working directory when it is inside it, else absolute."""
-    return (
-        path.relative_to(work_dir).as_posix() if path.is_relative_to(work_dir) else str(path)
-    )
+    return path.relative_to(work_dir).as_posix() if path.is_relative_to(work_dir) else str(path)
 
 
 def _prompt_inputs(request: AgentRequest, work_dir: Path) -> dict[str, JsonValue]:
@@ -842,9 +851,57 @@ def _tool_name(name: str) -> str:
     return f"mcp__{_SERVER}__{name}"
 
 
-def _tool_server(tools: tuple[ToolSpec, ...]) -> Any:
-    """The step's Python tools as an in-process MCP server."""
-    return create_sdk_mcp_server(_SERVER, tools=[_sdk_tool(spec) for spec in tools])
+def _tool_server(tools: tuple[ToolSpec, ...], on_demand: frozenset[str]) -> Any:
+    """The step's tools as an in-process MCP server."""
+    sdk_tools = {spec.name: _sdk_tool(spec) for spec in tools}
+    if not on_demand:
+        return create_sdk_mcp_server(_SERVER, tools=list(sdk_tools.values()))
+    # With tool search on, Claude is shown a tool's arguments from the start only when
+    # its server marks the tool. The SDK's own server has no way to, so this one does.
+    # Only a step with an MCP server or a built-in gets here, so ``mcp`` is installed.
+    import jsonschema
+    from mcp.server.lowlevel import Server
+    from mcp.types import CallToolResult, ListToolsResult, Tool
+
+    listed = [
+        Tool.model_validate(
+            {
+                "name": name,
+                "description": sdk_tool.description,
+                "inputSchema": sdk_tool.input_schema,
+                "_meta": None if name in on_demand else {"anthropic/alwaysLoad": True},
+            }
+        )
+        for name, sdk_tool in sdk_tools.items()
+    ]
+
+    async def list_tools(context: object, params: object) -> ListToolsResult:
+        return ListToolsResult(tools=listed)
+
+    async def call_tool(context: object, params: CallToolRequestParams) -> CallToolResult:
+        # As the SDK's own server does: the arguments are checked against the schema
+        # before the tool runs, and every failure is a result Claude can read.
+        arguments = params.arguments or {}
+        try:
+            sdk_tool = sdk_tools.get(params.name)
+            if sdk_tool is None:
+                raise LookupError(f"Tool '{params.name}' not found")
+            jsonschema.validate(instance=arguments, schema=sdk_tool.input_schema)
+            result = await sdk_tool.handler(arguments)
+        except jsonschema.ValidationError as exc:
+            result = _failed(f"Input validation error: {exc.message}")
+        except Exception as exc:
+            result = _failed(str(exc))
+        return CallToolResult.model_validate(
+            {"content": result["content"], "isError": result.get("is_error", False)}
+        )
+
+    server = Server(_SERVER, version="1.0.0", on_list_tools=list_tools, on_call_tool=call_tool)
+    return McpSdkServerConfig(type="sdk", name=_SERVER, instance=server)
+
+
+def _failed(message: str) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": message}], "is_error": True}
 
 
 def _sdk_tool(spec: ToolSpec) -> Any:

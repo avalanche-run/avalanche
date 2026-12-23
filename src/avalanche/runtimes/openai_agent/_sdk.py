@@ -37,6 +37,7 @@ from agents import (
     StreamEvent,
     ToolCallItem,
     ToolCallOutputItem,
+    ToolSearchTool,
     TResponseInputItem,
     Usage,
     UserError,
@@ -44,8 +45,9 @@ from agents import (
     gen_trace_id,
 )
 from agents.agent import ToolsToFinalOutputResult
-from agents.models.interface import ModelProvider
+from agents.models.interface import Model, ModelProvider
 from agents.models.openai_provider import OpenAIProvider
+from agents.models.openai_responses import OpenAIResponsesModel
 from agents.sandbox import Manifest, SandboxAgent, SandboxPathGrant, SandboxRunConfig
 from agents.sandbox.capabilities import Capability, Filesystem, Shell
 from agents.sandbox.sandboxes.unix_local import UnixLocalSandboxClient
@@ -86,6 +88,7 @@ from ...agent.contract import (
     JsonOutputs,
     PythonOutputs,
     ToolSpec,
+    tools_on_demand,
 )
 from ...agent.declaration import OpenAIBuiltinTool
 from ...agent.live import (
@@ -295,6 +298,16 @@ async def run(
             raise AgentStepExecutionError(
                 f"agent step {request.step_name!r} could not create its OpenAI client: {exc}"
             ) from exc
+        on_demand = tools_on_demand(request.tools)
+        if on_demand and _has_tool_search(models.get_model(runtime.model)):
+            # OpenAI's own tool search: the model reads every tool's name and description,
+            # and the arguments of the ones it loads. A tool the step's ``tool_choice``
+            # names is sent in full, as the model may not search before it calls it.
+            for tool in tools:
+                tool.defer_loading = (
+                    tool.name in on_demand and tool.name != model_settings.tool_choice
+                )
+            agent.tools.append(ToolSearchTool())
         run_config = RunConfig(
             model_provider=models,
             # The SDK sends its own traces to OpenAI only when the step asks for it.
@@ -448,6 +461,20 @@ async def _models() -> AsyncIterator[ModelProvider]:
     """
     async with AsyncOpenAI() as client:
         yield OpenAIProvider(openai_client=client)
+
+
+def _has_tool_search(model: Model) -> bool:
+    """Whether OpenAI's tool search works with a model: GPT-5.4 or later, except nano.
+
+    A model with any other name gets every tool in full, as a request that asks for
+    tool search fails on a model without it.
+    """
+    if not isinstance(model, OpenAIResponsesModel):
+        return False
+    version = re.match(r"gpt-(\d+)(?:\.(\d+))?(?:-|$)", str(model.model))
+    if version is None or "-nano" in str(model.model):
+        return False
+    return (int(version[1]), int(version[2] or 0)) >= (5, 4)
 
 
 def _elapsed_ms(started: float) -> int:
@@ -747,6 +774,9 @@ def _prompt_message(message: _InputMessage) -> PromptMessage:
 
 def _prompt_tool(tool: Tool) -> PromptTool:
     match tool:
+        case ResponsesFunctionTool(name=name, description=description, defer_loading=True):
+            # The model reads its arguments only after it has searched for them.
+            schema = None
         case ResponsesFunctionTool(name=name, description=description, parameters=schema):
             pass
         case CustomTool(name=name, description=description, format=text_format):

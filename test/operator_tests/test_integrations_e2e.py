@@ -59,7 +59,7 @@ from runtime.operator.registry import WorkflowRegistry
 from runtime.operator.wait_control import WaitControlRequest
 from runtime.operator.web import start_browser_server
 
-from .connected_services import ServicesServer
+from .connected_services import SERVICES, ServicesServer
 from .scripted_model_apis import ScriptedModelApis
 
 _FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -1055,6 +1055,157 @@ def test_connected_services_are_python_objects_in_the_agents_sandbox(tmp_path, m
     finally:
         sandbox.shutdown()
         server.close()
+
+
+@pytest.mark.parametrize("runtime", ["claude", "openai"])
+def test_claude_and_openai_agents_search_a_large_service(tmp_path, monkeypatch, runtime):
+    """The real SDKs send a large service by name; the model loads the tools it needs."""
+    pytest.importorskip({"claude": "claude_agent_sdk", "openai": "agents"}[runtime])
+    server = ServicesServer()
+    slack = ava.Catalog("slack", allow=["get-users"])
+    tasks, hubspot = ava.Catalog("google-tasks"), ava.Catalog("hubspot")
+    calls = [
+        ("hubspot__list_calls", {"limit": 3}),
+        ("google_tasks__get_task", {"taskListId": "a", "taskId": "b"}),
+        ("slack__get_users", {"limit": "many"}),
+        ("own_tool", {"times": 2}),
+        ("own_tool", {"times": "often"}),
+    ]
+    if runtime == "claude":
+        # Claude asks for a tool by name before it can call it.
+        load = {"query": "select:mcp__avalanche__hubspot__list_calls"}
+        calls.insert(0, ("ToolSearch", load))
+    models = ScriptedModelApis(calls, answer_field="answer")
+    monkeypatch.delenv("ENABLE_TOOL_SEARCH", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    for name, value in {
+        "ANTHROPIC_BASE_URL": models.url,
+        "ANTHROPIC_API_KEY": "scripted-model",
+        "CLAUDE_CONFIG_DIR": str(tmp_path / "claude"),
+        "OPENAI_BASE_URL": f"{models.url}/v1",
+        "OPENAI_API_KEY": "scripted-model",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+    said: list[int] = []
+
+    def own_tool(times: int) -> str:
+        """Say hello a number of times."""
+        said.append(times)
+        return f"said {times}"
+
+    def sent(
+        model: str | None, connections: list[ava.Catalog], **options: str
+    ) -> tuple[list[str], str]:
+        kind = (
+            ava.runtimes.ClaudeAgent if runtime == "claude" else ava.runtimes.OpenAIAgent
+        )
+        traces: list[str] = []
+
+        @ava.agent_step(
+            ava.agent.Signature("topic: str -> answer: list[str]"),
+            runtime=kind(
+                narrate=False, **({} if model is None else {"model": model}), **options
+            ),
+            connections=connections,
+            tools=[own_tool],
+            retries=0,
+        )
+        async def work(*, agent: ava.Agent) -> list[str]:
+            result = await agent(topic="calls")
+            traces.append(result.trace.model_dump_json())
+            return result.outputs.answer
+
+        @ava.workflow
+        def flow():
+            return work()
+
+        def start():
+            install_tool_session(
+                CatalogToolSession(
+                    url=server.url,
+                    pass_value=SecretStr("pass"),
+                    expires_at=time.time() + 600,
+                ),
+                ("google-tasks", "hubspot", "slack"),
+            )
+            return flow().run().result()
+
+        models.anthropic_requests.clear()
+        models.openai_requests.clear()
+        return contextvars.copy_context().run(start), traces[0]
+
+    try:
+        answer, trace = sent(None, [hubspot, tasks, slack])
+        requests = models.anthropic_requests or models.openai_requests
+        tools = {tool.get("name", tool.get("type")): tool for tool in requests[0]["tools"]}
+        shown = {"google_tasks__get_task", "slack__get_users", "own_tool", "fail_step"}
+        prefix = "mcp__avalanche__" if runtime == "claude" else ""
+        if runtime == "claude":
+            # Claude reads the large service's names, and nothing else of its tools.
+            assert not [name for name in tools if "hubspot" in name]
+            first = json.dumps(requests[0]["messages"])
+            assert len(set(re.findall(r"hubspot__\w+", first))) == 175
+            assert "ToolSearch" in tools
+            # Loading a tool adds that one.
+            loaded = [tool["name"] for tool in requests[1]["tools"]]
+            assert [n for n in loaded if "hubspot" in n] == [f"{prefix}hubspot__list_calls"]
+            # No other built-in of Claude Code comes with the search.
+            assert not {"Bash", "Read", "Write", "Edit", "WebFetch", "Task"} & set(tools)
+        else:
+            # OpenAI holds back the arguments of the tools marked so, until a search.
+            assert "tool_search" in tools
+            deferred = {name for name, tool in tools.items() if tool.get("defer_loading")}
+            assert len(deferred) == 175 and all("hubspot__" in name for name in deferred)
+        for name in shown:
+            tool = tools[prefix + name]
+            assert not tool.get("defer_loading"), name
+            assert tool.get("input_schema", tool.get("parameters"))["type"] == "object", name
+        results = answer[1:] if runtime == "claude" else answer
+        assert "'limit': 3" in str(json.loads(results[0])["arguments"])
+        assert json.loads(results[1])["tool"] == "get-task"
+        assert "'many' is not of type 'integer'" in results[2]
+        assert json.loads(results[3]) == "said 2"
+        # A wrong argument never reaches the step's own tool, and Claude reads the
+        # refusal it reads in a step without the service.
+        assert said == [2]
+        if runtime == "claude":
+            assert "Input validation error: 'often' is not of type 'integer'" in results[4]
+        else:
+            assert "Invalid JSON input for tool own_tool" in results[4]
+        assert [call[1] for call in server.calls] == ["list-calls", "get-task"]
+        assert f'"name":"{prefix}hubspot__list_calls"' in trace
+
+        # Without a large service everything is sent as before, and so is a service of
+        # any size whose tools the step picked.
+        models.script = []
+        picked = hubspot(allow=[tool["name"] for tool in SERVICES["hubspot"][1][:30]])
+        for model, connections, count in (
+            (None, [tasks, slack], 0),
+            (None, [picked], 30),
+            *([("gpt-5.4-nano", [hubspot], 175), ("gpt-4.1", [hubspot], 175)]
+              if runtime == "openai" else []),
+        ):  # fmt: skip
+            sent(model, connections)
+            (request, *_) = models.anthropic_requests or models.openai_requests
+            names = [tool.get("name", tool.get("type")) for tool in request["tools"]]
+            assert sum("hubspot__" in name for name in names) == count, (model, names)
+            assert not {"ToolSearch", "tool_search"} & set(names), model
+            assert not any(tool.get("defer_loading") for tool in request["tools"]
+                           if "hubspot__" in tool.get("name", "")), model  # fmt: skip
+        if runtime == "openai":
+            # A tool the step makes the model call is sent in full; the rest are not.
+            models.script = [("hubspot__list_calls", {"limit": 1})]
+            sent(None, [hubspot], tool_choice="hubspot__list_calls")
+            deferred = {
+                tool["name"]
+                for tool in models.openai_requests[0]["tools"]
+                if tool.get("defer_loading")
+            }
+            assert len(deferred) == 174 and "hubspot__list_calls" not in deferred
+    finally:
+        server.close()
+        models.close()
 
 
 class _LoginService:

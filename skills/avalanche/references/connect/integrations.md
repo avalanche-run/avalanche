@@ -324,6 +324,9 @@ with use_accounts(accounts):
   `hubspot.search_tools("deal")`. Over 20 tools, the agent's instructions list names only;
   `allow=[...]` shows the picked ones in full. A name the step or Python already uses
   becomes `<name>_service`. Names such as `hubspot__list_deals` work too.
+- On ClaudeAgent and OpenAIAgent (GPT-5.4 or later, not nano) a service with over 20 tools
+  is read by name, and the model loads the tools it needs with its own tool search.
+  `allow=[...]` sends the picked tools in full. Other OpenAI models get every tool in full.
 - An agent sees each tool under `<integration>__<tool>` with the method's docstring as its
   description; those names are what appears in the agent's tool calls.
 - A step that fails for a missing or expired account shows the error text with the exact

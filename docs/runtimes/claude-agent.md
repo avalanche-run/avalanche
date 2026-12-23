@@ -337,7 +337,7 @@ The session starting, with the tools Claude can use:
 | `inputs` | The prompt: one instruction line, then the inputs as JSON. |
 | `ava.File` inputs | Read where they are, without copies. The prompt gives each file's path, relative when it is inside the working folder. Folders outside it are added to the folders Claude may access. |
 | `ava.Directory` input | The working folder. At most one. Without one, Claude works in an empty temporary folder. |
-| `tools` | Offered to Claude as `mcp__avalanche__<name>`. |
+| `tools` | Offered to Claude as `mcp__avalanche__<name>`. When a service has [more than 20 tools](../integrations.md#claudeagent-and-openaiagent), Claude also gets its `ToolSearch` tool and reads that service's tools by name. MCP servers you add with the SDK option `mcp_servers` are then searched too, unless they set `alwaysLoad`. |
 | `skills` | Written for this call only into a temporary Claude Code plugin named `avalanche`, removed when the call ends. Claude sees each as `avalanche:<name>` with its description and loads it with the `Skill` tool. When a skill has files and neither `builtin_tools` nor the SDK option `tools` enables `Read`, `Read` is added, and every read outside the plugin folder is denied, in every permission mode. A `Read` you enable yourself keeps its usual scope; listing it only in the SDK option `allowed_tools` does not lift the limit. |
 | `invocation_id`, `step_name` | Not sent. |
 

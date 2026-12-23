@@ -20,9 +20,18 @@
   A deployed step gets the new instructions when its worker is upgraded, without a
   redeploy. What stays the same: names such as `hubspot__list_deals` still work in
   the agent's code and in your prompts, and traces and run views still show them; a
-  deployment's digest does not change; tools of your own `ava.Connector` classes, and
-  agents on ClaudeAgent and OpenAIAgent, are offered as before. See
+  deployment's digest does not change; tools of your own `ava.Connector` classes are
+  offered as before. See
   [the guide](docs/integrations.md#how-an-agent-calls-a-service).
+- Changed: an agent on ClaudeAgent or OpenAIAgent no longer reads the arguments of
+  every tool of a large service with each model call. For an MCP server or built-in
+  with more than 20 tools, Claude reads the tools' names and an OpenAI model their
+  names and descriptions; the model then loads the tools it needs with its own tool
+  search. Other tools, and tools picked with `allow=[...]`, are sent in full as before.
+  OpenAI models before GPT-5.4, nano models and models with other names have no tool
+  search and still get every tool in full. A deployed step changes when its worker is
+  upgraded, without a redeploy; tool names do not change. See
+  [the guide](docs/integrations.md#claudeagent-and-openaiagent).
 - Changed: when a built-in's tools cannot be reached, the step's error names the built-in:
   `the tools of 'slack' are unavailable right now; retry the step`.
 - Deprecated: `integrations=` on a step and `connection=` on a built-in. They still

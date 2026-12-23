@@ -24,12 +24,8 @@ from predict_rlm import ExecutionResult, RunContext
 from predict_rlm import PredictRLM as _PredictRLM
 from pydantic import JsonValue
 
-from ...agent.contract import ToolSpec
+from ...agent.contract import NAMES_ONLY_ABOVE, ToolSpec
 from ...integrations.core import ConnectedService
-
-# A service with more tools than this shows their names only, unless the step
-# picked them with ``allow=[...]``.
-NAMES_ONLY_ABOVE = 20
 
 # Third-party modules agents often import, by the name they import them as. With
 # Python's builtins and standard modules, a service may not take these names:
@@ -580,4 +576,4 @@ def _wrapped(text: str) -> str:
     )
 
 
-__all__ = ["NAMES_ONLY_ABOVE", "ServiceObjects", "ServicePredictRLM"]
+__all__ = ["ServiceObjects", "ServicePredictRLM"]

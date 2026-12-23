@@ -37,6 +37,8 @@ class ScriptedModelApis:
         # Each Anthropic request the model answered with a tool call or the answer,
         # whole, so a scenario can read the tool results' blocks, images included.
         self.anthropic_requests: list[dict] = []
+        # Every OpenAI request, whole.
+        self.openai_requests: list[dict] = []
         # The tool names each API was offered, as the model saw them.
         self.offered: dict[str, list[str]] = {"anthropic": [], "openai": []}
         service = self
@@ -49,12 +51,18 @@ class ScriptedModelApis:
 
             def do_POST(self) -> None:  # noqa: N802
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if self.path.startswith("/v1/messages"):
-                    self._send(200, "text/event-stream", service._anthropic(body))
-                elif self.path.startswith("/v1/responses"):
-                    self._send(200, "text/event-stream", service._openai(body))
-                else:
-                    self._send(404, "application/json", b"{}")
+                try:
+                    if self.path.startswith("/v1/messages"):
+                        self._send(200, "text/event-stream", service._anthropic(body))
+                    elif self.path.startswith("/v1/responses"):
+                        self._send(200, "text/event-stream", service._openai(body))
+                    else:
+                        self._send(404, "application/json", b"{}")
+                except LookupError as error:
+                    # A refusal ends the run at once; a dropped connection is retried.
+                    problem = {"type": "invalid_request_error", "message": str(error)}
+                    reply = json.dumps({"type": "error", "error": problem}).encode()
+                    self._send(400, "application/json", reply)
 
             def _send(self, status: int, content_type: str, body: bytes) -> None:
                 self.send_response(status)
@@ -82,7 +90,10 @@ class ScriptedModelApis:
             return None
         name, arguments = self.script[len(results)]
         # The Claude CLI offers an in-process tool as ``mcp__<server>__<tool>``.
-        return next(tool for tool in offered if tool.endswith(name)), arguments
+        for tool in offered:
+            if tool.endswith(name):
+                return tool, arguments
+        raise LookupError(f"the script calls {name}, which was not offered: {offered}")
 
     def _anthropic(self, body: dict) -> bytes:
         offered = [tool["name"] for tool in body.get("tools", [])]
@@ -111,8 +122,12 @@ class ScriptedModelApis:
         return _anthropic_stream(body["model"], block, json.dumps(arguments))
 
     def _openai(self, body: dict) -> bytes:
-        offered = [tool["name"] for tool in body.get("tools", [])]
+        functions = {
+            tool["name"]: tool for tool in body.get("tools", []) if tool["type"] == "function"
+        }
+        offered = list(functions)
         self.offered["openai"] = offered
+        self.openai_requests.append(body)
         results = [
             item["output"] if isinstance(item["output"], str) else _text(item["output"])
             for item in body["input"]
@@ -123,8 +138,26 @@ class ScriptedModelApis:
             # The API holds every message to the answer's schema: a model asked for a note
             # before a tool call writes an answer instead, and ends without the call.
             call, results = None, ["I could not complete the task."]
+        searched = []
         if call is not None:
             name, arguments = call
+            if functions[name].get("defer_loading"):
+                # OpenAI searches by itself and loads the tool, then the model calls it.
+                shared = {"execution": "server", "call_id": None, "status": "completed"}
+                searched = [
+                    {
+                        "type": "tool_search_call",
+                        "id": f"tsc_{len(results)}",
+                        "arguments": {"paths": [name]},
+                        **shared,
+                    },
+                    {
+                        "type": "tool_search_output",
+                        "id": f"tso_{len(results)}",
+                        "tools": [functions[name]],
+                        **shared,
+                    },
+                ]
             item = {
                 "type": "function_call",
                 "id": f"fc_{len(results)}",
@@ -132,6 +165,8 @@ class ScriptedModelApis:
                 "name": name,
                 "arguments": json.dumps(arguments),
                 "status": "completed",
+                # How the API names a tool it loaded through a search.
+                **({"namespace": name} if searched else {}),
             }
         else:
             schema = body.get("text", {}).get("format", {}).get("schema", {})
@@ -155,10 +190,10 @@ class ScriptedModelApis:
             "created_at": 0,
             "model": body["model"],
             "status": "completed",
-            "output": [item],
+            "output": [*searched, item],
             "parallel_tool_calls": True,
             "tool_choice": "auto",
-            "tools": [],
+            "tools": body.get("tools", []),
             "usage": {
                 "input_tokens": 10,
                 "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
