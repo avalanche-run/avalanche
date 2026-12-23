@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import logging
 import time
 from urllib.parse import urlsplit
 
@@ -42,6 +43,7 @@ def test_default_routes_are_hierarchical_and_collisions_reject_the_catalog():
 
 
 def test_webhook_executes_json_input_and_rejects_invalid_or_removed_routes(tmp_path, caplog):
+    caplog.set_level(logging.WARNING)  # Another test may have left INFO on.
     workflow_path = tmp_path / "ingress.py"
     workflow_path.write_text(
         """import avalanche as ava
