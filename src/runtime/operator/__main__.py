@@ -17,7 +17,7 @@ from .discovery import (
 from .request_hosts import RequestHosts
 from .state import StateStoreError
 from .state.cli import add_state_db_argument
-from .workspace_config import format_scan_targets, select_workflow_targets
+from .workspace_config import format_scan_targets, load_project_env, select_workflow_targets
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -126,9 +126,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         force=True,
     )
 
+    env_file = load_project_env(selection)
     print("Avalanche operator")
     for line in format_scan_targets(selection):
         print(line)
+    if env_file is not None:
+        print(f"  Environment: {env_file}")
     print("  Executor: Local")
     print(f"  State: {args.state_db}")
     print("  Discovering workflows...")

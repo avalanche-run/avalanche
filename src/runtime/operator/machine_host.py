@@ -577,7 +577,7 @@ class MachineHost:
             if status in TERMINAL_RUN_STATUSES:
                 self._definition_retries.pop(record.machine, None)
                 self._inbox_retries.pop(record.run_id, None)
-                run.ended_at = time.monotonic()
+                run.ended_at = time.time()
             notifications = self.op._publish_run_locked(
                 run,
                 machine_write=write,

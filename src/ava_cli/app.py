@@ -49,7 +49,11 @@ from runtime.operator.discovery import (
 from runtime.operator.request_hosts import RequestHosts
 from runtime.operator.state import StateStoreError
 from runtime.operator.state.cli import add_state_db_argument
-from runtime.operator.workspace_config import format_scan_targets, select_workflow_targets
+from runtime.operator.workspace_config import (
+    format_scan_targets,
+    load_project_env,
+    select_workflow_targets,
+)
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -1880,11 +1884,13 @@ def _run_dev(args: argparse.Namespace) -> int:
         print("Avalanche dev")
         for line in format_scan_targets(args.flow_target_selection):
             print(line)
+        env_file = load_project_env(args.flow_target_selection)
+        if env_file is not None:
+            print(f"  Environment: {env_file}")
         print(f"  State: {args.state_db}")
         print("  Discovering workflows...")
         operator = Operator(
             args.flows,
-            launch_folder=args.flow_target_selection.launch_folder,
             started_in=args.flow_target_selection.started_in,
             machine_dev=True,
             discovery_timeout=args.discovery_timeout,

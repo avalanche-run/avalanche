@@ -176,7 +176,7 @@ ava disconnect NAME [--slug SLUG] [--connect HOST:PORT] [--json]
 | `--no-browser` | Print the login address instead of opening a browser. |
 | `--slug SLUG` | Built-in only: the slug of the named connection (defaults to `NAME`). |
 | `--per-user` | Built-in only: connect the starting person's own account. |
-| `--project NAME` | Built-in only: the local project to connect it for. Needed when the flows of several projects use built-ins. |
+| `--project NAME` | Built-in only: the local project to connect it for. An operator serves one project, so it is not needed. |
 | `--connect HOST:PORT` | Operator address (default `localhost:7433`). |
 | `--json` | JSON output. |
 

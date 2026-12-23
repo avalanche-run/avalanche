@@ -159,32 +159,24 @@ keeps them fixed. **Disconnect** names the assignment it removes before asking
 for confirmation. The provider persists catalog records; the operator persists
 run history in SQLite. Both remain available after an operator restart.
 
-### Several projects on one operator
+### The project's connections
 
-An operator can run on a folder that holds several projects. A provider that implements
-the optional `for_project(root)` method (`ProjectIntegrationProvider`) then gives each run
-the connections of its own flow's project. `root` is the folder of the project the flow was
-found in; the operator reads it from the flow's place on disk, never from the caller. A flow
-outside any project uses the folder it was scanned from.
+An operator serves one project. A provider that implements the optional
+`for_project(root)` method (`ProjectIntegrationProvider`) gives each run the connections
+of that project. `root` is the project folder; the operator reads it from the flow's place
+on disk, never from the caller. A flow outside any project uses the folder it was scanned
+from.
 
 The project is read when a run starts. A run keeps the connections it started with until
 it ends, even if its flow's project changes while it waits for an approval. The exception is
 a [state machine](#state-machines): it reads its project and connections again at each entry
 of a state.
 
-When the flows of one project use built-ins, `ava connect` and `ava disconnect` use that
-project. When the flows of several do, name it:
-
-```sh
-ava connect slack --project shop
-```
-
-Without `--project` the command is refused and lists the projects. `ava connect` alone lists
-each project's connections. In the web UI, choose the project at the top of the
-**Integrations** page; there you can also connect one that no flow declares yet, for any
-local project.
+`ava connect` and `ava disconnect` use the operator's project, and `ava connect` alone
+lists its connections. On the **Integrations** page of the web UI you can also connect one
+that no flow declares yet.
 A provider without `for_project` gives every flow the same
-connections, so there is no project to name.
+connections.
 
 ### How a run gets its connection
 

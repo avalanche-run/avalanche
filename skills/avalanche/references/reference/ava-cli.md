@@ -8,7 +8,7 @@ Related: [running locally](../run/local.md), [self-hosting](../run/self-hosting.
 
 - **Operator address.** Every command except `init`, `dev`, `operator` and `state` talks to a running operator over gRPC. `--connect HOST:PORT` defaults to `localhost:7433` (`ava tui` has no default: without `--connect` it runs in mock mode).
 - **Selectors.** A flow or machine is addressed by its bare name (`review_order`) or its full selector `file.py::name` (`review_flow.py::review_order`). A bare name that matches two definitions is refused as ambiguous; use the full selector. `ava webhooks get` takes the full selector only.
-- **Flow targets.** `ava dev` and `ava operator` scan the files and directories given as `FLOW`. With none, they read `flows` from the nearest `avalanche.toml`, or `[tool.avalanche].flow_targets` from the nearest `pyproject.toml` that sets it ([project-layout.md](project-layout.md#avalanchetoml)); with neither, `ava dev` starts the projects below the current folder, now and as they appear, and `ava operator` stops with `No workflow targets configured. Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]`. A `FLOW` or a `flow_targets` entry may be `alias=path`.
+- **Flow targets.** `ava dev` and `ava operator` scan the files and directories given as `FLOW`. With none, they read `flows` from the nearest `avalanche.toml`, or `[tool.avalanche].flow_targets` from the nearest `pyproject.toml` that sets it ([project-layout.md](project-layout.md#avalanchetoml)); with neither, `ava dev` stops with `No avalanche.toml here or in a parent folder: start ava dev inside a project, or run ava init.` and `ava operator` stops with `No workflow targets configured. Pass FLOW [FLOW ...], or add an avalanche.toml with a flows list, for example: flows = ["src"]`. A `FLOW` or a `flow_targets` entry may be `alias=path`.
 - **Ports.** gRPC 7433, webhooks 7434, browser UI and REST API 7435, browser-login callback 7436. `--port`, `--webhook-port` and `--web-port` must differ; `0` picks a free port.
 - **State.** The operator keeps runs, results and schedules in `--state-db` (default `.avalanche/operator/state.db` under the current folder) and folders next to it. One operator per database.
 - **JSON arguments.** `--input`, `--context` and payloads must be a JSON object; `NaN` and `Infinity` are refused. A `--key FIELD=JSON` value is JSON, so a string needs quotes: `--key 'order_id="A1"'`.
@@ -207,7 +207,7 @@ Start a run of a flow or machine on a running operator and print its run ID. It 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `FLOW` | required | Flow to run: its flow name (`review-order`), its function name (`review_order`) or its selector (`orders.py::review_order`). |
-| `--project NAME` | none | Project of the flow. Needed when flows of several projects have that name; without it the command exits 1 and lists their selectors. |
+| `--project NAME` | none | Project of the flow. An operator serves one project, so it is not needed locally. |
 | `--connect HOST:PORT` | `localhost:7433` | Operator address. |
 | `--input INPUT_JSON` | none | JSON object for workflow input. |
 | `--context CONTEXT_JSON` | none | JSON object for run context. |
@@ -521,10 +521,10 @@ Without `NAME`: list the integrations the discovered workflows declare and wheth
 | `--no-browser` | off | Print the login address instead of opening a browser. |
 | `--slug SLUG` | none | Immutable catalog connection slug (defaults to NAME). |
 | `--per-user` | off | Connect the starting human's account. |
-| `--project NAME` | none | Local project of a built-in. Needed when the flows of several projects use built-ins; without it the command exits 1 and lists them. |
+| `--project NAME` | none | Local project of a built-in. An operator serves one project, so it is not needed. |
 | `--json` | off | Emit JSON. |
 
-Output: List: `NAME<TAB>KIND<TAB>ACCOUNT<TAB>USED BY` (`ACCOUNT` is `connected`, `not connected`, `reconnect needed`, `missing` or `no account`), or `No discovered workflow declares an integration.` With several projects to choose from, a `PROJECT` column comes first and a built-in has a line for each. `--json`: records with `name`, `project` (null unless given or one of several), `kind`, `display_name`, `requires_account`, `login`, `connected`, `connected_at`, `account_state`, `icon_url`, `provider_error`, `connections`, `named_connections`, `used_by`. Connect: `Connected NAME.` Exit 1 with the reason for an unknown name or an option that does not fit the integration's kind.
+Output: List: `NAME<TAB>KIND<TAB>ACCOUNT<TAB>USED BY` (`ACCOUNT` is `connected`, `not connected`, `reconnect needed`, `missing` or `no account`), or `No discovered workflow declares an integration.` `--json`: records with `name`, `project` (null unless given), `kind`, `display_name`, `requires_account`, `login`, `connected`, `connected_at`, `account_state`, `icon_url`, `provider_error`, `connections`, `named_connections`, `used_by`. Connect: `Connected NAME.` Exit 1 with the reason for an unknown name or an option that does not fit the integration's kind.
 
 ```bash
 uv run ava connect

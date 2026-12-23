@@ -131,7 +131,7 @@ Body:
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `workflow_selector` | string | required | flow or machine to run: its selector, function name or flow name |
-| `project` | string | all | project of the flow, needed when flows of several projects have that name |
+| `project` | string | all | project of the flow; an operator serves one project, so it is not needed |
 | `run_id` | string | `run_<32 hex>` | caller-chosen run ID, at most 256 bytes; a second start with an ID that exists is refused with `409` `ALREADY_EXISTS` |
 | `input_json` | object | `{}` | run input, validated against the workflow's `input=` model |
 | `context_json` | object | `{}` | run context, validated against `context=` |

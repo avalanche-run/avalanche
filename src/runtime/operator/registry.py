@@ -26,7 +26,6 @@ from .discovery import (
     candidate_files,
     configure_roots,
     discover_files,
-    launch_folder_roots,
     load_builder,
     validate_discovery_timeout,
 )
@@ -39,8 +38,7 @@ from .models import (
     WorkflowInfo,
     node_display_name,
 )
-from .project_roots import PROJECT_FILE_NAME
-from .source import is_watch_path_included, resolve_watch_roots
+from .source import resolve_watch_roots
 from .workflow_metadata import (
     agent_declarations_for_workflow,
     input_declaration_for_workflow,
@@ -333,11 +331,6 @@ class WorkflowRegistry:
         validate_discovery_timeout(discovery_timeout)
         self._lock = threading.Lock()
         self._view = CatalogView()
-        self._launch_folder: Path | None = None
-        # The roots and cache before the last rescan, when it changed them.
-        self._roots_rollback: (
-            tuple[tuple[ConfiguredRoot, ...], DiscoveryCache | None] | None
-        ) = None
         self._roots: tuple[ConfiguredRoot, ...] = ()
         self._manual: dict[str, tuple[Callable[[], Workflow], WorkflowInfo]] = {}
         self._discovery_timeout = discovery_timeout
@@ -363,10 +356,6 @@ class WorkflowRegistry:
             if self._file_rollback is not None and self._file_rollback[0] is rejected:
                 self._discovery_files = self._file_rollback[1]
             self._file_rollback = None
-            if self._roots_rollback is not None:
-                self._roots, self._cache = self._roots_rollback
-                self._roots_rollback = None
-                self._requires_full_rescan = True
             files = tuple(self._discovery_files.values())
             roots = self._roots
             cache = self._cache
@@ -386,21 +375,7 @@ class WorkflowRegistry:
         validate: Callable[[tuple[WorkflowDescriptor, ...]], object] | None = None,
     ) -> CatalogView:
         """Configure roots and atomically install one complete valid catalog."""
-        with self._lock:
-            self._launch_folder = None
         return self._scan_configured(configure_roots(paths), validate=validate)
-
-    def scan_launch_folder(
-        self,
-        folder: Path,
-        *,
-        validate: Callable[[tuple[WorkflowDescriptor, ...]], object] | None = None,
-    ) -> CatalogView:
-        """Install the flows of a folder's projects, and follow projects that come and go."""
-        roots = launch_folder_roots(folder)
-        with self._lock:
-            self._launch_folder = folder
-        return self._scan_configured(roots, validate=validate)
 
     def _scan_configured(
         self,
@@ -434,32 +409,9 @@ class WorkflowRegistry:
     ) -> CatalogView:
         """Refresh affected configured sources while preserving the last valid catalog."""
         with self._lock:
-            launch_folder = self._launch_folder
-        if launch_folder is not None:
-            try:
-                current_roots = launch_folder_roots(launch_folder)
-            except ValueError as exc:
-                return self._keep_catalog(
-                    (
-                        WorkflowDiscoveryDiagnostic(
-                            path=str(launch_folder), kind="invalid_catalog", message=str(exc)
-                        ),
-                    )
-                )
-            with self._lock:
-                roots_changed = current_roots != self._roots
-                self._roots_rollback = (self._roots, self._cache) if roots_changed else None
-                pending = self._requires_full_rescan
-            if roots_changed:
-                return self._scan_configured(current_roots, validate=validate)
-            if changed_files and not pending:
-                changed_files = self._source_changes(changed_files)
-                if not changed_files:
-                    return self.view
-        with self._lock:
             roots = self._roots
             requires_full_rescan = self._requires_full_rescan
-        if not roots and launch_folder is None:
+        if not roots:
             return self.view
         if not changed_files or requires_full_rescan:
             return self._scan_roots(roots, validate=validate)
@@ -476,29 +428,6 @@ class WorkflowRegistry:
         return resolve_watch_roots(
             roots, tuple(item for item in locators if item.root_alias in aliases)
         )
-
-    def follows(self, changed_files: tuple[str, ...]) -> bool:
-        """Whether changed paths can change the catalog.
-
-        Everything watched can when paths were given. In a launch folder, which may hold
-        anything, only flow source, a project file and a folder that came or went can.
-        """
-        with self._lock:
-            launch_folder = self._launch_folder
-            pending = self._requires_full_rescan
-            roots = self._roots
-        if launch_folder is None or pending or self._source_changes(changed_files):
-            return True
-        return any(
-            path.name == PROJECT_FILE_NAME
-            or path.is_dir()
-            or any(root.path.is_relative_to(path) for root in roots)
-            for path in map(Path, changed_files)
-        )
-
-    def _source_changes(self, changed_files: tuple[str, ...]) -> tuple[str, ...]:
-        watched = self.source_roots()
-        return tuple(path for path in changed_files if is_watch_path_included(path, watched))
 
     def _keep_catalog(
         self, diagnostics: tuple[WorkflowDiscoveryDiagnostic, ...]

@@ -100,7 +100,7 @@ steps = { format_receipt_1 = 900 }
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `flows` | list of strings | required | files and directories `ava dev` and `ava operator` scan when started without `FLOW` arguments, and the ones `delta deploy` searches |
-| `[env]` | flow name = list of names | none | the variables each flow declares. Read by `delta deploy`: on Avalanche Cloud a step receives only these ([cloud](../run/cloud.md#variables-and-secrets)). The local operator does not limit a step to them: it sees the operator's whole environment. The project's Settings in the local UI say which of them are set there |
+| `[env]` | flow name = list of names | none | the variables each flow declares. Read by `delta deploy`: on Avalanche Cloud a step receives only these ([cloud](../run/cloud.md#variables-and-secrets)). The local operator does not limit a step to them: it sees the operator's whole environment, which includes the project's `.env`. The project's Settings in the local UI say which of them are set there |
 | `[cloud]` | `organization`, `project`, `api_url` | none | the project's link to Avalanche Cloud. Written by `delta init`, the first `delta deploy` and a first `ava connect`; read by every `delta` command and by `ava connect` ([cloud](../run/cloud.md#organization-project-deployment-flow)). When the table is present, the link in `delta.toml` is not used |
 | `[timeouts.<flow>]` | `default_s`, `steps` | none | time budgets in seconds, for the flow's steps and for one step by node ID. Read by `delta deploy` ([cloud](../run/cloud.md#step-timeouts)). The local operator does not use it |
 
@@ -110,7 +110,7 @@ steps = { format_receipt_1 = 900 }
 - Any other mistake stops startup with `Invalid PATH: KEY: ...`, an unknown key included.
 - A flow name in `[env]` and `[timeouts]` is the workflow's name in lower case with `-` between words: `price_orders` is `price-orders`.
 - Arguments on the command line replace `flows` entirely; they are not merged. The flows still belong to the project whose folder holds them.
-- An optional `name` names the project locally; without it the folder's name is used. Two projects scanned together need different names.
+- An optional `name` names the project locally; without it the folder's name is used.
 - `ava init` writes this file with `flows = ["src"]`.
 
 ## `[tool.avalanche]` in `pyproject.toml`

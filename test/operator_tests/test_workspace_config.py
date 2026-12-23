@@ -2,13 +2,8 @@
 
 import pytest
 
-from runtime.operator.discovery import candidate_files, launch_folder_roots
+from runtime.operator.discovery import candidate_files
 from runtime.operator.workspace_config import select_workflow_targets
-
-
-def _with_project(folder):
-    (folder / "avalanche.toml").write_text('flows = ["flow.py"]\n')
-    return launch_folder_roots(folder)
 
 
 def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
@@ -38,85 +33,58 @@ def test_workspace_resolution_and_explicit_target_precedence(tmp_path):
     project.unlink()
     assert select_workflow_targets([], working_directory=nested).paths == (str(flows),)
 
-    # Below a folder in no project, each project gives its own flow paths. A flow file
-    # outside them is in a project named after the folder; other scripts are left alone.
+    # One operator serves one project: the flows of two projects are refused, also
+    # through a folder in no project that holds both.
     team = tmp_path.parent / f"{tmp_path.name}-team"
     for name in ("orders", "billing"):
         (team / name / "src").mkdir(parents=True)
         (team / name / "avalanche.toml").write_text('flows = ["src"]\n')
         (team / name / "scratch.py").write_text("import avalanche\n")
     (team / "tool.py").write_text("import os\n")
-    roots = select_workflow_targets([str(team)]).roots
-    assert [(root.project, root.alias, root.target) for root in roots] == [
-        ("billing", "billing-src", team / "billing/src"),
-        ("orders", "orders-src", team / "orders/src"),
-    ]
-    (team / "loose.py").write_text("import avalanche\n")
-    roots = select_workflow_targets([str(team)]).roots
-    assert (roots[0].project, roots[0].target) == (team.name, team)
-    assert [path for alias, path in candidate_files(roots) if alias == roots[0].alias] == [
-        team / "loose.py",
-        team / "tool.py",
-    ]
-    (team / "billing/avalanche.toml").write_text('name = "orders"\nflows = ["src"]\n')
-    with pytest.raises(ValueError, match="Two projects are named 'orders'"):
+    with pytest.raises(ValueError, match="These flows belong to 2 projects: billing, orders"):
         select_workflow_targets([str(team)])
+    with pytest.raises(ValueError, match="belong to 2 projects"):
+        select_workflow_targets([str(team / "orders/src"), str(team / "billing/src")])
+    # A flow file outside the one project left makes its folder a second project.
+    (team / "billing/avalanche.toml").unlink()
+    with pytest.raises(ValueError, match="belong to 2 projects"):
+        select_workflow_targets([str(team)])
+    # Without it, the folder gives the flow paths of its one project; other scripts are
+    # left alone.
+    (team / "billing/scratch.py").unlink()
+    roots = select_workflow_targets([str(team)]).roots
+    assert [(root.project, root.id_prefix, root.target) for root in roots] == [
+        ("orders", "", team / "orders/src")
+    ]
 
-    # With nothing named and no project file at or above it, a folder gives only its
-    # projects, never its loose files, and no project at all is fine when allowed.
+    # With nothing named and no project file at or above it, the command stops; ava dev
+    # says to start inside a project.
     with pytest.raises(ValueError, match="No workflow targets configured"):
         select_workflow_targets([], working_directory=team)
-    (team / "billing/avalanche.toml").unlink()
-    alone = select_workflow_targets([], working_directory=team, allow_none=True)
-    (team / "billing/avalanche.toml").write_text('flows = ["src"]\n')
-    # Neither an excluded folder nor one deeper than the bounded look adds a project.
-    for hidden in ("node_modules/package", "a/b/c/d/e"):
-        (team / hidden / "src").mkdir(parents=True)
-        (team / hidden / "src/flow.py").write_text("import avalanche\n")
-        (team / hidden / "avalanche.toml").write_text('flows = ["src"]\n')
-    both = select_workflow_targets([], working_directory=team, allow_none=True)
-    # One more project leaves the IDs of the others as they were.
-    assert [(root.target, root.id_prefix) for root in alone.roots] == [
-        (team / "orders/src", "orders-src/")
-    ]
-    assert [root.id_prefix for root in both.roots] == ["billing-src/", "orders-src/"]
+    with pytest.raises(ValueError, match="No avalanche.toml here or in a parent folder"):
+        select_workflow_targets([], working_directory=team, allow_none=True)
     # Files of one folder share its root, so listing another, or the folder with one of
-    # them, changes no ID. The project alone gives the IDs a scan of its folder gives.
+    # them, changes no ID. Naming the folder that holds the project gives the IDs a
+    # start inside the project gives.
     orders = team / "orders"
     for file in ("scratch.py", "refunds.py", "src/a.py", "src/b.py"):
         (orders / file).write_text("import avalanche\n")
     sources = ["src/a.py", "src/b.py"]
-    for flows_list, prefix, own, expected in (
-        ('["scratch.py"]', "orders/", "", ["scratch.py"]),
-        ('["scratch.py", "refunds.py"]', "orders/", "", ["scratch.py", "refunds.py"]),
-        ('["src/a.py", "src/b.py"]', "orders-src/", "", sources),
-        ('["src/a.py", "src"]', "orders-src/", "", sources),
-        ('["scratch.py", "src"]', "orders/", "orders/", ["scratch.py", *sources]),
+    for flows_list, own, expected in (
+        ('["scratch.py"]', "", ["scratch.py"]),
+        ('["scratch.py", "refunds.py"]', "", ["scratch.py", "refunds.py"]),
+        ('["src/a.py", "src/b.py"]', "", sources),
+        ('["src/a.py", "src"]', "", sources),
+        ('["scratch.py", "src"]', "orders/", ["scratch.py", *sources]),
     ):
         (orders / "avalanche.toml").write_text(f"flows = {flows_list}\n")
         named = select_workflow_targets([str(team)]).roots
-        below = select_workflow_targets([], working_directory=team, allow_none=True).roots
         inside = select_workflow_targets([], working_directory=orders).roots
-        assert next(root for root in below if root.project == "orders").id_prefix == prefix
         assert inside[0].id_prefix == own
-        for roots in (named, below, inside):
+        assert [root.id_prefix for root in named] == [root.id_prefix for root in inside]
+        for roots in (named, inside):
             files = [path for _, path in candidate_files(roots) if path.is_relative_to(orders)]
             assert files == [orders / file for file in expected]
-    (orders / "avalanche.toml").write_text('flows = ["src"]\n')
-    # Two folders that would share an ID prefix are still refused.
-    (team / "orders-src").mkdir()
-    (team / "orders-src/flow.py").write_text("import avalanche\n")
-    (team / "orders-src/avalanche.toml").write_text('flows = ["flow.py"]\n')
-    with pytest.raises(ValueError, match="IDs that start with 'orders-src'"):
-        select_workflow_targets([], working_directory=team, allow_none=True)
-    (team / "orders-src/avalanche.toml").unlink()
-    empty = team / "orders/src"
-    (team / "orders/avalanche.toml").unlink()
-    none = select_workflow_targets([], working_directory=empty, allow_none=True)
-    assert (none.paths, none.roots, none.launch_folder) == ((), (), empty)
-    # A project made in the folder itself has the IDs its next start gives it.
-    (empty / "flow.py").write_text("import avalanche\n")
-    assert [root.id_prefix for root in _with_project(empty)] == [""]
 
     config.write_text("invalid TOML")
     explicit = select_workflow_targets([str(flows)], working_directory=nested)

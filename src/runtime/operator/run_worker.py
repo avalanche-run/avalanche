@@ -433,7 +433,7 @@ def _run_worker(
                 {
                     "type": "node_succeeded",
                     "node_id": node_id,
-                    "timestamp": time.monotonic(),
+                    "timestamp": time.time(),
                     **(
                         {"saved_output": step_outputs.finish(node_id).model_dump_json()}
                         if saves_outputs and node_id not in restored
@@ -451,7 +451,7 @@ def _run_worker(
                         "type": "node_failed",
                         "error_type": type(exc).__name__,
                         "node_id": show_groups.get(node_id, node_id),
-                        "timestamp": time.monotonic(),
+                        "timestamp": time.time(),
                         "error": _bounded_event_text(f"{type(exc).__name__}: {exc}", 65_536),
                         **({"error_code": code} if (code := failure_code(exc)) else {}),
                     },
@@ -471,7 +471,7 @@ def _run_worker(
                     {
                         "type": "node_retrying",
                         "node_id": node_id,
-                        "timestamp": time.monotonic(),
+                        "timestamp": time.time(),
                         "attempt": attempt + 1,
                         "max_attempts": max_attempts,
                         "error": _bounded_event_text(error, 4096),
@@ -498,7 +498,7 @@ def _run_worker(
                     {
                         "type": "node_skipped",
                         "node_id": show_groups.get(node_id, node_id),
-                        "timestamp": time.monotonic(),
+                        "timestamp": time.time(),
                         "reason": reason,
                     },
                 )
@@ -539,7 +539,7 @@ def _run_worker(
                 ),
                 local_run_directory(run_id).path,
             )
-        _put_run_event(event_queue, {"type": "running", "timestamp": time.monotonic()})
+        _put_run_event(event_queue, {"type": "running", "timestamp": time.time()})
         from .machine_steps import MachineStepPending
 
         machine_pending = MachineStepPending()
@@ -587,7 +587,7 @@ def _run_worker(
                 if node_id in show_groups or node_id in item_groups
                 else _put_run_event(
                     event_queue,
-                    {"type": "node_started", "node_id": node_id, "timestamp": time.monotonic()},
+                    {"type": "node_started", "node_id": node_id, "timestamp": time.time()},
                 )
             ),
             on_node_success=node_succeeded,

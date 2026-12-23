@@ -581,18 +581,9 @@ def test_list_fields_accept_every_json_schema_type_form():
     assert input_file_fields(json.dumps(schema)).lists == {"names", "either"}
 
 
-@pytest.mark.parametrize(
-    ("selector", "code"),
-    [("documents", grpc.StatusCode.INVALID_ARGUMENT), ("missing", grpc.StatusCode.NOT_FOUND)],
-)
-def test_start_run_with_files_reports_ambiguous_and_unknown_workflows(tmp_path, selector, code):
-    roots = [tmp_path / "left", tmp_path / "right"]
-    for root in roots:
-        root.mkdir()
-        (root / "flows.py").write_text(_FLOWS)
-    operator = Operator(
-        [str(root) for root in roots], watch=False, schedule=False, state_db=":memory:"
-    )
+def test_start_run_with_files_reports_unknown_workflows(tmp_path):
+    (tmp_path / "flows.py").write_text(_FLOWS)
+    operator = Operator([str(tmp_path)], watch=False, schedule=False, state_db=":memory:")
     port = _free_port()
     server = serve_operator(operator, port=port, block=False)
     channel = grpc.insecure_channel(f"127.0.0.1:{port}")
@@ -601,7 +592,7 @@ def test_start_run_with_files_reports_ambiguous_and_unknown_workflows(tmp_path, 
             pb_grpc.OperatorServiceV2Stub(channel).StartRun(
                 pb.StartRunRequestV2(
                     run_id="run_selector",
-                    workflow_selector=selector,
+                    workflow_selector="missing",
                     input_files=[
                         pb.FileAttachmentV2(
                             field_name="document", name="notes.txt", inline_bytes=b"x"
@@ -614,7 +605,7 @@ def test_start_run_with_files_reports_ambiguous_and_unknown_workflows(tmp_path, 
         server.stop(grace=0).wait()
         operator.close()
 
-    assert error.value.code() is code
+    assert error.value.code() is grpc.StatusCode.NOT_FOUND
 
 
 def test_a_single_file_field_takes_one_attachment(operator, stub):

@@ -156,6 +156,7 @@ from .machine_host import (
     names_decision_state,
 )
 from .models import (
+    CLOCK_TIME_FLOOR,
     TERMINAL_RUN_STATUSES,
     AgentEvent,
     AgentEventAppended,
@@ -358,6 +359,14 @@ _UNFINISHED_RUN_STATUSES = frozenset(
 )
 # Why a run, and its unfinished steps, failed when a new operator started.
 OPERATOR_RESTARTED_REASON = "Operator restarted before the run finished; it was not resumed"
+
+
+def _restart_end(now: float, started: float | None) -> float:
+    """When a run or step cut by a restart ended. A start recorded before 0.20 is a
+    monotonic reading, not clock time, so it ends where it started."""
+    if started is None:
+        return now
+    return started if started < CLOCK_TIME_FLOOR else max(now, started)
 
 
 class InvalidRunIdError(ValueError):
@@ -723,13 +732,10 @@ class Operator:
         max_run_detail_bytes: int = MAX_RUN_DETAIL_BYTES,
         machine_dev: bool = False,
         follow_up_backoff_seconds: float = 60.0,
-        launch_folder: Path | None = None,
         started_in: str | None = None,
     ) -> None:
         """Create an operator with local execution in spawned coordinators.
 
-        Without ``workflow_paths``, ``launch_folder`` starts the projects below it, which
-        may be none yet, and follows those added, changed or removed while it runs.
         ``started_in`` names the project folder that supplied ``workflow_paths``, if one did.
 
         ``state_db`` is the SQLite state database file, or ``":memory:"`` for a
@@ -794,8 +800,6 @@ class Operator:
         self._prepare_timeout = prepare_timeout
         self._registry = WorkflowRegistry(discovery_timeout=discovery_timeout)
         self._workflow_paths = workflow_paths or []
-        # Without paths, start the projects in this folder, now and as they appear.
-        self._launch_folder = None if launch_folder is None else launch_folder.resolve()
         self._started_in = started_in
         self._webhooks = WebhookServer(
             self, webhook_port, RequestHosts(allow_hosts, requests="webhook requests")
@@ -818,10 +822,6 @@ class Operator:
             initial_view = None
             if self._workflow_paths:
                 initial_view = self._registry.scan(self._workflow_paths, validate=routes_for)
-            elif self._launch_folder is not None:
-                initial_view = self._registry.scan_launch_folder(
-                    self._launch_folder, validate=routes_for
-                )
             if initial_view is not None:
                 # Existing machines must remain inspectable when their source no
                 # longer imports. Keep diagnostics visible; unrelated discovery
@@ -1025,7 +1025,7 @@ class Operator:
         """
         path = self._state_store.path
         roots = self._registry.configured_roots
-        if path is None or not (roots or self._launch_folder):
+        if path is None or not roots:
             return
         # The folder the default database belongs to; another place says nothing.
         default = path.parts[-len(DEFAULT_STATE_DB.parts) :] == DEFAULT_STATE_DB.parts
@@ -1105,17 +1105,14 @@ class Operator:
                 if machine is not None or parked:
                     continue
                 run.status = RunStatus.FAILED
-                # Timestamps are monotonic; a reboot restarts that clock.
-                now = time.monotonic()
-                run.ended_at = now if run.started_at is None else max(now, run.started_at)
+                now = time.time()
+                run.ended_at = _restart_end(now, run.started_at)
                 changed_node_ids = []
                 trace_node_ids = []
                 for node in run.nodes.values():
                     if node.status in (NodeStatus.PENDING, NodeStatus.RUNNING):
                         node.status = NodeStatus.FAILED
-                        node.ended_at = (
-                            now if node.started_at is None else max(now, node.started_at)
-                        )
+                        node.ended_at = _restart_end(now, node.started_at)
                         node.error = OPERATOR_RESTARTED_REASON
                         changed_node_ids.append(node.node_id)
                         # An agent trace that was still being recorded ends with the run.
@@ -3571,7 +3568,7 @@ class Operator:
                 run.recount_skips()
                 if handle.cancel_event.is_set():
                     run.status = RunStatus.CANCELLED
-                    run.ended_at = time.monotonic()
+                    run.ended_at = time.time()
                 else:
                     run.status = RunStatus.PENDING
                 handle.drain_thread = drain
@@ -3645,7 +3642,7 @@ class Operator:
                 machine = isinstance(handle, _MachineRunHandle)
                 if not machine:
                     run.status = RunStatus.CANCELLED if cancelled else RunStatus.FAILED
-                    run.ended_at = time.monotonic()
+                    run.ended_at = time.time()
                 hook = machine and handle.machine_state_entry.hook is not None
                 if code is not None and not cancelled and not hook:
                     run.error_code = code
@@ -4077,7 +4074,7 @@ class Operator:
         try:
             for changed_files in self._source_changes():
                 self._watcher_ready.set()
-                if not changed_files or not self._registry.follows(changed_files):
+                if not changed_files:
                     continue
                 try:
                     self._refresh_workflows(changed_files)
@@ -4099,13 +4096,7 @@ class Operator:
         """Watch the live source; an empty tuple means nothing changed for a moment."""
         from watchfiles import watch
 
-        from .launch_folder import watch_launch_folder
-
-        source_roots = (
-            self._registry.source_roots()
-            if self._launch_folder is None
-            else (self._launch_folder,)
-        )
+        source_roots = self._registry.source_roots()
         state_paths = self._state_paths()
 
         def keep(path: str) -> bool:
@@ -4114,16 +4105,6 @@ class Operator:
             )
 
         logger.info("Workflow watcher started: roots=%s", tuple(map(str, source_roots)))
-        if self._launch_folder is not None:
-            # It compares what changed while it began, so nobody has to wait for that.
-            self._watcher_ready.set()
-            yield from watch_launch_folder(
-                self._launch_folder,
-                self._registry.source_roots,
-                stop_event=self._watcher_stop,
-                keep=keep,
-            )
-            return
         for changes in watch(
             *source_roots,
             stop_event=self._watcher_stop,
@@ -4635,7 +4616,7 @@ class Operator:
                             reducer.wait_owners[owner] = previous + 1
                             if previous == 0 and owner in reducer.running_nodes:
                                 run.running_outside_wait -= 1
-                                run.stop_step_clock(run.nodes[owner], time.monotonic())
+                                run.stop_step_clock(run.nodes[owner], time.time())
                         else:
                             kind = reducer.wait_kinds.pop(node_id)
                             counts[WAIT_KIND_SLOT[kind]] -= 1
@@ -4647,7 +4628,7 @@ class Operator:
                                 if owner in reducer.running_nodes:
                                     run.running_outside_wait += 1
                                     if owner not in reducer.groups:
-                                        run.nodes[owner].clock_from = time.monotonic()
+                                        run.nodes[owner].clock_from = time.time()
                         run.open_waits = (counts[0], counts[1], counts[2], counts[3], counts[4])
                         summary_changed = True
                         mutated = True
@@ -4911,7 +4892,7 @@ class Operator:
                                     logger.error("%s", record_failure.message)
                         elif stored_result is not None:
                             discard_stored_result = True
-                        run.ended_at = time.monotonic()
+                        run.ended_at = time.time()
                         changed_node_ids = self._skip_unfinished_nodes_locked(run)
                         status_node_ids = changed_node_ids
                         summary_changed = True
@@ -5362,7 +5343,7 @@ class Operator:
                 run.status = (
                     RunStatus.CANCELLED if handle.cancel_event.is_set() else RunStatus.FAILED
                 )
-                run.ended_at = time.monotonic()
+                run.ended_at = time.time()
                 if run.status == RunStatus.FAILED:
                     run.error_code = "coordinator_protocol"
                     run.error_step = None
@@ -5413,7 +5394,7 @@ class Operator:
                 run.error_code = "coordinator_exited"
                 run.error_step = None
                 run.error_message = error_message(run.error_code)
-            run.ended_at = time.monotonic()
+            run.ended_at = time.time()
             log_entry = None
             if not cancelled:
                 try:
@@ -5443,7 +5424,7 @@ class Operator:
         changed = []
         for node in run.nodes.values():
             if node.status in (NodeStatus.PENDING, NodeStatus.RUNNING):
-                run.stop_step_clock(node, time.monotonic())
+                run.stop_step_clock(node, time.time())
                 node.status = NodeStatus.SKIPPED
                 changed.append(node.node_id)
         return tuple(changed)

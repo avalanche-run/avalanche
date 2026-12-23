@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 from avalanche.project_file import PROJECT_FILE_NAME, load_project_file
 
-from .discovery import ConfiguredRoot, configure_roots, launch_folder_roots
+from .discovery import ConfiguredRoot, configure_roots, project_folder
 from .project_roots import load_flow_targets
 
+_NO_PROJECT = (
+    f"No {PROJECT_FILE_NAME} here or in a parent folder: start ava dev inside a project, "
+    "or run ava init."
+)
 _NO_TARGETS = (
     "No workflow targets configured. Pass FLOW [FLOW ...], or add an "
     f'{PROJECT_FILE_NAME} with a flows list, for example: flows = ["src"]'
@@ -23,8 +30,6 @@ class WorkflowTargetSelection:
     paths: tuple[str, ...]
     roots: tuple[ConfiguredRoot, ...]
     config_path: Path | None = None
-    # Set when nothing names flows: the folder whose projects are started as they appear.
-    launch_folder: Path | None = None
 
     @property
     def started_in(self) -> str | None:
@@ -32,21 +37,30 @@ class WorkflowTargetSelection:
         return None if self.config_path is None else self.config_path.parent.name
 
 
+def load_project_env(selection: WorkflowTargetSelection) -> Path | None:
+    """Add the project's ``.env`` to this process's environment, which runs inherit.
+
+    The file sits at the project root, next to the project file; a missing one is fine.
+    A name the shell already sets keeps the shell's value, as with other .env readers.
+    Values are never logged. Returns the file read, if any.
+    """
+    if not selection.roots:
+        return None
+    path = project_folder(selection.roots[0]) / ".env"
+    if not path.is_file():
+        return None
+    for name, value in dotenv_values(path).items():
+        if value is not None:
+            os.environ.setdefault(name, value)
+    return path
+
+
 def format_scan_targets(selection: WorkflowTargetSelection) -> tuple[str, ...]:
     """Render the validated absolute targets that discovery will scan."""
-    if selection.launch_folder is not None and not selection.roots:
-        return (
-            f"  No project in {selection.launch_folder} yet. A folder there starts here once "
-            f"it has an {PROJECT_FILE_NAME} with a flows list.",
-        )
     source = (
-        f"projects in {selection.launch_folder}"
-        if selection.launch_folder is not None
-        else (
-            "command line"
-            if selection.config_path is None
-            else f"workspace config: {selection.config_path}"
-        )
+        "command line"
+        if selection.config_path is None
+        else f"workspace config: {selection.config_path}"
     )
     return (
         f"  Scan targets ({source}):",
@@ -68,7 +82,7 @@ def select_workflow_targets(
     Without explicit targets, the nearest folder that configures some wins, searching
     upward: its ``avalanche.toml``, else ``[tool.avalanche].flow_targets`` in its
     ``pyproject.toml``, which older projects still use. When no folder does, the command
-    stops, or with ``allow_none`` starts the projects in the current folder, if any.
+    stops; with ``allow_none``, as ava dev does, it says to start inside a project.
     """
     if explicit_paths:
         roots = configure_roots(explicit_paths)
@@ -95,11 +109,7 @@ def select_workflow_targets(
             pyproject_path,
             "[tool.avalanche].flow_targets",
         )
-    if allow_none:
-        return WorkflowTargetSelection(
-            paths=(), roots=launch_folder_roots(directory), launch_folder=directory
-        )
-    raise ValueError(_NO_TARGETS)
+    raise ValueError(_NO_PROJECT if allow_none else _NO_TARGETS)
 
 
 def _selection(paths: tuple[str, ...], config_path: Path, key: str) -> WorkflowTargetSelection:

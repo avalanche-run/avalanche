@@ -239,44 +239,42 @@ def test_cancelled_run_never_exposes_a_success_result(client):
     assert client.get_run("missing") is None
 
 
-def test_canonical_and_ambiguous_grpc_selection(tmp_path):
+def test_canonical_grpc_selection_in_one_project(tmp_path):
     roots = [tmp_path / "left", tmp_path / "right"]
-    source = "import avalanche as ava\n" "@ava.workflow\n" "def shared():\n" "    return None\n"
-    for root in roots:
+    for root, name in zip(roots, ("shared", "other")):
         root.mkdir()
-        (root / "flow.py").write_text(source)
+        (root / "flow.py").write_text(
+            f"import avalanche as ava\n@ava.workflow\ndef {name}():\n    return None\n"
+        )
+    paths = [str(root) for root in roots]
+    # Folders in no project are each a project, and one operator serves one project.
+    with pytest.raises(ValueError, match="These flows belong to 2 projects: left, right"):
+        Operator(workflow_paths=paths, schedule=False, watch=False, state_db=":memory:")
+    (tmp_path / "avalanche.toml").write_text('name = "shop"\nflows = ["left", "right"]\n')
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    operator = Operator(
-        workflow_paths=[str(root) for root in roots],
-        schedule=False,
-        watch=False,
-        state_db=":memory:",
-    )
+    operator = Operator(workflow_paths=paths, schedule=False, watch=False, state_db=":memory:")
     server = serve(operator, port=port, block=False)
     provider = GrpcStateProvider(f"localhost:{port}")
     try:
         workflows = provider.list_workflows()
-        assert [item.display_name for item in workflows] == ["shared", "shared"]
+        assert [item.display_name for item in workflows] == ["shared", "other"]
         ids = [item.workflow_id for item in workflows]
-        assert ids == ["left/flow.py::shared", "right/flow.py::shared"]
+        assert ids == ["left/flow.py::shared", "right/flow.py::other"]
         assert all(not os.path.isabs(item.file_path) for item in workflows)
 
         run_id = provider.start_run(ids[0])
         assert [run.run_id for run in provider.list_runs(ids[0])] == [run_id]
         assert provider.list_runs(ids[1]) == []
+        # A flow's name selects it as its ID does.
+        other_run_id = provider.start_run("other")
+        assert [run.run_id for run in provider.list_runs(ids[1])] == [other_run_id]
 
         with pytest.raises(OperatorCallError) as error:
-            provider.start_run("shared")
-        assert error.value.status is grpc.StatusCode.INVALID_ARGUMENT
-        assert ids[0] in str(error.value)
-        assert ids[1] in str(error.value)
-
-        with pytest.raises(OperatorCallError) as error:
-            provider.list_runs("shared")
-        assert error.value.status is grpc.StatusCode.INVALID_ARGUMENT
+            provider.start_run("missing")
+        assert error.value.status is grpc.StatusCode.NOT_FOUND
 
         (roots[0] / "flow.py").write_text("VALUE = 1\n")
         failed_run_id = provider.start_run(ids[0])

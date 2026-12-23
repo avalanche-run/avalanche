@@ -42,10 +42,8 @@ from .models import (
     node_display_name,
 )
 from .project_roots import (
-    PROJECT_FILE_NAME,
     FileProject,
     ScanProject,
-    launch_folder_projects,
     project_for,
     projects_under,
 )
@@ -138,44 +136,6 @@ def validate_prepare_timeout(timeout: float) -> None:
         raise ValueError("Prepare timeout must be positive and finite")
 
 
-def launch_folder_roots(folder: Path) -> tuple[ConfiguredRoot, ...]:
-    """The flow paths of the projects in a folder nobody named to scan; none is fine.
-
-    Only project files count: a flow file outside every project is not started. IDs always
-    carry the project, so a project that appears later never changes those of another.
-    When the folder itself is the project, they are the ones a start in it gives.
-    """
-    projects = launch_folder_projects(folder)
-    if [project.root for project in projects] == [folder]:
-        return configure_roots([str(path) for path in projects[0].file.flow_paths])
-    pending = [
-        (None, root, target, project)
-        for project in projects
-        for root, target in _project_targets(project)
-    ]
-    _refuse_shared_project_names(project for _, _, _, project in pending)
-    roots: list[ConfiguredRoot] = []
-    for _, root, target, project in pending:
-        alias = "-".join((project.name, *root.relative_to(project.root).parts))
-        for other in roots:
-            if other.alias == alias and other.path != root:
-                raise ValueError(
-                    f"The flows in {other.path} and {root} would both have IDs that start "
-                    f"with {alias!r}. Rename one of the folders, or a project in its "
-                    f"{PROJECT_FILE_NAME}."
-                )
-        roots.append(
-            ConfiguredRoot(
-                alias=alias,
-                path=root,
-                target=target,
-                project=project.name,
-                id_prefix=f"{alias}/",
-            )
-        )
-    return tuple(roots)
-
-
 def _project_targets(project: FileProject) -> list[tuple[Path, Path]]:
     """The scan root and target of each flow path a project file lists."""
     targets = []
@@ -188,14 +148,15 @@ def _project_targets(project: FileProject) -> list[tuple[Path, Path]]:
     return targets
 
 
-def _refuse_shared_project_names(projects: Iterable[ScanProject]) -> None:
-    named: dict[str, Path] = {}
-    for project in projects:
-        if named.setdefault(project.name, project.root) != project.root:
-            raise ValueError(
-                f"Two projects are named {project.name!r}: {named[project.name]} and "
-                f"{project.root}. Give each its own name in its {PROJECT_FILE_NAME}."
-            )
+def _refuse_several_projects(projects: Iterable[ScanProject]) -> None:
+    """One operator serves one project."""
+    roots = {project.root: project.name for project in projects}
+    if len(roots) > 1:
+        raise ValueError(
+            f"These flows belong to {len(roots)} projects: "
+            f"{', '.join(sorted(roots.values()))}. "
+            "One operator serves one project: start it inside one of them."
+        )
 
 
 def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
@@ -240,12 +201,11 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
     if len(set(targets)) != len(targets):
         raise ValueError("Repeated configured workflow target")
 
-    _refuse_shared_project_names(project for _, _, _, project in pending)
+    _refuse_several_projects(project for _, _, _, project in pending)
 
     # Files of one folder share its root, so listing one more changes no ID.
     folders = dict.fromkeys((alias, root) for alias, root, _, _ in pending)
     counts = Counter(alias or root.name or "root" for alias, root in folders)
-    several_projects = len({project.root for _, _, _, project in pending}) > 1
     roots: list[ConfiguredRoot] = []
     for explicit_alias, root, target, project in pending:
         alias = base_alias = explicit_alias or root.name or "root"
@@ -254,9 +214,7 @@ def configure_roots(paths: list[str]) -> tuple[ConfiguredRoot, ...]:
                 raise ValueError(f"Duplicate configured root alias: {base_alias}")
             # Inside a project the path from its folder tells same-named roots apart.
             inside = root.relative_to(project.root).parts
-            alias = (
-                "-".join((project.name, *inside) if several_projects else inside) or base_alias
-            )
+            alias = "-".join(inside) or base_alias
         roots.append(
             ConfiguredRoot(
                 alias=alias,

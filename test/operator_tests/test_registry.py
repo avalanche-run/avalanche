@@ -11,10 +11,12 @@ import pytest
 from runtime.operator import Operator
 from runtime.operator.discovery import WorkflowDiscoveryTimeoutError
 from runtime.operator.models import RunStatus
-from runtime.operator.registry import AmbiguousWorkflow, WorkflowRegistry
+from runtime.operator.registry import WorkflowRegistry
 
 
-def test_same_named_packages_and_workflows_execute_in_their_own_roots(tmp_path):
+def test_same_named_packages_execute_in_their_own_roots(tmp_path):
+    # Two folders of one project; folders in no project would be two projects.
+    (tmp_path / "avalanche.toml").write_text('name = "shop"\nflows = ["left", "right"]\n')
     roots = []
     for label in ("left", "right"):
         root = tmp_path / label
@@ -26,7 +28,7 @@ def test_same_named_packages_and_workflows_execute_in_their_own_roots(tmp_path):
             "import avalanche as ava\n"
             "from .data import VALUE\n"
             "@ava.source\ndef load():\n    return VALUE\n"
-            "@ava.workflow\ndef build():\n    return load()\n"
+            f"@ava.workflow\ndef build_{label}():\n    return load()\n"
         )
         roots.append(f"{label}={root}")
     before_modules = {
@@ -37,14 +39,14 @@ def test_same_named_packages_and_workflows_execute_in_their_own_roots(tmp_path):
     operator = Operator(roots, watch=False, schedule=False, state_db=":memory:")
     try:
         workflow_ids = [item.workflow_id for item in operator.list_workflows()]
-        assert workflow_ids == ["left/shared/flow.py::build", "right/shared/flow.py::build"]
-        # The same flow name is free in another project.
-        assert [(item.project, item.flow_name) for item in operator.list_workflows()] == [
-            ("left", "build"),
-            ("right", "build"),
+        assert workflow_ids == [
+            "left/shared/flow.py::build_left",
+            "right/shared/flow.py::build_right",
         ]
-        with pytest.raises(AmbiguousWorkflow):
-            operator.start_run("build")
+        assert [(item.project, item.flow_name) for item in operator.list_workflows()] == [
+            ("shop", "build-left"),
+            ("shop", "build-right"),
+        ]
         run_ids = [operator.start_run(workflow_id) for workflow_id in workflow_ids]
         for run_id, expected in zip(run_ids, ("left", "right")):
             deadline = time.monotonic() + 10

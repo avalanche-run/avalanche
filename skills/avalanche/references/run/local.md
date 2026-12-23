@@ -93,8 +93,7 @@ All take `--connect HOST:PORT` (default `localhost:7433`).
 | `ava connect`, `ava disconnect` | Accounts for integrations. See [integrations.md](../connect/integrations.md). |
 
 `FLOW` and `SELECTOR` accept the flow name (`price-orders`), the workflow function name
-(`price_orders`) or the full selector (`orders.py::price_orders`). When two projects have a flow of
-that name, add `--project NAME` to `ava run`, or use the full selector.
+(`price_orders`) or the full selector (`orders.py::price_orders`).
 
 ### Commands that need the operator stopped
 
@@ -133,9 +132,12 @@ Runs survive a restart. Start the operator from the same directory (or pass the 
 - Without `FLOW` arguments, the operator reads `flows` from the nearest `avalanche.toml`
   (current directory, then its parents), or `flow_targets` from `[tool.avalanche]` in the
   nearest `pyproject.toml` that sets it. Paths are relative to that file.
-- With neither, `ava dev` starts the projects below the current folder (each folder with an
-  `avalanche.toml`), also ones created while it runs; with none yet it serves an empty list. Files
-  outside a project are never scanned. `ava operator` stops with an error instead.
+- With neither, `ava dev` stops: `No avalanche.toml here or in a parent folder: start ava dev
+  inside a project, or run ava init.` It never looks for projects below the current folder.
+- At startup the operator reads `.env` at the project root, if any, into the environment runs see; a
+  name the shell sets keeps the shell's value. Values are never printed. Restart after editing it.
+- One operator serves one project. Targets of two projects stop startup: `These flows belong to 2
+  projects: ...`. Start one operator per project, each with its own ports and `--state-db`.
 - A target is a `.py` file or a directory. Directories are scanned recursively, skipping
   directories that start with `.` and `__pycache__`, `build`, `dist`, `node_modules`, `venv`.
 - Each `@ava.workflow` and `@ava.machine` in a scanned file becomes one definition with the

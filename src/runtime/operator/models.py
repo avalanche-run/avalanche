@@ -327,8 +327,14 @@ class NodeState:
     def elapsed(self) -> float | None:
         if self.started_at is None:
             return None
-        end = self.ended_at if self.ended_at is not None else time.monotonic()
+        end = self.ended_at if self.ended_at is not None else time.time()
         return end - self.started_at
+
+
+# Run and step times are clock time (time.time()). Versions before 0.20 recorded a
+# monotonic reading, which is far below this; those starts and ends are unknown,
+# though their differences still give the right duration.
+CLOCK_TIME_FLOOR = 1_000_000_000.0
 
 
 @dataclass(frozen=True)
@@ -454,7 +460,7 @@ class RunState:
     def elapsed(self) -> float | None:
         if self.started_at is None:
             return None
-        end = self.ended_at if self.ended_at is not None else time.monotonic()
+        end = self.ended_at if self.ended_at is not None else time.time()
         return end - self.started_at
 
 

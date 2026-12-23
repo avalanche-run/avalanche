@@ -2326,7 +2326,7 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
         stored = _stored_text_outside_accounts(state_db)
         assert _KB_KEY not in stored and _KB_KEY not in log.read_text()
 
-        # Two projects on one operator, with the same built-in and different accounts.
+        # One operator per project: the same built-in, and different accounts.
         projects = root / "projects"
         accounts = {"shop": "acme-hq", "ledger": "partner-ws", "unlinked": None}
         for name in accounts:
@@ -2335,26 +2335,32 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                 f'name = "{name}"\nflows = ["src/flow.py"]\n'
             )
 
-        def bare_flows(
-            provider: GrpcStateProvider, flow_name: str = "ambiguous"
-        ) -> dict[str, str]:
-            flows = [flow for flow in provider.list_workflows() if flow.name == flow_name]
-            return {
-                name: next(f.workflow_id for f in flows if f.workflow_id.startswith(name))
-                for name in accounts
-            }
+        def project_operator(name: str):
+            # The project's flows list, as a start inside the project reads it.
+            flows = projects / name / "src" / "flow.py"
+            return _operator(root / f"project-{name}.db", address, environment, log, flows)
 
-        # A provider that cannot tell projects apart gives both the same account.
+        def bare_flow(provider: GrpcStateProvider, flow_name: str = "ambiguous") -> str:
+            (flow,) = [flow for flow in provider.list_workflows() if flow.name == flow_name]
+            return flow.workflow_id
+
+        def connected_slugs() -> list[str]:
+            listed = _connect(address, "--json")
+            assert listed.returncode == 0, listed.stderr
+            rows = json.loads(listed.stdout)
+            return [item["slug"] for row in rows for item in row["connections"]]
+
+        # A provider that cannot tell projects apart gives each the same account.
         service.named = [slot("acme-hq")]
         unscheduled = fixture.read_text().replace(', cron="0 0 1 1 *"', "")
         for name in accounts:
             (projects / name / "src" / "flow.py").write_text(unscheduled)
-        projects_db = root / "projects.db"
-        with _operator(projects_db, address, environment, log, projects) as provider:
-            for flow_id in bare_flows(provider).values():
-                assert "acme-hq-refunds-0" in result(provider, flow_id)[0]
-            # There is no project to choose then, so none is asked for.
-            assert _connect(address).stdout.startswith("NAME\t")
+        for name in ("shop", "ledger"):
+            with project_operator(name) as provider:
+                assert "acme-hq-refunds-0" in result(provider, bare_flow(provider))[0]
+                # One project, so none is asked for.
+                assert _connect(address).stdout.startswith("NAME\t")
+        with project_operator("shop") as provider:
             again = _connect(address, "slack", "--slug", "acme-hq", browser=browser)
             assert again.returncode == 0, again.stderr
         # One that can gives each its own: at admission, at the step's session, and for a
@@ -2367,75 +2373,37 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
                 (projects / name / "src" / "flow.py").write_text(
                     fixture.read_text().replace("schedule-slot", slug)
                 )
-        # A project whose only built-in is in a machine's state is one to choose too.
-        (projects / "desk").mkdir()
-        (projects / "desk" / "avalanche.toml").write_text(
-            'name = "desk"\nflows = ["desk.py"]\n'
-        )
-        (projects / "desk" / "desk.py").write_text(
-            "import avalanche as ava\n\n\n"
-            "class Ticket(ava.BaseInput):\n    ticket: int\n\n\n"
-            "class Reply(ava.Signature):\n    text: str = ava.OutputField()\n\n\n"
-            "@ava.agent_step(Reply, integrations=[ava.catalog.slack])\n"
-            "async def reply(*, agent: ava.Agent) -> str:\n"
-            "    return (await agent()).outputs.text\n\n\n"
-            '@ava.machine(input=Ticket, key=("ticket",))\n'
-            "def handle_ticket():\n"
-            "    replied = ava.state(reply, initial=True, final=True)\n"
-        )
-        with _operator(projects_db, address, environment, log, projects) as provider:
-            flows = bare_flows(provider)
-            assert "acme-hq-refunds-0" in result(provider, flows["shop"])[0]
-            assert "partner-ws-refunds-0" in result(provider, flows["ledger"])[0]
+        with project_operator("unlinked") as provider:
             # An unlinked project is told what to do, and no run is recorded.
             refusal(
                 provider,
-                bare_flows(provider)["unlinked"],
+                bare_flow(provider),
                 "its project cannot use connections yet. Link the project first.",
                 "unlinked",
             )
-            # Connecting and disconnecting ask which project, and change only that one.
-            for command in ("connect", "disconnect"):
-                unnamed = _connect(address, "slack", command=command)
-                assert unnamed.returncode == 1
-                assert unnamed.stderr.splitlines()[-1] == (
-                    "INVALID_ARGUMENT: Several projects use built-in integrations: desk, "
-                    "ledger, shop, unlinked. Name one, for example: "
-                    f"ava {command} slack --project desk"
-                )
+            assert connected_slugs() == []
+        with project_operator("ledger") as provider:
+            flow = bare_flow(provider)
+            assert "partner-ws-refunds-0" in result(provider, flow)[0]
             unknown = _connect(address, "slack", "--project", "nope")
             assert unknown.returncode == 1
             assert "No local project is named 'nope'" in unknown.stderr
-
-            def connected_slugs() -> dict[str, list[str]]:
-                listed = _connect(address, "--json")
-                assert listed.returncode == 0, listed.stderr
-                return {
-                    row["project"]: [item["slug"] for item in row["connections"]]
-                    for row in json.loads(listed.stdout)
-                }
-
-            everyone = {
-                "desk": [],
-                "ledger": ["partner-ws"],
-                "shop": ["acme-hq"],
-                "unlinked": [],
-            }
-            assert connected_slugs() == everyone
-            text = _connect(address)
-            assert text.returncode == 0 and text.stdout.startswith("PROJECT\tNAME\t")
-            ledger = ("slack", "--slug", "partner-ws", "--project", "ledger")
+            assert connected_slugs() == ["partner-ws"]
+            # Connecting and disconnecting use the operator's project, unnamed.
+            ledger = ("slack", "--slug", "partner-ws")
             removed = _connect(address, *ledger, command="disconnect")
             assert removed.returncode == 0, removed.stderr
-            assert connected_slugs() == {**everyone, "ledger": []}
-            refusal(provider, flows["ledger"], "slack", "ledger-disconnected")
-            assert "acme-hq-refunds-0" in result(provider, flows["shop"])[0]
+            assert connected_slugs() == []
+            refusal(provider, flow, "slack", "ledger-disconnected")
             added = _connect(address, *ledger, browser=browser)
             assert added.returncode == 0, added.stderr
-            assert connected_slugs() == everyone
-            assert "partner-ws-refunds-0" in result(provider, flows["ledger"])[0]
+            assert connected_slugs() == ["partner-ws"]
+            assert "partner-ws-refunds-0" in result(provider, flow)[0]
+        with project_operator("shop") as provider:
+            assert "acme-hq-refunds-0" in result(provider, bare_flow(provider))[0]
+            assert connected_slugs() == ["acme-hq"]
             # The shop's flow moves to another project while one of its runs waits.
-            waiting = provider.start_run(bare_flows(provider, "answered")["shop"])
+            waiting = provider.start_run(bare_flow(provider, "answered"))
             deadline = time.monotonic() + 120
             while not provider.wait_control(waiting, WaitControlRequest(kind="list")).waits:
                 assert time.monotonic() < deadline, log.read_text()
@@ -2455,7 +2423,7 @@ def _prove_named_catalog_accounts(tmp_path: Path, catalog_provider_path: str) ->
             assert _ended(provider, waiting).status is RunStatus.SUCCESS, log.read_text()
             # That run keeps the account it started with; the next one uses the new project.
             assert "acme-hq-refunds-0" in provider.get_run_result(waiting)[0]
-            assert "partner-ws-refunds-0" in result(provider, flows["shop"])[0]
+            assert "partner-ws-refunds-0" in result(provider, bare_flow(provider))[0]
             (projects / "shop" / "src" / "avalanche.toml").unlink()
         # With one project, its connections are also the ones listed, from any folder.
         with _operator(
@@ -3046,7 +3014,7 @@ def _prove_no_cloud_account(web_port: int) -> None:
 
 
 def _prove_links_without_plug_in(tmp_path: Path) -> None:
-    """The operator reads ``[cloud]`` itself, and a broken file hides only its own link."""
+    """The operator reads its project's ``[cloud]`` itself, and says when the file is broken."""
     work = tmp_path / "links"
     for name in ("broken", "linked", "loose"):
         (work / name).mkdir(parents=True)
@@ -3057,27 +3025,34 @@ def _prove_links_without_plug_in(tmp_path: Path) -> None:
         'flows = ["flow.py"]\n[cloud]\nproject = "proj_here"\n'
         '[env]\nsend = ["PROOF_SET_NAME", "PROOF_EMPTY_NAME", "PROOF_MISSING_NAME"]\n'
     )
-    web_port, address = _free_port(), f"127.0.0.1:{_free_port()}"
-    with _operator(
-        tmp_path / "links.db",
-        address,
-        {"PROOF_SET_NAME": "value-to-hide", "PROOF_EMPTY_NAME": ""},
-        tmp_path / "links.log",
-        work,
-        web_port=web_port,
-    ):
-        (work / "broken" / "avalanche.toml").write_text("flows = 3\n")
-        code, answer = _cloud(web_port, "GET", "links")
-        broken, *others = answer["links"]
-        assert code == 200 and others == [
-            {"project": "linked", "cloud_project_id": "proj_here"},
-            {"project": "loose"},
-        ]
-        assert set(broken) == {"project", "error"} and "avalanche.toml" in broken["error"]
-        _prove_project_environment(address)
+    links = {
+        "linked": [{"project": "linked", "cloud_project_id": "proj_here"}],
+        "loose": [{"project": "loose"}],
+    }
+    # One operator serves one project, so each gets its own.
+    for name in ("broken", "linked", "loose"):
+        web_port, address = _free_port(), f"127.0.0.1:{_free_port()}"
+        with _operator(
+            tmp_path / f"links-{name}.db",
+            address,
+            {"PROOF_SET_NAME": "value-to-hide", "PROOF_EMPTY_NAME": ""},
+            tmp_path / "links.log",
+            work / name,
+            web_port=web_port,
+        ):
+            if name == "broken":
+                (work / "broken" / "avalanche.toml").write_text("flows = 3\n")
+            code, answer = _cloud(web_port, "GET", "links")
+            if name == "broken":
+                (broken,) = answer["links"]
+                assert code == 200 and set(broken) == {"project", "error"}
+                assert "avalanche.toml" in broken["error"]
+            else:
+                assert (code, answer["links"]) == (200, links[name])
+            _prove_project_environment(address, name)
 
 
-def _prove_project_environment(address: str) -> None:
+def _prove_project_environment(address: str, project: str) -> None:
     """The operator says which declared env names it has set, and never a value."""
     with grpc.insecure_channel(address) as channel:
         stub = pb_grpc.OperatorServiceV2Stub(channel)
@@ -3087,28 +3062,31 @@ def _prove_project_environment(address: str) -> None:
                 pb.ListProjectEnvironmentRequestV2(project=project), timeout=30
             )
 
-        answer = names_of("linked")
-        assert [
-            (flow.flow, [(item.name, item.is_set) for item in flow.names])
-            for flow in answer.flows
-        ] == [
-            (
-                "send",
-                [
-                    ("PROOF_SET_NAME", True),
-                    ("PROOF_EMPTY_NAME", False),
-                    ("PROOF_MISSING_NAME", False),
-                ],
-            )
-        ]
-        assert b"value-to-hide" not in answer.SerializeToString()
-        assert not names_of("loose").flows
-        for project, code, reason in (
-            ("broken", grpc.StatusCode.FAILED_PRECONDITION, "avalanche.toml"),
-            ("nowhere", grpc.StatusCode.NOT_FOUND, "No local project is named 'nowhere'"),
-        ):
+        if project == "linked":
+            answer = names_of("linked")
+            assert [
+                (flow.flow, [(item.name, item.is_set) for item in flow.names])
+                for flow in answer.flows
+            ] == [
+                (
+                    "send",
+                    [
+                        ("PROOF_SET_NAME", True),
+                        ("PROOF_EMPTY_NAME", False),
+                        ("PROOF_MISSING_NAME", False),
+                    ],
+                )
+            ]
+            assert b"value-to-hide" not in answer.SerializeToString()
+        if project == "loose":
+            assert not names_of("loose").flows
+        nowhere = "No local project is named 'nowhere'"
+        refusals = [("nowhere", grpc.StatusCode.NOT_FOUND, nowhere)]
+        if project == "broken":
+            refusals.append(("broken", grpc.StatusCode.FAILED_PRECONDITION, "avalanche.toml"))
+        for name, code, reason in refusals:
             with pytest.raises(grpc.RpcError) as refused:
-                names_of(project)
+                names_of(name)
             assert refused.value.code() is code and reason in refused.value.details()
 
 
@@ -3133,35 +3111,29 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
     log = tmp_path / "cloud.log"
     environment = {"PYTHONPATH": plug_in, "CLOUD_ACCOUNT_PROOF_DIR": str(account)}
 
-    def operator(web_port: int, *options: str, port: int | None = None):
+    # One operator serves one project; the plug-in keeps the sign-in for both.
+    def operator(project: str, web_port: int, *options: str, port: int | None = None):
         return _operator(
-            tmp_path / "cloud.db",
+            tmp_path / f"cloud-{project}.db",
             f"127.0.0.1:{port or _free_port()}",
             environment,
             log,
-            tmp_path / "work",
+            projects[project],
             *options,
             web_port=web_port,
         )
 
     web_port = _free_port()
-    with operator(web_port) as provider:
-        assert sorted(item.workflow_id for item in provider.list_workflows()) == [
-            "billing/flow.py::billing_flow",
-            "orders/flow.py::orders_flow",
-            "orders/refunds.py::refunds_flow",
+    with operator("billing", web_port) as provider:
+        assert [item.workflow_id for item in provider.list_workflows()] == [
+            "flow.py::billing_flow"
         ]
         assert _cloud(web_port, "GET", "account")[1]["state"].endswith("SIGNED_OUT")
         # Signed out, the plug-in still says what is linked, older links included.
         (projects["billing"] / "older-link").write_text("proj_older")
         assert _cloud(web_port, "GET", "links") == (
             200,
-            {
-                "links": [
-                    {"project": "billing", "cloud_project_id": "proj_older"},
-                    {"project": "orders"},
-                ]
-            },
+            {"links": [{"project": "billing", "cloud_project_id": "proj_older"}]},
         )
         (projects["billing"] / "older-link").unlink()
         code, refused = _cloud(web_port, "GET", "projects")
@@ -3189,35 +3161,15 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
 
         listed = _cloud(web_port, "GET", "projects")[1]["projects"]
         assert listed == [{"project_id": "proj_existing", "name": "Existing"}]
-        code, linked = _cloud(
-            web_port,
-            "POST",
-            "links",
-            {"project": "orders", "cloud_project_id": "proj_existing"},
-        )
-        assert code == 201 and linked["name"] == "Existing"
         assert _cloud(web_port, "POST", "links", {"project": "billing"})[1] == {
             "project_id": "proj_new",
             "name": "billing",
         }
-        for name, project_id in (("orders", "proj_existing"), ("billing", "proj_new")):
-            linked_file = load_project_file(projects[name] / "avalanche.toml")
-            assert linked_file.cloud.project == project_id
         assert _cloud(web_port, "GET", "links")[1]["links"] == [
             {"project": "billing", "cloud_project_id": "proj_new"},
-            {"project": "orders", "cloud_project_id": "proj_existing"},
         ]
 
-        # A deploy says what it would do, then how far it is, then what the cloud runs.
-        code, preview = _cloud(web_port, "POST", "deploys:preview", {"project": "orders"})
-        assert code == 200 and preview == {
-            "project_name": "orders",
-            "project_id": "proj_existing",
-            "flows": ["orders-flow"],
-            "missing_env": ["SHOP_KEY"],
-            "env_known": True,
-            "starting_schedules": [{"flow": "orders-flow", "cron": "0 9 * * *"}],
-        }
+        # A deploy says how far it is, then what the cloud runs.
         last = "last-deployment?project=billing"
         assert _cloud(web_port, "GET", last) == (200, {})
         now = "running-deploy?project=billing"
@@ -3233,7 +3185,6 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             assert running["status"].endswith("RUNNING") and time.monotonic() - started < 10
             assert running["step"].endswith(step.upper())
             assert _cloud(web_port, "GET", now) == (200, {"deploy": running})
-        assert _cloud(web_port, "GET", "running-deploy?project=orders") == (200, {})
         (account / deploy["deploy_id"]).write_text("done")
         done = _cloud(web_port, "GET", progress)[1]
         assert done["status"].endswith("SUCCEEDED")
@@ -3247,6 +3198,40 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         assert _cloud(web_port, "GET", "deploys/unknown")[0] == 404
         for path in ("deploys:preview", "deploys"):
             assert _cloud(web_port, "POST", path, {"project": str(tmp_path)})[0] == 404
+
+    web_port = _free_port()
+    with operator("orders", web_port) as provider:
+        # Two files of one folder, which share its name in their flows' IDs.
+        assert sorted(item.workflow_id for item in provider.list_workflows()) == [
+            "flow.py::orders_flow",
+            "refunds.py::refunds_flow",
+        ]
+        # The sign-in outlives the operator that made it.
+        assert _cloud(web_port, "GET", "account")[1]["organization"] == "Acme"
+        code, linked = _cloud(
+            web_port,
+            "POST",
+            "links",
+            {"project": "orders", "cloud_project_id": "proj_existing"},
+        )
+        assert code == 201 and linked["name"] == "Existing"
+        for name, project_id in (("orders", "proj_existing"), ("billing", "proj_new")):
+            linked_file = load_project_file(projects[name] / "avalanche.toml")
+            assert linked_file.cloud.project == project_id
+        assert _cloud(web_port, "GET", "links")[1]["links"] == [
+            {"project": "orders", "cloud_project_id": "proj_existing"},
+        ]
+        # A deploy says what it would do.
+        code, preview = _cloud(web_port, "POST", "deploys:preview", {"project": "orders"})
+        assert code == 200 and preview == {
+            "project_name": "orders",
+            "project_id": "proj_existing",
+            "flows": ["orders-flow"],
+            "missing_env": ["SHOP_KEY"],
+            "env_known": True,
+            "starting_schedules": [{"flow": "orders-flow", "cron": "0 9 * * *"}],
+        }
+        assert _cloud(web_port, "GET", "running-deploy?project=orders") == (200, {})
 
         before = {
             name: (folder / "avalanche.toml").read_text() for name, folder in projects.items()
@@ -3264,6 +3249,7 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         assert before == {
             name: (folder / "avalanche.toml").read_text() for name, folder in projects.items()
         }
+        (account / "offline").unlink()
 
         # An unexpected plug-in error never shows its text, to a caller or in the log.
         (account / "broken").touch()
@@ -3290,7 +3276,7 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
         ("POST", "account:sign-out", {}),
     )
     web_port, port = _free_port(), _free_port()
-    with operator(web_port, "--allow-host", "tunnel.example", port=port):
+    with operator("billing", web_port, "--allow-host", "tunnel.example", port=port):
         proxied = start_browser_server(f"127.0.0.1:{port}", port=0, trust_non_loopback=True)
         try:
             reached = ((web_port, "tunnel.example"), (proxied.port, "localhost"))
@@ -3302,16 +3288,16 @@ def _prove_cloud_account(tmp_path: Path, plug_in: str) -> None:
             proxied.close()
         assert _cloud(web_port, "GET", "account")[1]["organization"] == "Acme"
     web_port = _free_port()
-    with operator(web_port, "--host", "0.0.0.0"):
+    with operator("billing", web_port, "--host", "0.0.0.0"):
         for method, path, body in calls:
             code, refused = _cloud(web_port, method, path, body)
             assert code == 409 and "on localhost" in refused["error"]["message"], path
 
     # The plug-in keeps the sign-in, so it outlives the operator.
     web_port = _free_port()
-    with operator(web_port) as provider:
+    with operator("orders", web_port) as provider:
         assert _cloud(web_port, "GET", "account")[1]["organization"] == "Acme"
-        assert len(provider.list_workflows()) == 3
+        assert len(provider.list_workflows()) == 2
         for _ in range(2):
             code, out = _cloud(web_port, "POST", "account:sign-out", {})
             assert code == 200 and out["state"].endswith("SIGNED_OUT")

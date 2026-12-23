@@ -61,13 +61,13 @@ flow_targets = ["src/workflows", "reports=src/report.py"]
 Relative configured paths resolve against that file's directory, not the shell's
 working directory. Empty, invalid, or inaccessible targets fail rather than
 falling back to scanning the current directory. With no configuration at all,
-`ava operator` fails too, and `ava dev` [waits for a project](#ava-dev-flow--options). An alias names a configured
+`ava operator` and `ava dev` fail too. An alias names a configured
 root used in canonical workflow selectors.
 
 A target belongs to the project whose folder holds it, else to a project named
-after the target's folder. A folder that is in no project but holds several
-`avalanche.toml` files starts every one of them, in one process and one Python
-environment. `ava flow list` shows each flow's project and its name there, the
+after the target's folder. One operator serves one project: targets of two
+projects, or a folder that holds two `avalanche.toml` files, stop startup with
+`These flows belong to 2 projects: ...`. `ava flow list` shows each flow's project and its name there, the
 same name as on Avalanche Cloud; two flows with one name in a project stop startup.
 
 ## `ava dev [FLOW ...] [options]`
@@ -76,21 +76,16 @@ Start the operator and browser/REST listener, open the browser, watch workflows,
 and stop owned services on exit. Uses the same target selection and local
 execution as `operator`.
 
-With no `FLOW` and no project file in the working directory or its parents,
-`ava dev` starts the projects below the working directory: every folder with an
-`avalanche.toml`. There may be none yet; the flow list is then empty. A project
-added, changed or removed while it runs is picked up without a restart. Files
-outside every project are never scanned. The IDs of these flows start with the
-project, `orders-src/orders.py::price_orders`, so another project never changes
-them.
+With no `FLOW`, `ava dev` serves the project of the nearest `avalanche.toml`, in the
+working directory or a parent. With none, it stops: `No avalanche.toml here or in a
+parent folder: start ava dev inside a project, or run ava init.` It never looks
+for projects in the folders below.
 
-It looks for projects up to four folders below the working directory, in at most
-4,000 folders, nearest first. It skips dot folders, `node_modules`, caches and
-virtual environments, folders it may not read, and symbolic links. When there are
-more folders than that, or more than the system lets it watch (on Linux
-`fs.inotify.max_user_watches`), it logs one warning that starts with
-`Too many folders to watch` and says what is not picked up, and keeps serving the
-projects it found. Start it in your project folder instead.
+At startup, `ava dev` and `ava operator` read the `.env` file at the project root, next
+to `avalanche.toml`, when there is one, and runs see its names as if the shell had set
+them. A name the shell already sets keeps the shell's value. Startup prints
+`Environment: <path>` when it reads the file and never prints a value. Keep the file out
+of git. Restart the operator after changing it.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -174,21 +169,20 @@ send its link to someone who can reach the operator:
 
 | Address | Page |
 | --- | --- |
-| `/projects/PROJECT` | A project: its flows. |
+| `/projects` | The projects list, which holds the operator's one project. |
+| `/projects/PROJECT` | The project: its flows. |
 | `/projects/PROJECT?tab=runs` | The project's runs. `&status=failed` keeps the runs with one status. |
 | `/projects/PROJECT?tab=schedules` | The project's cron schedules, each with its switch. |
 | `/projects/PROJECT?tab=dataflows` | The project's data flows, each with its Refresh button. |
-| `/projects/PROJECT?tab=deployments` | Says that runs here use the code in the project's folder. |
-| `/projects/PROJECT?tab=settings` | The integrations the project's flows declare. `&section=env` lists the names they declare under `[env]` and whether each is set in the operator's environment, never a value. |
+| `/projects/PROJECT?tab=settings` | The integrations the project's flows declare. `&section=env` lists the names they declare under `[env]` and whether each is set in the operator's environment, never a value. It sets none: put the values in the project's `.env` and restart the operator ([`ava dev`](#ava-dev-flow--options)). |
 | `/projects/PROJECT/flows/FLOW` | A flow, by its name: `price-orders`. |
 | `/projects/PROJECT/runs/RUN_ID` | A run. |
-| `/activity` | The runs of every project. `?status=failed` keeps the runs with one status. |
+| `/activity` | Every run, as the project's Runs tab lists them. `?status=failed` keeps the runs with one status. |
 | `/workspaces` | The workspaces. `?workspace=NAME` shows one with its versions and files. |
 | `/integrations` | The integrations the flows declare. |
 | `/dataflows` | The data flows. |
 
-`/` lists the projects. With one project it opens that project, and with none it
-says how to create the first one.
+`/` opens the project's page.
 
 ## `ava run FLOW [options]`
 
@@ -199,7 +193,7 @@ function name (`price_orders`) or the operator's canonical selector
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--project NAME` | Omitted | Project of the flow, for a name that flows of several projects have. Without it such a name is refused and their selectors are listed. |
+| `--project NAME` | Omitted | Project of the flow. An operator serves one project, so it is not needed locally. |
 | `--connect HOST:PORT` | `localhost:7433` | Operator address. |
 | `--input JSON` | Omitted | JSON **object** for the declared `BaseInput` model. |
 | `--context JSON` | Omitted | JSON **object** for declared run context. |
@@ -257,7 +251,7 @@ of one. It talks to a running operator; the default is `localhost:7433`.
 | `--header NAME` | none | Request header a remote MCP server expects its key in (implies `--api-key`); without it the key is sent as `Authorization: Bearer <key>`. A Connector declares its own header and refuses this option. An MCP server started with `command=` takes no account. |
 | `--client-secret` | off | Ask for the secret of the client an MCP server's declaration names with `client_id=`. |
 | `--no-browser` | off | Print the login address instead of opening a browser. |
-| `--project NAME` | none | Local project of a built-in, for `ava disconnect` too. Needed when the flows of several projects use built-ins; without it the command is refused and lists them. |
+| `--project NAME` | none | Local project of a built-in, for `ava disconnect` too. An operator serves one project, so it is not needed. |
 | `--json` | off | Emit JSON instead of text. |
 
 Without `NAME`, each row shows the integration's name, its kind (`connector` or

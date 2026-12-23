@@ -45,6 +45,21 @@
 - Deprecated: `integrations=` on a step and `connection=` on a built-in. They still
   work. `ava dev`, `ava operator` and `delta deploy` print one warning per flow file
   with the lines to change to `connections=` and `account=`; runs print nothing.
+- Added: `ava dev` and `ava operator` read the `.env` file at the project root when they
+  start, so runs see its names as if the shell had set them; a name the shell sets keeps the
+  shell's value. Startup names the file and never prints a value. The Environment page of a
+  project's Settings counts these names as set and says to add a missing one to `.env`.
+- Changed (breaking): one operator serves one project. From 0.20.97, `ava dev` started in a
+  parent folder served every project in the folders below it; it now serves only the project
+  of the nearest `avalanche.toml`, in its folder or a parent. With none it stops: `No
+  avalanche.toml here or in a parent folder: start ava dev inside a project, or run ava init.`
+  Flow paths of two projects stop `ava dev` and `ava operator` at startup. To work on several
+  projects, start `ava dev` inside each one, each with its own `--port` and `--web-port`. The web UI keeps its projects list, sidebar and breadcrumb, now
+  always with that one project.
+- Fixed: the local operator records when runs and steps start and end as clock time, where
+  it kept a reading of a clock that restarts with the machine. Pages and the REST API then
+  give the real time; runs recorded before keep their durations, and their start and end
+  are left unknown.
 
 ## 0.20.99
 

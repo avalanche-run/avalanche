@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
 from pathlib import Path
 
 from .discovery import ConfiguredRoot, resolve_import_root
@@ -56,16 +55,6 @@ def resolve_watch_roots(
             continue
         roots.append(candidate)
     return tuple(roots)
-
-
-def iter_source_folders(source_roots: tuple[Path, ...]) -> Iterator[Path]:
-    """Yield the source folders at and below each root, without the excluded ones."""
-    for root in source_roots:
-        for directory, subdirectories, _ in os.walk(root):
-            subdirectories[:] = [
-                name for name in subdirectories if not is_excluded_directory(name)
-            ]
-            yield Path(directory)
 
 
 def iter_source_paths(source_roots: tuple[str | Path, ...]) -> tuple[Path, ...]:
