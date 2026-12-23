@@ -111,7 +111,7 @@ function kindLabel(kind: ConnectionKind) {
 export interface ProjectConnectionRow {
   flow: string;
   integration: string;
-  /** The slug the code names with `connection=`, if any. */
+  /** The slug the code names with `account=`, if any. */
   declared: string | null;
   resolved: {
     connection_id: string;
@@ -168,7 +168,7 @@ export function ProjectConnectionsPanel({
                   {row.declared && (
                     <span className="font-mono font-normal">
                       {" "}
-                      · connection=&apos;{row.declared}&apos;
+                      · account=&apos;{row.declared}&apos;
                     </span>
                   )}
                   <span className="font-normal text-muted"> in flow {row.flow}</span>

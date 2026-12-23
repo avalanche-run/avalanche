@@ -25,7 +25,7 @@ import avalanche as ava
 | [Streaming tables](streaming-tables.md) | `@streaming_table` readers and sources, `NewCommit`, `Position`, `Batch`, agent calls. |
 | [Agents](agents.md) | `agent_step`, `Signature`, `InputField`, `OutputField`, injected `Agent`, skills, agent files, and caller errors. |
 | [Classifiers](classifiers.md) | `classifier_step`, injected `Classifier`, question fields, `ClassificationResult`, answer/usage fields, and caller errors. |
-| [Integrations](../integrations.md) | `Connector`, `tool`, `ApiKey`, `OAuth2`, `Client`, `MCP`, `integrations=` on steps, accounts, browser login and `ava connect`. |
+| [Integrations](../integrations.md) | `Connector`, `tool`, `ApiKey`, `OAuth2`, `Client`, `MCP`, `connections=` on steps, accounts, browser login and `ava connect`. |
 | [CLI](cli.md) | `ava` commands, arguments, options, outputs, and exit behavior. |
 
 The workflow page lists every step primitive. Its agent and classifier entries

@@ -331,7 +331,7 @@ multi-tenant behavior. Those concerns stay with the embedding host.
 
 ## Integrations
 
-A workflow step can declare the outside services it uses (`integrations=[...]`).
+A workflow step can declare the outside services it uses (`connections=[...]`).
 The package shows them when the host implements these optional `OperatorApi`
 methods; a host without them is unchanged and shows no integration UI:
 

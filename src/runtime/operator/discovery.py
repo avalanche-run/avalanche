@@ -14,12 +14,12 @@ import tempfile
 import time
 import warnings
 from collections import Counter
-from collections.abc import Iterable
-from contextlib import redirect_stderr, redirect_stdout
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from io import StringIO
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from croniter import croniter
 
@@ -27,6 +27,7 @@ from avalanche._dataflow import DataflowWorkflow
 from avalanche.agent.declaration import AgentDeclaration
 from avalanche.classifier.models import ClassifierDeclaration
 from avalanche.dag import Workflow
+from avalanche.integrations.core import ConnectionNameDeprecationWarning
 from avalanche.integrations.declaration import StepIntegrations
 from avalanche.machine import MachineDiscoveryWarning
 from avalanche.machine_host import MachineOpSpec
@@ -708,8 +709,13 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
                     )
                 )
                 continue
+            older_names: list[_OlderName] = []
             try:
-                with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                with (
+                    _collect_older_names(older_names),
+                    redirect_stdout(StringIO()),
+                    redirect_stderr(StringIO()),
+                ):
                     module = _import_file(
                         resolved_file, resolve_import_root(root, resolved_file)
                     )
@@ -740,7 +746,11 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
                 try:
                     with warnings.catch_warnings(record=True) as caught:
                         warnings.simplefilter("always", MachineDiscoveryWarning)
-                        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                        with (
+                            _collect_older_names(older_names),
+                            redirect_stdout(StringIO()),
+                            redirect_stderr(StringIO()),
+                        ):
                             workflow = builder()
                     file_diagnostics.extend(
                         _diagnostic(resolved_file, "warning", str(item.message))
@@ -775,6 +785,8 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
                     )
                     continue
                 file_descriptors.append(descriptor)
+            if found and (notice := _older_names_notice(older_names, root.path)):
+                file_diagnostics.append(_diagnostic(resolved_file, "warning", notice))
             if not found:
                 file_diagnostics.append(
                     _diagnostic(
@@ -793,6 +805,56 @@ def _worker(payload: dict[str, Any]) -> dict[str, Any]:
                 )
             )
     return {"files": files, "diagnostics": []}
+
+
+@dataclass(frozen=True)
+class _OlderName:
+    """One use of an older argument name: the warning and the author's line."""
+
+    warning: ConnectionNameDeprecationWarning
+    filename: str
+    line: int
+
+
+@contextmanager
+def _collect_older_names(found: list[_OlderName]) -> Iterator[None]:
+    """Collect these warnings only; any other reaches the handler that was in place."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("always", ConnectionNameDeprecationWarning)
+        handler = warnings.showwarning
+
+        def show(
+            message: Warning | str,
+            category: type[Warning],
+            filename: str,
+            lineno: int,
+            file: TextIO | None = None,
+            line: str | None = None,
+        ) -> None:
+            if isinstance(message, ConnectionNameDeprecationWarning):
+                found.append(_OlderName(message, filename, lineno))
+            else:
+                handler(message, category, filename, lineno, file, line)
+
+        warnings.showwarning = show
+        yield
+
+
+def _older_names_notice(caught: list[_OlderName], root: Path) -> str:
+    """One notice for a flow file: each older name it uses, and every line that does."""
+    renamed: dict[str, str] = {}
+    lines: set[tuple[str, int]] = set()
+    for item in caught:
+        renamed[item.warning.older] = item.warning.name
+        path = _module_path_under(item.filename, (root,))
+        lines.add((item.filename if path is None else str(path.relative_to(root)), item.line))
+    if not renamed:
+        return ""
+    changes = " and ".join(
+        f"{older}= is now {name}=" for older, name in sorted(renamed.items())
+    )
+    where = ", ".join(f"{name}:{line}" for name, line in sorted(lines))
+    return f"{changes} ({where}). The old names still work; a later release removes them."
 
 
 def _configured_import_root(root: ConfiguredRoot) -> Path:

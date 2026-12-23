@@ -35,7 +35,7 @@ outputs into a list in input order.
 ```python
 step.map(*mapped, max_items=None, fail_fast=True, **broadcast) -> ava.MapFuture
 ava.agent.step.map(Signature, *mapped, max_items=None, fail_fast=True, slug=None, runtime=None,
-                   tools=(), skills=(), integrations=(), evaluations=None,
+                   tools=(), skills=(), connections=(), evaluations=None,
                    retries=7, on_uncertain="retry", **broadcast) -> ava.MapFuture
 ```
 

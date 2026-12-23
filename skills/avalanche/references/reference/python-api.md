@@ -131,7 +131,7 @@ ava.source(fn=None, *, num_returns: int = 1, slug: str | None = None,
            retries: int = 7, on_uncertain: Literal["retry", "hold", "fail"] = "retry")
 ava.step(fn=None, *, num_returns: int = 1, slug: str | None = None,
          retries: int = 7, on_uncertain: Literal["retry", "hold", "fail"] = "retry",
-         emits: tuple[str, ...] = (), integrations: Sequence[Integration] = ())
+         emits: tuple[str, ...] = (), connections: Sequence[Integration] = ())
 ava.dest(fn=None, *, num_returns: int = 1, slug: str | None = None,
          retries: int = 7, on_uncertain: Literal["retry", "hold", "fail"] = "retry")
 
@@ -145,10 +145,10 @@ ava.Logger(name: str | None = None, level: int | None = None)
 
 | Name | Kind | Meaning |
 | --- | --- | --- |
-| `ava.source` | decorator | A step that brings data in. Shown as a source in the graph. Takes no `emits` or `integrations`. |
+| `ava.source` | decorator | A step that brings data in. Shown as a source in the graph. Takes no `emits` or `connections`. |
 | `ava.step` | decorator | A plain Python step. Sync or `async def`. |
 | `ava.transform` | alias | The same object as `ava.step`. Legacy name; write `ava.step`. |
-| `ava.dest` | decorator | A step that sends data out. Shown as a destination in the graph. Takes no `emits` or `integrations`. |
+| `ava.dest` | decorator | A step that sends data out. Shown as a destination in the graph. Takes no `emits` or `connections`. |
 | node call | `Node.__call__` | Inside a workflow body, calling a decorated step declares one invocation and returns a `NodeFuture`. A `NodeFuture` passed as an argument makes that step run first and passes its output. Outside a workflow body: `RuntimeError: Node 'x' invoked outside of workflow context.` |
 | `.map` | `Node.map` | Run the step once per item of the positional lists, in parallel, and gather the outputs as one list in order. Keyword arguments are passed unchanged to every item. Returns `ava.MapFuture`. |
 | `>>` | operator | `a >> b`: `b` runs after `a`. When `b` was called without arguments it receives `a`'s output as its first positional input. Returns a future for the chain; a workflow that returns a chain returns the last step's output. |
@@ -167,7 +167,7 @@ Step decorator options:
 | `retries` | `7` | extra attempts after a failure. At most 7 are applied, so a step runs at most 8 times. `0` disables retries |
 | `on_uncertain` | `"retry"` | what to do when the step raises `ava.OutcomeUnknownError`: `"retry"` retries like any error, `"fail"` fails at once, `"hold"` parks the step until a person reconciles it (the step needs a return annotation) |
 | `emits` | `()` | (`ava.step` only) names of the events the step may return with `ava.event(name, output)`. Unique, non-empty. A step annotated `-> ava.Event[...]` without `emits`: `ValueError: Event-returning steps must declare emits` |
-| `integrations` | `()` | (`ava.step` only) `ava.Connector` instances whose tools the step calls as methods. MCP servers and built-ins are for agent steps only |
+| `connections` | `()` | (`ava.step` only) `ava.Connector` instances whose tools the step calls as methods. MCP servers and built-ins are for agent steps only |
 
 How a step's parameters are filled:
 
@@ -383,14 +383,14 @@ directory.path -> Path
 
 ```python
 ava.agent_step(signature, *, runtime=None, tools: Sequence[Callable] = (),
-               skills: Sequence[ava.agent.Skill] = (), integrations: Sequence[Integration] = (),
+               skills: Sequence[ava.agent.Skill] = (), connections: Sequence[Integration] = (),
                evaluations: ava.Evaluations | None = None, retries: int = 7,
                on_uncertain: Literal["retry", "hold", "fail"] = "retry")
 ava.agent.step(signature, *, inputs: Mapping[str, Any] | None = None, slug: str | None = None,
-               runtime=None, tools=(), skills=(), integrations=(), evaluations=None,
+               runtime=None, tools=(), skills=(), connections=(), evaluations=None,
                retries: int = 7, on_uncertain="retry") -> NodeFuture
 ava.agent.step.map(signature, *mapped, max_items: int | None = None, fail_fast: bool = True,
-                   slug=None, runtime=None, tools=(), skills=(), integrations=(),
+                   slug=None, runtime=None, tools=(), skills=(), connections=(),
                    evaluations=None, retries: int = 7, on_uncertain="retry", **broadcast) -> MapFuture
 class ava.Signature                       # subclass it, or call ava.Signature("a: str -> b: str", "Instructions.")
 ava.InputField(**kwargs); ava.OutputField(**kwargs)
@@ -425,7 +425,7 @@ Agent step options:
 | `runtime` | workflow's `agent_defaults` runtime, else `ava.runtimes.PredictRLM()` | which agent runtime and model runs the step. A step runtime of the same kind as the workflow default is merged over it field by field; another kind replaces it |
 | `tools` | `()` | Python callables the agent may call; name and docstring are shown to the model |
 | `skills` | `()` | `ava.agent.Skill` objects; names must be unique. Not supported by `PredictRLM` |
-| `integrations` | `()` | `ava.Connector`, `ava.MCP` and `ava.catalog.*` instances; their tools reach the agent as `<integration>__<tool>` |
+| `connections` | `()` | `ava.Connector`, `ava.MCP` and `ava.catalog.*` instances; their tools reach the agent as `<integration>__<tool>` |
 | `evaluations` | `None` | an `ava.Evaluations` run on each successful agent call |
 | `retries`, `on_uncertain` | `7`, `"retry"` | as for plain steps |
 | `inputs`, `slug` | `None` | (`ava.agent.step` only) field bindings; stable step name |
@@ -549,20 +549,20 @@ ava.OAuth2(*, authorize_url: str, token_url: str, scopes: Sequence[str] = (),
 ava.MCP(name: str, *, url: str | None = None, command: Sequence[str] | None = None,
         allow: Sequence[str] | None = None, client_id: str | None = None,
         display_name: str | None = None, icon: str | None = None)
-ava.Catalog(name: str, *, allow: Sequence[str] | None = None, connection: str | None = None)
-ava.catalog.slack(*, connection: str | None = None, allow: Sequence[str] | None = None)
+ava.Catalog(name: str, *, allow: Sequence[str] | None = None, account: str | None = None)
+ava.catalog.slack(*, account: str | None = None, allow: Sequence[str] | None = None)
 ```
 
 | Name | Kind | Meaning |
 | --- | --- | --- |
-| `ava.Connector` | base class | An outside HTTP service. A subclass sets `name`, `base_url`, optionally `auth`, and marks methods with `@ava.tool`. An instance is one account, named by its `name`; `MyConnector("other-name")` is a second account. Declared in `integrations=` of `ava.step` (call its tools as methods) or of an agent step (the agent calls them). |
+| `ava.Connector` | base class | An outside HTTP service. A subclass sets `name`, `base_url`, optionally `auth`, and marks methods with `@ava.tool`. An instance is one account, named by its `name`; `MyConnector("other-name")` is a second account. Declared in `connections=` of `ava.step` (call its tools as methods) or of an agent step (the agent calls them). |
 | `ava.tool` | decorator | Marks a `Connector` method as a tool. On anything else: `IntegrationError: @ava.tool decorates a method of an ava.Connector subclass`. |
 | `ava.Client` | class (`httpx.Client`) | What `self.client` returns inside a tool: requests go to `base_url` only (paths are relative), with the account's key or token attached. Another origin or a redirect to one raises `IntegrationError`. |
 | `ava.ApiKey` | model | Login with a key sent in `header`, after `prefix` (`ava.ApiKey(header="Authorization", prefix="Bearer ")`). The key is given with `ava connect`, never in code. |
 | `ava.OAuth2` | model | Browser login with the OAuth 2 authorization code flow. `ava connect` asks for the client ID and secret. `authorize_params` adds query parameters to the consent page; `client_auth` says where the client secret goes in a token request. |
 | `ava.MCP` | class | An MCP server for agent steps: exactly one of `url` (remote, http or https) and `command` (local process, as an argument list). `allow` limits the tools offered. `client_id` is for a remote server that does not let clients register themselves. |
-| `ava.Catalog` | class | A built-in integration by name, for agent steps only. `allow` limits its tools; `connection` names which connection to use. Calling an instance returns a copy with those options. |
-| `ava.catalog.slack`, `notion`, `hubspot`, `linear`, `github`, `jira`, `asana`, `gmail`, `google_drive` | `Catalog` instances | The built-ins. Use bare (`ava.catalog.slack`) or configured (`ava.catalog.slack(connection="support", allow=[...])`). |
+| `ava.Catalog` | class | A built-in integration by name, for agent steps only. `allow` limits its tools; `account` names which connection to use. Calling an instance returns a copy with those options. |
+| `ava.catalog.slack`, `notion`, `hubspot`, `linear`, `github`, `jira`, `asana`, `gmail`, `google_drive` | `Catalog` instances | The built-ins. Use bare (`ava.catalog.slack`) or configured (`ava.catalog.slack(account="support", allow=[...])`). |
 | `ava.integrations.Integration` | base class | Common base: `name`, `display_name`, `icon`, `tool_prefix` (the name with `-` as `_`). |
 | `ava.integrations.StaticAccounts(accounts, *, connect_command="ava connect")` | class | An in-memory account store for tests and embedding: maps integration name -> credential. |
 | `ava.integrations.use_accounts(source)` | context manager | Runs made inside the block read accounts from `source`. `install_account_source(source)` sets it for the current context without a block. |

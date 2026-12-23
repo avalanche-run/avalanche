@@ -18,7 +18,7 @@ a workflow: it receives typed inputs, runs ordinary Python (sync or async) and r
 
 ```python
 @ava.step                          # bare, or with options:
-@ava.step(num_returns=1, slug=None, retries=7, on_uncertain="retry", emits=(), integrations=())
+@ava.step(num_returns=1, slug=None, retries=7, on_uncertain="retry", emits=(), connections=())
 @ava.source(num_returns=1, slug=None, retries=7, on_uncertain="retry")
 @ava.dest(num_returns=1, slug=None, retries=7, on_uncertain="retry")
 def verb_object(data: T, ...) -> R: ...        # or: async def
@@ -31,7 +31,7 @@ def verb_object(data: T, ...) -> R: ...        # or: async def
 | `retries` | all | `int >= 0` | `7` | Extra attempts after a failure. Values above 7 act as 7. See [../orchestration/retries.md](../orchestration/retries.md). |
 | `on_uncertain` | all | `"retry" \| "hold" \| "fail"` | `"retry"` | What to do when an attempt may have completed without the host knowing. See [../orchestration/retries.md](../orchestration/retries.md). |
 | `emits` | `step` | `tuple[str, ...]` | `()` | Event names the step may return with `ava.event(name, output)`. Unique and non-empty. See [state-machines.md](state-machines.md). |
-| `integrations` | `step` | sequence of `ava.Connector` instances | `()` | Outside services the step calls. See [../connect/integrations.md](../connect/integrations.md). |
+| `connections` | `step` | sequence of `ava.Connector` instances | `()` | Outside services the step calls. See [../connect/integrations.md](../connect/integrations.md). |
 
 `ava.transform` is the same object as `ava.step`; write `ava.step`.
 
@@ -229,5 +229,5 @@ Result: `ticket_id` `T-1`, `queue` `urgent`, `step_key` `<run id>:file_ticket_1`
 - [agent-steps.md](agent-steps.md), [classifier-steps.md](classifier-steps.md): model-backed steps.
 - [../orchestration/retries.md](../orchestration/retries.md): `retries`, `on_uncertain`, error types.
 - [../orchestration/control-flow.md](../orchestration/control-flow.md): `.map`, `ava.skip`, child runs.
-- [../connect/integrations.md](../connect/integrations.md): `integrations=`.
+- [../connect/integrations.md](../connect/integrations.md): `connections=`.
 - [../reference/python-api.md](../reference/python-api.md): every public name.

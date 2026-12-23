@@ -1,7 +1,7 @@
 # Integrations
 
 An integration is an outside service a step uses. A step lists its integrations
-with `integrations=[...]`, and each integration's account (an API key, or a
+with `connections=[...]`, and each integration's account (an API key, or a
 login done in the browser) is connected on the host that runs the workflow,
 never written in code.
 
@@ -20,7 +20,7 @@ There are three kinds:
 import avalanche as ava
 from avalanche.catalog import asana
 
-@ava.agent_step(Research, integrations=[asana])
+@ava.agent_step(Research, connections=[asana])
 async def research(topic: str, *, agent: ava.Agent) -> list[str]:
     return (await agent(topic=topic)).outputs.findings
 ```
@@ -123,21 +123,28 @@ A legacy provider refuses these options and named run admission with
 Name both connections on a step to use two accounts:
 
 ```python
-@ava.agent_step(Research, integrations=[
-    ava.catalog.slack(connection="acme-hq"),
-    ava.catalog.slack(connection="partner-ws"),
+@ava.agent_step(Research, connections=[
+    ava.catalog.slack(account="acme-hq"),
+    ava.catalog.slack(account="partner-ws"),
 ])
 async def research(topic: str, *, agent: ava.Agent) -> list[str]:
     return (await agent(topic=topic)).outputs.findings
 ```
 
-`ava.Catalog("slack", connection="acme-hq", allow=["get-team-info"])` is the
+`ava.Catalog("slack", account="acme-hq", allow=["get-team-info"])` is the
 explicit form. A named declaration gets tools such as `acme_hq__get_team_info`:
 replace slug hyphens with underscores, then append `__` and the tool name.
-Without `connection=`, tools keep names such as `slack__get_team_info`.
+Without `account=`, tools keep names such as `slack__get_team_info`.
 Two declarations of the same integration on a step must both name different
 slugs. Mixing named and unnamed declarations is refused; prefix collisions
 are refused too. `allow` still takes the provider's original tool names.
+
+`integrations=` and `connection=` are the older names of `connections=` and
+`account=`. They still work: `ava dev`, `ava operator` and `delta deploy` print a
+warning with the lines to change, and a later release removes them. Giving both
+names at once is an `IntegrationError`. One case keeps the older name for now: an
+`ava.agent.step.map` over a signature with its own input field `connections`
+sends `connections=` to that field, so it lists its services with `integrations=`.
 
 Every connection the provider lists for a project may be used by that project's flows;
 there are no local project or flow assignment editors. A provider can mark a
@@ -306,7 +313,7 @@ network and read no account.
 A plain step calls the tools as methods:
 
 ```python
-@ava.step(integrations=[crm])
+@ava.step(connections=[crm])
 def plan_of(email: str) -> str:
     return crm.find_customer(email).plan
 ```
@@ -318,12 +325,12 @@ appears in the run's trace like any tool call, and a returned model reaches the
 agent as JSON data.
 
 ```python
-@ava.agent_step(Triage, integrations=[crm], tools=[format_ticket])
+@ava.agent_step(Triage, connections=[crm], tools=[format_ticket])
 async def triage(ticket: str, *, agent: ava.Agent) -> str:
     return (await agent(ticket=ticket)).outputs.answer
 ```
 
-`tools=` and `skills=` work next to `integrations=`. The agent gets callable
+`tools=` and `skills=` work next to `connections=`. The agent gets callable
 tools only: it never receives the Connector, its client or the key.
 
 These mistakes are errors when the workflow is defined, before anything runs:
@@ -347,7 +354,7 @@ Each instance is one account, named by its name. Pass a name to make a second:
 crm = AcmeCrm()                   # account "acme-crm"
 crm_eu = AcmeCrm("acme-crm-eu")   # a separate account
 
-@ava.step(integrations=[crm, crm_eu])
+@ava.step(connections=[crm, crm_eu])
 def plans(email: str) -> tuple[str, str]:
     return crm.find_customer(email).plan, crm_eu.find_customer(email).plan
 ```
@@ -565,7 +572,7 @@ headers of a request it sent; do not.
 kb = ava.MCP("kb", url="https://mcp.acme.com", allow=["search"])
 files = ava.MCP("local-files", command=["uvx", "acme-files-mcp"])
 
-@ava.agent_step(Triage, integrations=[crm, kb, files])
+@ava.agent_step(Triage, connections=[crm, kb, files])
 async def triage(ticket: str, *, agent: ava.Agent) -> str: ...
 ```
 

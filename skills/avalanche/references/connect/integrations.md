@@ -1,6 +1,6 @@
 # Integrations
 
-An integration is an outside service a step declares it uses, with `integrations=[...]`. Its
+An integration is an outside service a step declares it uses, with `connections=[...]`. Its
 account (API key or login) is stored by the host, never written in code, and is looked up when
 the step starts.
 
@@ -110,22 +110,25 @@ server takes no stored account: it reads its credentials from the environment th
 ```python
 from avalanche.catalog import slack
 
-@ava.agent_step(Reply, integrations=[slack])                                   # the assigned Slack connection
-@ava.agent_step(Reply, integrations=[slack(connection="support-slack")])       # one named connection
-@ava.agent_step(Reply, integrations=[slack(allow=["get-team-info"])])          # only some tools
+@ava.agent_step(Reply, connections=[slack])                                   # the assigned Slack connection
+@ava.agent_step(Reply, connections=[slack(account="support-slack")])       # one named connection
+@ava.agent_step(Reply, connections=[slack(allow=["get-team-info"])])          # only some tools
 ```
 
 Built-in names in `ava.catalog`: `slack`, `notion`, `hubspot`, `linear`, `github`, `jira`,
 `asana`, `gmail`, `google_drive`.
 
-`ava.Catalog(name, *, allow=None, connection=None)`; calling an entry, `slack(connection=..., allow=...)`,
+`ava.Catalog(name, *, allow=None, account=None)`; calling an entry, `slack(account=..., allow=...)`,
 returns a copy with those set.
+
+`integrations=` on a step and `connection=` on a built-in are the older names of `connections=` and
+`account=`. They still work, and discovery prints a warning with the lines to change. Never give both.
 
 | Argument | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | `str` | required | The built-in's name. |
 | `allow` | list of `str` | `None` | The tools the agent may call. `None`: all. |
-| `connection` | `str` | `None` | Slug of a named connection. `None`: the one connection of that integration assigned to the flow, else to its project, else to the organization. |
+| `account` | `str` | `None` | Slug of a named connection. `None`: the one connection of that integration assigned to the flow, else to its project, else to the organization. |
 
 A named connection is one connected account with a slug. It is `shared` (one account for
 everyone) or `per_user` (each person connects their own, and a run uses the account of the person
@@ -136,7 +139,7 @@ Errors when a run or deployment cannot resolve a connection (none is retried):
 | Error | Meaning |
 |---|---|
 | `ava.ConnectionNotResolvedError` | The flow uses the integration but no connection of it is assigned to the flow, its project or the organization. |
-| `ava.ConnectionAmbiguousError` | Several connections of it are assigned at the same level. Remove one or name one with `connection=`. |
+| `ava.ConnectionAmbiguousError` | Several connections of it are assigned at the same level. Remove one or name one with `account=`. |
 | `ava.ConnectionNotAssignedError` | The named connection exists but is not assigned to the flow, its project or the organization. |
 | `ava.ConnectionNotFoundError` | No connection with that slug, or it belongs to another integration. |
 | `ava.ConnectionPerUserTriggeredError` | The flow has a schedule or webhook and the connection is per user. A triggered run has no user: assign a shared connection. |
@@ -184,9 +187,9 @@ command arguments.
 
 | Step | Declares | Uses it by |
 |---|---|---|
-| `@ava.step(integrations=[crm])` | Connector instances only | Calling the tool as a method: `crm.find_customer(email)` |
-| `@ava.agent_step(Sig, integrations=[crm, docs, slack])` | Connectors, MCP servers, built-ins | The agent sees tools named `<integration>__<tool>` (`acme_crm__find_customer`, `acme_docs__search`), with `-` in the name written `_`. The step body can also call Connector methods directly. |
-| `ava.agent.step(Sig, integrations=[...])` | same as agent step | same |
+| `@ava.step(connections=[crm])` | Connector instances only | Calling the tool as a method: `crm.find_customer(email)` |
+| `@ava.agent_step(Sig, connections=[crm, docs, slack])` | Connectors, MCP servers, built-ins | The agent sees tools named `<integration>__<tool>` (`acme_crm__find_customer`, `acme_docs__search`), with `-` in the name written `_`. The step body can also call Connector methods directly. |
+| `ava.agent.step(Sig, connections=[...])` | same as agent step | same |
 
 When a step that declares integrations starts, before its code runs:
 
@@ -233,7 +236,7 @@ class Lookup(ava.BaseInput):
     email: str
 
 
-@ava.step(integrations=[crm])
+@ava.step(connections=[crm])
 def fetch_customer(lookup: Lookup) -> Customer:
     """Fetch the customer record from the CRM."""
     return crm.find_customer(lookup.email)
@@ -246,7 +249,7 @@ class Answer(ava.Signature):
     answer: str = ava.OutputField()
 
 
-@ava.agent_step(Answer, integrations=[crm, docs])
+@ava.agent_step(Answer, connections=[crm, docs])
 async def answer_question(customer: Customer, *, agent: ava.Agent) -> str:
     """Answer a question about the customer's plan."""
     result = await agent(question=f"What does the {customer.plan} plan of {customer.email} include?")
@@ -278,8 +281,8 @@ with use_accounts(accounts):
 
 ## Rules
 
-- Pass instances, not classes: `integrations=[AcmeCrm]` raises
-  `IntegrationError: ava.step integrations takes instances: write AcmeCrm(), not AcmeCrm`.
+- Pass instances, not classes: `connections=[AcmeCrm]` raises
+  `IntegrationError: ava.step connections takes instances: write AcmeCrm(), not AcmeCrm`.
 - Create each connector instance once at module level and reuse it in every step. One name is
   one account: two different declarations under the same name in one workflow are refused.
 - Call connector methods only from a step that lists the connector. Elsewhere `self.client` raises
@@ -301,7 +304,7 @@ with use_accounts(accounts):
   integration tool named like one of the step's own `tools=`, are refused when the step is defined.
 - Give each `@ava.tool` method a docstring and typed parameters and return: the agent reads them.
 - Limit an MCP server with `allow=[...]` to the tools the task needs.
-- In one step, do not mix `slack` and `slack(connection=...)`: set `connection=` on every
+- In one step, do not mix `slack` and `slack(account=...)`: set `account=` on every
   declaration of that integration or on none.
 - Running with integrations outside an operator and without `use_accounts` raises
   `IntegrationError: step '<name>' declares integrations [...], but nothing here stores accounts`.

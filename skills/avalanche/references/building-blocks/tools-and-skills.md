@@ -10,7 +10,7 @@ can call), **Agent Skills** (instructions and files it loads when a task needs t
 |---|---|
 | The agent must look something up or do something in your code | A plain function in `tools=[...]` |
 | Reusable know-how (style guide, procedure, reference files) that only some calls need | `ava.agent.Skill` in `skills=[...]` (Claude, OpenAI) |
-| The agent must call an outside service with a stored account | `integrations=[...]`; see [../connect/integrations.md](../connect/integrations.md) |
+| The agent must call an outside service with a stored account | `connections=[...]`; see [../connect/integrations.md](../connect/integrations.md) |
 | Sandbox packages or always-on guidance for PredictRLM | `ava.runtimes.PredictRLM(skills=[...])`; see [runtimes.md](runtimes.md) |
 | The call is always needed and needs no judgment | Do it in a plain `@ava.step` before the agent and pass the result as an input; see [python-steps.md](python-steps.md) |
 
@@ -107,7 +107,7 @@ Pass integration **instances** to the step. Their tools reach the agent named
 `<integration>__<tool>` (a `-` in the integration name becomes `_`).
 
 ```python
-@ava.agent_step(Sig, integrations=[AcmeCrm(), ava.MCP("docs", url="https://example.com/mcp")])
+@ava.agent_step(Sig, connections=[AcmeCrm(), ava.MCP("docs", url="https://example.com/mcp")])
 ```
 
 | Kind | What the agent gets |
@@ -231,7 +231,7 @@ Skills:
 
 Integrations:
 
-- Pass instances: `IntegrationError: ava.agent_step integrations takes instances: write AcmeCrm(), not AcmeCrm`.
+- Pass instances: `IntegrationError: ava.agent_step connections takes instances: write AcmeCrm(), not AcmeCrm`.
 - `ava.MCP` and `ava.catalog.*` work on agent steps only; on a plain step: `... MCP tools are for agent steps only; declare it on an ava.agent_step`.
 - Two integrations whose names give the same tool prefix are refused: `... give their tools the same names (acme_crm__...); rename one`.
 
@@ -244,7 +244,7 @@ Integrations:
 
 ## See also
 
-- [agent-steps.md](agent-steps.md): the step that takes `tools=`, `skills=`, `integrations=`.
+- [agent-steps.md](agent-steps.md): the step that takes `tools=`, `skills=`, `connections=`.
 - [runtimes.md](runtimes.md): built-in tools and PredictRLM's own skills.
 - [../connect/integrations.md](../connect/integrations.md): `ava.Connector`, `ava.MCP`, built-ins, accounts.
 - [evaluations.md](evaluations.md): reading tool calls in a trace.

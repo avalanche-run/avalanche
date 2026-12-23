@@ -78,7 +78,8 @@ class ConnectionAmbiguousError(ConnectionResolutionError):
         super().__init__(
             f"Flow {flow!r} uses {integration}, and {count} {integration} connections are "
             f"assigned to {level}: {listed}. Remove one, or name one with "
-            f"ava.catalog.{integration}(connection=...)."
+            f"ava.catalog.{integration}(account=...), or connection=... on an older "
+            "avalanche-ai."
         )
 
 

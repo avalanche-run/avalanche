@@ -31,7 +31,7 @@ ava.agent_step(
     runtime=None,
     tools=(),
     skills=(),
-    integrations=(),
+    connections=(),
     evaluations=None,
     retries=7,
     on_uncertain="retry",
@@ -45,7 +45,7 @@ ava.agent_step(
 | `runtime` | `ava.runtimes.PredictRLM(...)`, `ClaudeAgent(...)` or `OpenAIAgent(...)` | `None` | Which agent runs the step and with which model. `None`: the workflow's `agent_defaults` runtime, else `PredictRLM()`. See [runtimes.md](runtimes.md). |
 | `tools` | sequence of callables | `()` | Python functions the agent may call. See [tools-and-skills.md](tools-and-skills.md). |
 | `skills` | sequence of `ava.agent.Skill` | `()` | Agent Skills the agent loads when a task needs them. Not supported by `PredictRLM`. |
-| `integrations` | sequence of `ava.Connector` / `ava.MCP` / `ava.catalog.*` instances | `()` | Outside services whose tools the agent gets as `<integration>__<tool>`. See [../connect/integrations.md](../connect/integrations.md). |
+| `connections` | sequence of `ava.Connector` / `ava.MCP` / `ava.catalog.*` instances | `()` | Outside services whose tools the agent gets as `<integration>__<tool>`. See [../connect/integrations.md](../connect/integrations.md). |
 | `evaluations` | `ava.Evaluations` | `None` | Judgments recorded on each successful call. See [evaluations.md](evaluations.md). |
 | `retries` | `int >= 0` | `7` | Extra executions of the whole step after a failure. Capped at 7 (8 attempts). |
 | `on_uncertain` | `"retry"`, `"hold"`, `"fail"` | `"retry"` | What to do when the step raises `ava.OutcomeUnknownError`. |
@@ -143,7 +143,7 @@ Inside a workflow body, `ava.agent.step` creates an agent node without a functio
 
 ```python
 ava.agent.step(Signature, inputs={"text": some_future}, slug=None, runtime=None, tools=(),
-               skills=(), integrations=(), evaluations=None, retries=7, on_uncertain="retry",
+               skills=(), connections=(), evaluations=None, retries=7, on_uncertain="retry",
                allow_failure=True)
 ava.agent.step.map(Signature, items, max_items=None, fail_fast=True, slug=None, ..., **broadcast)
 ```

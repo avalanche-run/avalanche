@@ -149,11 +149,15 @@ def _spelled(source: str, names: str) -> str:
     return source.replace("integrations=", "connections=").replace("connection=", "account=")
 
 
+# What discovery says about a flow file that uses the older argument name.
+_OLDER_NAME = "integrations= is now connections="
+
+
 def _declared(path: Path) -> dict[str, dict[str, str]]:
     """The declaration JSON discovery records for each flow of a file."""
     registry = WorkflowRegistry()
     registry.scan([str(path)])
-    assert registry.list_diagnostics() == []
+    assert [item for item in registry.list_diagnostics() if item.kind != "warning"] == []
     return {
         flow.name: {
             node: step.model_dump_json() for node, step in flow.integration_declarations.items()
@@ -570,6 +574,18 @@ def test_connector_accounts_from_connect_to_agent_and_plain_steps(tmp_path, name
         assert '"kind":"tool.started"' in stored
         assert '"name":"acme_crm__find_customer"' in stored
         assert '"name":"kb__search"' in stored
+        # Each of the two starts names the older spelling once, with its lines; the
+        # runs in between print nothing about it.
+        lines = [
+            number
+            for number, line in enumerate(fixture.read_text().splitlines(), 1)
+            if line.lstrip().startswith("@ava.") and "integrations=" in line
+        ]
+        notices = [line for line in log.read_text().splitlines() if _OLDER_NAME in line]
+        assert len(notices) == (2 if names == "older" else 0)
+        assert bool(lines) is (names == "older")
+        for number in lines:
+            assert all(f"{_FIXTURE.name}:{number}" in notice for notice in notices)
         for text in (stored, log.read_text(), *shown):
             assert _US_KEY not in text
             assert _EU_KEY not in text
@@ -2418,7 +2434,7 @@ def _prove_connection_resolution(named: WorkflowInfo, bare: WorkflowInfo) -> Non
     assert str(refused.value) == (
         f"Flow {bare.name!r} uses slack, and two slack connections are assigned "
         "to its project: 'acme-hq' and 'partner-ws'. Remove one, or name one with "
-        "ava.catalog.slack(connection=...)."
+        "ava.catalog.slack(account=...), or connection=... on an older avalanche-ai."
     )
     with pytest.raises(ConnectionNotResolvedError, match="no slack connection is assigned"):
         resolve(bare.integration_declarations, connections, [], instances, **context)
@@ -2540,8 +2556,8 @@ class Research(ava.Signature):
     mistakes = tmp_path / "mistakes"
     mistakes.mkdir()
     declarations = {
-        "mixed_bare_first": ("slack, slack(connection='acme-hq')", "set connection="),
-        "mixed_bound_first": ("slack(connection='acme-hq'), slack", "set connection="),
+        "mixed_bare_first": ("slack, slack(connection='acme-hq')", "set account="),
+        "mixed_bound_first": ("slack(connection='acme-hq'), slack", "set account="),
         "duplicate_slug": (
             "slack(connection='acme-hq'), slack(connection='acme-hq')",
             "same connection",

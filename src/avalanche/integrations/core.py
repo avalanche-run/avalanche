@@ -1,6 +1,6 @@
 """Integrations: the outside services a step declares it uses.
 
-A step lists its integrations with ``integrations=[...]``. A member is a
+A step lists its integrations with ``connections=[...]``. A member is a
 :class:`Connector` instance, whose ``@ava.tool`` methods call an HTTP API
 through a client that is already logged in, or an :class:`MCP` server
 declaration. Declaring, importing and listing integrations never calls a
@@ -11,14 +11,17 @@ up when a step that declares it starts.
 from __future__ import annotations
 
 import inspect
+import os
 import re
 import threading
 import time
+import warnings
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import wraps
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Final, Literal, get_type_hints
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -63,6 +66,31 @@ class _NotGiven(tuple[()]):
 
 # The default of a step's ``connections=`` and ``integrations=``: no connections.
 NOT_GIVEN: Final = _NotGiven()
+
+
+# Every file of this package: a notice points at the author's line above them.
+_PACKAGE = str(Path(__file__).resolve().parents[1]) + os.sep
+
+
+class ConnectionNameDeprecationWarning(DeprecationWarning):
+    """A flow uses the older name of ``connections=`` or ``account=``.
+
+    Python shows no DeprecationWarning of an imported file, so discovery collects
+    these and hosts print them; a run stays quiet.
+    """
+
+    def __init__(self, owner: str, older: str, name: str) -> None:
+        self.older, self.name = older, name
+        super().__init__(
+            f"{older}= is now {name}= on {owner}. The old name still works; "
+            "a later release removes it."
+        )
+
+
+def _older_name(owner: str, older: str, name: str) -> None:
+    warnings.warn(
+        ConnectionNameDeprecationWarning(owner, older, name), skip_file_prefixes=(_PACKAGE,)
+    )
 
 
 class IntegrationError(NonRetryableError, ValueError):
@@ -253,6 +281,7 @@ def _checked_account(name: str, account: str | None, connection: str | None) -> 
     if account is not None:
         return _checked_name("ava.Catalog account", account)
     if connection is not None:
+        _older_name(f"ava.Catalog {name!r}", "connection", "account")
         return _checked_name("ava.Catalog connection", connection)
     return None
 
@@ -368,7 +397,7 @@ class Connector(Integration):
         if accounts is None:
             raise IntegrationError(
                 f"{type(self).__name__}.client is only available inside a running step "
-                f"that declares the Connector: add it to that step's integrations=[...]"
+                f"that declares the Connector: add it to that step's connections=[...]"
             )
         return accounts.client(self)
 
@@ -536,11 +565,13 @@ def step_integrations(
     agent: bool,
     tools: Sequence[Callable[..., object]] = (),
     connections: object = NOT_GIVEN,
+    notice: bool = True,
 ) -> tuple[Integration, ...]:
     """Validate one step's ``connections=`` when the step is defined.
 
     ``integrations=`` is the older name of the same argument: a step gives one of
-    the two, and an error names the one it gave.
+    the two, and an error names the one it gave. ``notice`` is off where the older
+    name is still the only one an author can use.
 
     Every tool an agent step offers needs its own name: two integrations whose
     tool names collide, or an integration tool named like one of the step's
@@ -551,6 +582,8 @@ def step_integrations(
         if integrations is not NOT_GIVEN:
             raise _both_names(owner, "connections", "integrations")
         argument, integrations = "connections", connections
+    elif integrations is not NOT_GIVEN and notice:
+        _older_name(owner, "integrations", "connections")
     if integrations is NOT_GIVEN:
         return ()
     if isinstance(integrations, str) or not isinstance(integrations, Sequence):
@@ -579,7 +612,7 @@ def step_integrations(
         if len(slugs) > 1 and None in slugs and any(slug is not None for slug in slugs):
             raise IntegrationError(
                 f"{owner} mixes bare and connection-bound declarations of {name!r}; "
-                "set connection= on every declaration of this integration"
+                "set account= on every declaration of this integration"
             )
         if len(slugs) != len(set(slugs)):
             raise IntegrationError(
@@ -737,7 +770,7 @@ class StepAccounts:
         if type(declared) is not type(connector):
             raise IntegrationError(
                 f"step {self.step_name!r} does not declare {type(connector).__name__} "
-                f"{connector.name!r}: add it to the step's integrations=[...]"
+                f"{connector.name!r}: add it to the step's connections=[...]"
             )
         with self._lock:
             if self._closed:

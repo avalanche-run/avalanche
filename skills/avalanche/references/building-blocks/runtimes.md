@@ -35,7 +35,7 @@ fields win); a step runtime of another kind replaces the default entirely.
 | Turn limit | `max_iterations=30` | `max_turns=None` (CLI decides) | `max_turns=None` → 10 |
 | Step `tools=` | Called from the agent's Python code | Offered as tool calls | Offered as tool calls (strict JSON schema) |
 | `skills=` (`ava.agent.Skill`) | No. Has its own skills: `PredictRLM(skills=[...])` | Yes | Yes |
-| `integrations=` | Yes | Yes | Yes |
+| `connections=` | Yes | Yes | Yes |
 | Built-in tools | Python sandbox, `predict()` sub-model calls | Claude Code tools you list in `builtin_tools` (none by default) | `"filesystem"`, `"shell"` sandbox tools (none by default) |
 | `ava.File` input | Yes, with a host-mount backend | Yes (path) | Yes (attached; also a path with sandbox tools) |
 | `ava.File` output | Yes, with a host-mount backend | Yes | Yes (text files only without sandbox tools) |

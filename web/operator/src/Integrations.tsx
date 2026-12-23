@@ -1183,7 +1183,7 @@ export function IntegrationsScreen({
         ) : view.loaded && view.statuses.length === 0 ? (
           <p className="m-0 rounded border border-line bg-panel px-5 py-6 text-xs text-muted">
             No workflow declares an integration. A step declares one with{" "}
-            <code>integrations=[...]</code>.
+            <code>connections=[...]</code>.
           </p>
         ) : (
           view.loaded && (

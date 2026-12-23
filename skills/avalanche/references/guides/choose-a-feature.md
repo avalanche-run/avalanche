@@ -64,10 +64,10 @@ else only when a row below says so.
 
 | The user wants ... | Use | Why | Read |
 |---|---|---|---|
-| A step or agent to call an authenticated HTTP API | An `ava.Connector` subclass in `integrations=[...]` | The account is stored by the host, not in code. | [integrations](../connect/integrations.md) |
+| A step or agent to call an authenticated HTTP API | An `ava.Connector` subclass in `connections=[...]` | The account is stored by the host, not in code. | [integrations](../connect/integrations.md) |
 | An agent to use an existing MCP server | `ava.MCP(name, url=... \| command=[...])` | Agent steps only. | [integrations](../connect/integrations.md) |
 | Slack, Notion, GitHub and others with no connector code | `ava.catalog.<name>` | Built-in; not available on every account yet. | [integrations](../connect/integrations.md) |
-| Several accounts of one built-in | `ava.catalog.slack(connection="slug")` | Named connections; not available on every account yet. | [integrations](../connect/integrations.md) |
+| Several accounts of one built-in | `ava.catalog.slack(account="slug")` | Named connections; not available on every account yet. | [integrations](../connect/integrations.md) |
 | A public API without auth, from one step | `httpx`/`requests` in an `@ava.step` | No account to store. | [python-steps](../building-blocks/python-steps.md) |
 
 ### Time, people and events

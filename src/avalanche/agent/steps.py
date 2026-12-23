@@ -847,12 +847,18 @@ def _inline_agent_node(
     connections: object,
     integrations: object,
     allow_failure: bool = True,
+    notice: bool = True,
 ) -> _InlineAgentNode:
     step_runtime, step_tools, step_skills = _step_configuration(
         owner="ava.agent.step", runtime=runtime, tools=tools, skills=skills, removed=removed
     )
     declared = step_integrations(
-        "ava.agent.step", integrations, agent=True, tools=step_tools, connections=connections
+        "ava.agent.step",
+        integrations,
+        agent=True,
+        tools=step_tools,
+        connections=connections,
+        notice=notice,
     )
     output_fields = signature.output_fields
     output_names = tuple(output_fields)
@@ -937,7 +943,8 @@ class _StepFactory:
     ) -> MapFuture:
         """Map signature input fields positionally; remaining fields are broadcast."""
         signature = resolve_signature(signature, name="inline agent map")
-        if connections is not NOT_GIVEN and "connections" in signature.input_fields:
+        own_field = "connections" in signature.input_fields
+        if connections is not NOT_GIVEN and own_field:
             # The signature's own field: broadcast like any other. Such a step
             # lists its connections with integrations=.
             broadcast["connections"] = connections
@@ -948,6 +955,7 @@ class _StepFactory:
             connections,
             integrations,
             allow_failure,
+            notice=not own_field,
         )
         return node.map(
             *mapped, max_items=max_items, fail_fast=fail_fast,

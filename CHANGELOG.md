@@ -20,6 +20,9 @@
   unchanged.
 - Changed: when a built-in's tools cannot be reached, the step's error names the built-in:
   `the tools of 'slack' are unavailable right now; retry the step`.
+- Deprecated: `integrations=` on a step and `connection=` on a built-in. They still
+  work. `ava dev`, `ava operator` and `delta deploy` print one warning per flow file
+  with the lines to change to `connections=` and `account=`; runs print nothing.
 - Added: a step accepts its outside services as `connections=[...]`, and a built-in
   its account as `account="..."`. `integrations=` and `connection=` are the older names
   of the same arguments and keep working. Giving both names at once is an

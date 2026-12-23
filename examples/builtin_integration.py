@@ -48,7 +48,7 @@ runtime = ava.runtimes.PredictRLM(
 )
 
 
-@ava.agent_step(TeamInfo, runtime=runtime, integrations=[slack], retries=0)
+@ava.agent_step(TeamInfo, runtime=runtime, connections=[slack], retries=0)
 async def read_team_info(*, agent: ava.Agent) -> TeamSummary:
     result = await agent(query="Read the connected Slack workspace's team info.")
     assert result.outputs.nonempty_team_info, "Slack returned empty team info"

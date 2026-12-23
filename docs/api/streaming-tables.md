@@ -18,13 +18,13 @@ class Since(ava.BaseModel):
     after: int = 0
 
 
-@ava.streaming_table(integrations=[vendor_api])  # a source
+@ava.streaming_table(connections=[vendor_api])  # a source
 def raw_events(pos: ava.Position[Since]) -> Iterator[ava.Batch[Since]]:
     rows = fetch(after=pos.value.after)
     yield ava.Batch(rows, position=Since(after=rows["id"].max()))
 
 
-@ava.streaming_table(integrations=[labeler], parallel=4)  # a reader
+@ava.streaming_table(connections=[labeler], parallel=4)  # a reader
 def triaged(new: ava.NewCommit[pl.DataFrame] = tickets.read()) -> pl.DataFrame:
     return label(new.rows, key=new.commit_id)  # once per input commit
 
@@ -118,7 +118,7 @@ not want to repeat (agents, paid vendors).
 
 ## Agents and vendors
 
-- `integrations=` (`ava.Connector` instances) is accepted only on
+- `connections=` (`ava.Connector` instances) is accepted only on
   `@ava.streaming_table`. Their accounts are bound while the step runs, as
   for `@ava.step`.
 - A recomputed `@ava.table` cannot call agents: calling an `ava.Agent` from

@@ -92,6 +92,14 @@ def __dir__() -> list[str]:
 def _report_workflow_scan(operator: Operator) -> None:
     workflows = operator.get_catalog().workflows
     print(f"  Discovered {len(workflows)} workflow" f"{'' if len(workflows) == 1 else 's'}")
+    report_workflow_warnings(operator)
+
+
+def report_workflow_warnings(operator: Operator) -> None:
+    """Print what discovery warns about; the flows load and run all the same."""
+    for item in operator.get_catalog().diagnostics:
+        if item.kind == "warning":
+            print(f"  Warning: {item.path}: {item.message}", file=sys.stderr)
 
 
 def _validate_listener_ports(port: int, webhook_port: int, web_port: int | None) -> None:

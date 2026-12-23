@@ -128,7 +128,7 @@ These raise when the workflow function runs: at import in a test, or as a discov
 | `ValueError: machine requires exactly one initial state` / `each state must be assigned a unique builder-local name` / `final state <name> has outgoing transitions` | Machine definition errors. | [../building-blocks/state-machines.md](../building-blocks/state-machines.md). |
 | `TypeError: workflow input type must inherit from ava.BaseInput` | `input=` is a plain `BaseModel`. | Subclass `ava.BaseInput`. |
 | `run key field '<name>': ...` | A key field with an alias, `default_factory` or custom validator. | Use plain fields in `key=`. |
-| `IntegrationError: ava.step integrations takes instances: write AcmeCrm(), not AcmeCrm` | A class in `integrations=[...]`. | Pass an instance. |
+| `IntegrationError: ava.step connections takes instances: write AcmeCrm(), not AcmeCrm` | A class in `connections=[...]`. | Pass an instance. |
 | `IntegrationError: ava.step cannot use MCP server '<name>': MCP tools are for agent steps only` | `ava.MCP` or `ava.catalog.*` on a plain step. | Move it to an agent step, or write a `Connector`. |
 | `TypeError: ava.agent_step tools must be callable` | `tools=[fn()]` or a string. | Pass the function itself. |
 | `SkillFormatError: ...` | A bad skill folder (`SKILL.md` missing, frontmatter, name differs from folder). | [../building-blocks/tools-and-skills.md](../building-blocks/tools-and-skills.md). |
@@ -300,7 +300,7 @@ the web UI's Trace tab and in `provider.hydrate_trace(run_id, node_id)` (procedu
 | `IntegrationNotConnectedError: step '<step>' uses integration '<name>' with no connected account. Connect with ...` (not retried) | No account stored for that connector. | `ava connect <name>`, then rerun from the failed step. |
 | `IntegrationReconnectError` | An OAuth 2 login was revoked (`401`). | `ava connect <name>` again. |
 | `ava connect NAME` refuses an unknown name | No discovered workflow declares it. | Declare it in a step first; check `ava connect`. |
-| `IntegrationError: <Class>.client is only available inside a running step that declares the Connector` | A connector method called from a step that does not list it. | Add it to that step's `integrations=[...]`. |
+| `IntegrationError: <Class>.client is only available inside a running step that declares the Connector` | A connector method called from a step that does not list it. | Add it to that step's `connections=[...]`. |
 | `IntegrationError: step '<name>' declares integrations [...], but nothing here stores accounts` | Run outside an operator. | Run on the operator, or wrap in `use_accounts(StaticAccounts({...}))`. |
 | `IntegrationError` before a request is sent | An absolute URL to another host, or a redirect to one. | Use paths relative to `base_url`. |
 | `MCPServerUnavailableError` (retried) | The MCP server did not answer within 30 seconds. | Check the URL or command. |

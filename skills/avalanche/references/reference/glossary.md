@@ -56,7 +56,7 @@ One line per term, as the code uses it. Where two words name one thing, the firs
 | Hold | What happens to a step with `on_uncertain="hold"` that raises `OutcomeUnknownError`: it is parked until a person reconciles it. | [retries.md](../orchestration/retries.md) |
 | Idempotency key | A caller-chosen string sent with an event, decision or machine event so a repeated request is applied once. | [operator-api.md](operator-api.md) |
 | Input | The data a run starts with, validated against the workflow's `input=` model (an `ava.BaseInput` subclass). | [inputs-and-files.md](../building-blocks/inputs-and-files.md) |
-| Integration | An outside service a step declares in `integrations=`: a Connector, an MCP server or a built-in. Its account is connected with `ava connect`, not in code. | [integrations.md](../connect/integrations.md) |
+| Integration | An outside service a step declares in `connections=`: a Connector, an MCP server or a built-in. Its account is connected with `ava connect`, not in code. | [integrations.md](../connect/integrations.md) |
 | Key (run key) | Input fields named in `key=`. One run exists per distinct key value; a second start with the same key returns the first run. Required for machines. | [workflows.md](../building-blocks/workflows.md) |
 | Map | Running a step once per item of a list, in parallel, and gathering the outputs: `step.map(items)`. Default limit 8 items, at most 64. | [control-flow.md](../orchestration/control-flow.md) |
 | MCP server | A Model Context Protocol server whose tools an agent step may call, declared with `ava.MCP` (remote `url=` or local `command=`). | [integrations.md](../connect/integrations.md) |

@@ -1859,6 +1859,7 @@ def _launch_tui(argv: Sequence[str]) -> None:
 def _run_dev(args: argparse.Namespace) -> int:
     import grpc
 
+    from runtime.operator import report_workflow_warnings
     from runtime.operator.operator import Operator
     from runtime.operator.server import serve as serve_operator
     from runtime.operator.web import start_browser_server
@@ -1898,6 +1899,7 @@ def _run_dev(args: argparse.Namespace) -> int:
             f"  Discovered {workflow_count} workflow"
             f"{'' if workflow_count == 1 else 's'} in {time.monotonic() - started:.2f}s"
         )
+        report_workflow_warnings(operator)
 
         stage = "operator startup"
         grpc_server = serve_operator(operator, port=args.port, block=False)
