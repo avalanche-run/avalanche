@@ -581,6 +581,27 @@ def test_keyed_flow_start_restart_and_expired_history(tmp_path):
             process.kill()
             process.wait(timeout=10)
 
+    def finished(stub, run_id):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            snapshot = stub.GetRunSnapshot(pb.GetRunSnapshotRequestV2(run_id=run_id))
+            if snapshot.summary.status in {"succeeded", "failed", "cancelled"}:
+                return snapshot
+            time.sleep(0.05)
+        raise AssertionError(f"run {run_id} did not finish")
+
+    def listed(stub):
+        """Every run of the list, read two at a time, as (run ID, status)."""
+        request = pb.ListRunSummariesRequestV2(page_size=2)
+        rows = []
+        while True:
+            page = stub.ListRunSummaries(request)
+            assert len(page.runs) <= 2
+            rows.extend((run.run_id, run.status) for run in page.runs)
+            if not page.HasField("next_page"):
+                return rows
+            request.continuation.CopyFrom(page.next_page)
+
     # Separate operator process, real spawned workflow work, real gRPC and CLI.
     with (tmp_path / "operator.log").open("w") as log:
         process = subprocess.Popen(command, stdout=log, stderr=log)
@@ -596,14 +617,9 @@ def test_keyed_flow_start_restart_and_expired_history(tmp_path):
                 run_id = responses[0].run_id
                 assert {value.run_id for value in responses} == {run_id}
                 assert all(value.key_json == "[123]" for value in responses)
-                deadline = time.monotonic() + 30
-                while time.monotonic() < deadline:
-                    snapshot = stub.GetRunSnapshot(pb.GetRunSnapshotRequestV2(run_id=run_id))
-                    if snapshot.summary.status in {"succeeded", "failed", "cancelled"}:
-                        break
-                    time.sleep(0.05)
+                snapshot = finished(stub, run_id)
                 assert snapshot.summary.status == "succeeded", snapshot
-                assert len(stub.ListRunSummaries(pb.ListRunSummariesRequestV2()).runs) == 1
+                assert listed(stub) == [(run_id, "succeeded")]
                 assert journal.read_text().splitlines() == [f"{run_id}:observe_1"]
                 # Replay validates only the typed key, not new input or stale uploads.
                 replay = start(
@@ -616,6 +632,20 @@ def test_keyed_flow_start_restart_and_expired_history(tmp_path):
                 with pytest.raises(grpc.RpcError) as invalid:
                     start(stub, "invalid", {"ticket": {"invalid": True}})
                 assert invalid.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+                # More runs than one page, every second one failed: its journal's
+                # folder does not exist.
+                history = [(run_id, "succeeded")]
+                for ticket in range(1, 5):
+                    status = "succeeded" if ticket % 2 else "failed"
+                    folder = tmp_path if ticket % 2 else tmp_path / "missing"
+                    other_id = start(
+                        stub,
+                        f"flow-other-{ticket}",
+                        {"ticket": ticket, "journal": str(folder / "other.txt")},
+                    ).run_id
+                    assert finished(stub, other_id).summary.status == status
+                    history.insert(0, (other_id, status))
+                assert listed(stub) == history
         finally:
             stop(process)
 
@@ -675,7 +705,8 @@ def test_keyed_flow_start_restart_and_expired_history(tmp_path):
                     summary = json.loads(shown.stdout)["summary"]
                     assert summary["run_id"] == run_id
                     assert summary["read_state"] == replay.read_state
-                    assert len(stub.ListRunSummaries(pb.ListRunSummariesRequestV2()).runs) == 1
+                    # The list still holds every run once, newest first.
+                    assert listed(stub) == history
                     assert journal.read_text().splitlines() == [f"{run_id}:observe_1"]
             finally:
                 stop(process)

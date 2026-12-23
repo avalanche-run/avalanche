@@ -153,7 +153,7 @@ curl -s -X POST http://127.0.0.1:7435/api/v1/runs \
 | `continuation` | none | `next_page` of the previous response, JSON-encoded |
 | `project` | all | only runs of this project; repeat it with a `continuation` |
 
-Response `200`: `{cursor, runs: [...], scope_ref, next_page?}`. Each run summary:
+Response `200`: `{cursor, runs: [...], scope_ref, next_page?}`. The list holds every stored run, newest first. A `continuation` is temporary. It is refused with `409` after an operator restart, or once enough has happened since (for example 8 newer list snapshots or 1,024 newer updates): start again from the first page and skip the run IDs you already have. Each run summary:
 
 | Field | Meaning |
 | --- | --- |

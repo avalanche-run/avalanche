@@ -56,3 +56,21 @@ ava.LocalExecutor(*, max_workers: int | None = None)
 Returns an in-process executor for `workflow.run(executor=...)`. `max_workers=None` uses the scheduler's default thread-pool size; a positive integer bounds concurrent dependency-ready nodes. `1` completes one node before admitting the next and checks cancellation between nodes. Non-integers (including `bool`) raise `TypeError`; zero/negative values raise `ValueError`.
 
 Both synchronous and asynchronous node bodies complete before their outputs are available to dependents. Independent branches can overlap unless `max_workers=1`; completion order is unspecified. Already-running concurrent work may finish after cancellation/failure. Synchronize shared mutable application state yourself. [Directory](files-directories.md#directory) inputs and outputs retain their per-invocation isolation and snapshot semantics.
+
+## Run lists
+
+A run list holds every run, newest first, unless the answer carries a cutoff
+(`floor`). The rule is the same on the local operator and on Delta.
+
+The local operator never sends a `floor`: its list holds every run in its state
+database, also after a restart, until you delete runs with `ava state`. Read it
+with `ava run list`, `GET /api/v1/runs` or the gRPC call `ListRunSummaries`.
+Local runs have no deployment, so there is no deployment filter.
+
+`ava run list` prints the whole list. The other two return pages. All pages of
+one list come from the same moment, so a run started while you read does not
+shift them. Pass `next_page` back unchanged as `continuation`, and soon: it is
+temporary. The operator refuses it (`409` over REST, `FAILED_PRECONDITION` over
+gRPC) after a restart, or once enough has happened since, for example 8 newer
+list snapshots (reading a list after a change makes one) or 1,024 newer updates.
+Then start again from the first page and skip the run IDs you already have.

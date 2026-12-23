@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Documented: a run list holds every run, newest first, unless the answer carries a
+  cutoff (`floor`). The local operator never sends one, also after a restart. See
+  [run lists](docs/api/runs.md#run-lists).
 - Added: `ava.catalog.airtable`, `ava.catalog.clickup`, `ava.catalog.confluence`,
   `ava.catalog.todoist`, `ava.catalog.typeform` and `ava.catalog.calendly`, for the
   provider that offers these built-ins.
