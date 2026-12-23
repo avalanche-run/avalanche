@@ -61,7 +61,7 @@ class ConnectionNotResolvedError(ConnectionResolutionError):
             f"Flow {flow!r} uses {integration}, but "
             + (
                 f"no {integration} connection is assigned "
-                "to the flow, its project or the organization. Assign one, then deploy again."
+                "to the flow, its project or the organization. Assign one, then try again."
                 if problem is None
                 else f"its project cannot use connections yet. {problem}"
             )

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: `ConnectionNotResolvedError` says "Assign one, then try again" instead of
+  "then deploy again". A run finds a newly assigned connection without a new deploy.
 - Fixed: an OpenAIAgent step with tools could end with "I couldn't complete the task"
   before it called any tool. With `narrate` on, the default, the model was asked for a
   note before each tool call, but OpenAI lets it write only in the shape of the answer,
