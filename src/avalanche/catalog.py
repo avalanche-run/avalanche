@@ -19,6 +19,7 @@ clickup = Catalog("clickup")
 confluence = Catalog("confluence")
 todoist = Catalog("todoist")
 typeform = Catalog("typeform")
+calendly = Catalog("calendly")
 
 __all__ = [
     'slack',
@@ -38,4 +39,5 @@ __all__ = [
     'confluence',
     'todoist',
     'typeform',
+    'calendly',
 ]

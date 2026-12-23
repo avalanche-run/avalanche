@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Added: `ava.catalog.airtable`, `ava.catalog.clickup`, `ava.catalog.confluence`,
-  `ava.catalog.todoist` and `ava.catalog.typeform`, for the provider that offers these
-  built-ins.
+  `ava.catalog.todoist`, `ava.catalog.typeform` and `ava.catalog.calendly`, for the
+  provider that offers these built-ins.
 - Fixed: in the browser UI, a log pane that could not load no longer also says that the
   run has no logs, and on a phone the message above the run controls is no longer
   covered by the zoom buttons.
