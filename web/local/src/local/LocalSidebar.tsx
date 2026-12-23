@@ -14,7 +14,6 @@ import {
   ChevronRight,
   ChevronsUpDown,
   Cloud,
-  CloudAlert,
   FolderTree,
   HardDrive,
   PanelLeft,
@@ -37,7 +36,7 @@ import {
   PROJECTS_ADDRESS,
 } from "./address";
 import { avalancheDiamond } from "./brand";
-import { useCloud } from "./cloud";
+import { CLOUD_UI, useCloud } from "./cloud";
 import { projectTree } from "./projects";
 
 interface LocalSidebarProps extends OperatorUiFrameProps {
@@ -48,7 +47,6 @@ interface LocalSidebarProps extends OperatorUiFrameProps {
   /** A page was opened from the sidebar. */
   onNavigate: () => void;
   onOpenAccount: () => void;
-  onOpenLink: (project: string) => void;
 }
 
 const COLLAPSED_KEY = "avalanche.collapsed-projects";
@@ -135,75 +133,33 @@ function FlowRow({
   );
 }
 
-/** Where the cloud console shows the organization. */
+/**
+ * The cloud account, at the foot of the sidebar: signed out it opens the sign-in that
+ * Deploy uses, signed in it shows the organization, with sign out and switch.
+ */
 function AccountRow({ onOpen }: { onOpen: () => void }) {
-  const { account, error, signIn } = useCloud();
-  if (!account && !error) return null;
-  const organization = account?.state === "signed_in" ? account.organization : undefined;
+  const { account, signIn } = useCloud();
+  if (!account) return null;
+  const signedIn = account.state === "signed_in";
+  const organization = signedIn ? account.organization : undefined;
   const label = signIn
     ? "Waiting for the sign-in…"
-    : account?.state === "signed_in"
+    : signedIn
       ? (organization ?? "Avalanche Cloud")
-      : account
-        ? "Connect to Avalanche Cloud"
-        : "Avalanche Cloud unavailable";
+      : "Sign in to Avalanche Cloud";
   return (
     <button
       type="button"
-      className="shell-nav-row shell-account"
-      data-account={account?.state ?? "unavailable"}
+      className="shell-account"
+      data-account={account.state}
       aria-haspopup="dialog"
       aria-label={organization ? `Avalanche Cloud: ${organization}` : label}
       title={label}
       onClick={onOpen}
     >
-      {account ? <Cloud aria-hidden="true" /> : <CloudAlert aria-hidden="true" />}
+      <Cloud aria-hidden="true" />
       <span className="shell-wide">{label}</span>
-      {account?.state === "signed_in" && (
-        <ChevronsUpDown aria-hidden="true" className="shell-wide" />
-      )}
-    </button>
-  );
-}
-
-/** Says that a project is linked, or offers to link it. */
-function LinkMark({ project, onOpen }: { project: string; onOpen: () => void }) {
-  const { account, links } = useCloud();
-  const link = links[project];
-  if (!link) return null;
-  if (link.error)
-    return (
-      <span
-        className="shell-link"
-        role="img"
-        aria-label={`${project}: ${link.error}`}
-        title={link.error}
-      >
-        <CloudAlert aria-hidden="true" />
-      </span>
-    );
-  if (link.cloudProjectId)
-    return (
-      <button
-        type="button"
-        className="shell-link"
-        data-linked
-        aria-label={`${project} is linked to Avalanche Cloud`}
-        title="Linked to Avalanche Cloud"
-        onClick={onOpen}
-      >
-        <Cloud aria-hidden="true" />
-      </button>
-    );
-  if (account?.state !== "signed_in") return null;
-  return (
-    <button
-      type="button"
-      className="shell-link"
-      aria-label={`Link ${project}`}
-      onClick={onOpen}
-    >
-      Link
+      {signedIn && <ChevronsUpDown aria-hidden="true" className="shell-wide" />}
     </button>
   );
 }
@@ -222,12 +178,13 @@ export function LocalSidebar({
   onTogglePin,
   onNavigate,
   onOpenAccount,
-  onOpenLink,
 }: LocalSidebarProps) {
   const integrations = useIntegrationsView();
   const missing = integrations.statuses.filter(
     (status) =>
       status.used_by.length > 0 &&
+      // The catalog is coming soon: its integrations cannot be connected yet.
+      status.declaration.kind !== "catalog" &&
       status.requires_account &&
       integrationAccountState(status) === "missing",
   ).length;
@@ -263,10 +220,9 @@ export function LocalSidebar({
         onClick={() => open("/")}
       >
         <img src={avalancheDiamond} alt="" />
-        <span className="shell-label shell-wide">Avalanche</span>
+        <span className="shell-label shell-wide">Avalanche Dev</span>
       </button>
       <nav aria-label="Pages">
-        <AccountRow onOpen={onOpenAccount} />
         <NavRow
           icon={FolderTree}
           label="Projects"
@@ -332,7 +288,6 @@ export function LocalSidebar({
                   >
                     {project}
                   </button>
-                  <LinkMark project={project} onOpen={() => onOpenLink(project)} />
                 </div>
                 {isOpen && (
                   <ul aria-label={`Flows in ${project}`}>
@@ -355,7 +310,8 @@ export function LocalSidebar({
         </ul>
       </div>
       <footer>
-        {hostingLink && (
+        {CLOUD_UI && <AccountRow onOpen={onOpenAccount} />}
+        {CLOUD_UI && hostingLink && !account && (
           <a
             href={hostingLink.href}
             target="_blank"

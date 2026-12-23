@@ -242,9 +242,14 @@ export function OperatorUi({ host, navigation, pages, frame: Frame }: OperatorUi
       {integrations && (
         <IntegrationsScreen
           focusName={integrations.focusName}
-          description={`The outside services the flows declare${presentation.integrationsAccount === undefined ? "" : ", then the catalog you can connect"}. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown.`}
+          description={
+            presentation.integrationsCatalogComingSoon
+              ? "The outside services the flows declare. Stored credentials are never shown."
+              : `The outside services the flows declare${presentation.integrationsAccount === undefined ? "" : ", then the catalog you can connect"}. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown.`
+          }
           onClose={closeScreen}
           className={paneClass}
+          catalogComingSoon={presentation.integrationsCatalogComingSoon}
         />
       )}
       {dataflows && (

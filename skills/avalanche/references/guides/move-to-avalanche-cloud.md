@@ -100,10 +100,11 @@ Commit `avalanche.toml`. Compare the result with a local run of the same input b
 #### Or deploy from the local web UI
 
 A person can do this step without commands. With `trampoline-delta` in the project (step 2),
-`ava dev` shows a **Deployments** tab on the project's page:
+`AVALANCHE_CLOUD_UI=1 ava dev` can deploy from the project's page (a preview: without that
+variable the web UI shows no Deploy):
 
 1. Turn off the project's schedules on its **Schedules** tab.
-2. Select **Deploy** on the **Deployments** tab. It asks to connect to Avalanche Cloud and to link
+2. Select **Deploy**, beside the tabs. It asks to connect to Avalanche Cloud and to link
    the project when that is not done yet.
 3. Read the confirm screen: the cloud project, the flows, the declared names with no value in the
    cloud, and the schedules that turn on. Then confirm.

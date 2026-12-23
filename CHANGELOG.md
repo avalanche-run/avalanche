@@ -60,6 +60,24 @@
   it kept a reading of a clock that restarts with the machine. Pages and the REST API then
   give the real time; runs recorded before keep their durations, and their start and end
   are left unknown.
+- Changed: the local operator's web UI shows Deploy, Link and the cloud account only when
+  the operator starts with `AVALANCHE_CLOUD_UI=1`, while they are in preview. Deploy and
+  Link sit in the project page's header, where the Deployments tab was, and in a flow
+  page's top bar. A deploy whose preview fails shows its error once. See
+  [the guide](docs/cloud-account.md).
+- Changed: the local operator's web UI lays out its pages as the cloud console does. The
+  projects list, the Activity page and a project's Runs tab use the console's tables: runs
+  get filters by flow, status, time and duration, sorting, a page size and **Load more runs**. The
+  sidebar says Avalanche Dev.
+- Changed: the Integrations page of the local web UI has two tabs: **Custom connectors**
+  lists the connectors and MCP servers the flows declare, and **Catalog** says the catalog
+  of built-ins is coming soon, with no error. A project's Settings lists only the
+  integrations its flows use, with the step that uses each and whether it is connected.
+  Hosts of `OperatorUi` set `integrationsCatalogComingSoon` for the same screen.
+- Changed: the Workspaces page of the local web UI lists every workspace, and opens one
+  as a file explorer: a version picker, a file tree with the files each version added or
+  changed, and a preview of the file with its size, hash and download link. The address
+  holds the workspace, version and file, and the breadcrumb leads back to the list.
 
 ## 0.20.99
 

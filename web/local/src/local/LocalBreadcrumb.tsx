@@ -9,6 +9,7 @@ import {
   projectOf,
   PROJECTS_ADDRESS,
   useAddress,
+  workspacesAddress,
 } from "./address";
 
 interface Crumb {
@@ -40,7 +41,14 @@ function crumbsFor(
   if (!flow) {
     const page = pageAt(address);
     if (page.kind === "activity") return [{ key: "activity", label: "Activity" }];
-    if (page.kind === "workspaces") return [{ key: "workspaces", label: "Workspaces" }];
+    if (page.kind === "workspaces") {
+      const all = {
+        key: "workspaces",
+        label: "All workspaces",
+        onOpen: () => goTo(workspacesAddress(), { replace: false }),
+      };
+      return page.slug === undefined ? [all] : [all, { key: "workspace", label: page.slug }];
+    }
     return page.kind === "project" &&
       catalog.workflows.some((item) => item.project === page.project)
       ? [projects, projectCrumb(page.project)]

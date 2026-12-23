@@ -132,7 +132,7 @@ It prints the deployment ID, one line per flow (`- <flow-slug>: <workflow name> 
 link to the project in the console. Give the user that link.
 
 The local operator's web UI deploys too, without the CLI's `--env-file`: **Deploy** on the project's
-**Deployments** tab. See [move-to-avalanche-cloud.md](../guides/move-to-avalanche-cloud.md#or-deploy-from-the-local-web-ui).
+page, in preview, when `ava dev` starts with `AVALANCHE_CLOUD_UI=1`. See [move-to-avalanche-cloud.md](../guides/move-to-avalanche-cloud.md#or-deploy-from-the-local-web-ui).
 
 | Related command | Meaning |
 | --- | --- |

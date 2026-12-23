@@ -17,6 +17,8 @@ export interface OperatorUiPresentation {
   hostingLink?: { label: string; href: string };
   /** The account whose catalog the integrations screen offers. None: only what is declared. */
   integrationsAccount?: string;
+  /** Custom connectors and the catalog on tabs, the catalog as coming soon. */
+  integrationsCatalogComingSoon?: boolean;
   definitionLabel?: string;
 }
 

@@ -71,11 +71,14 @@ function Preview({ preview }: { preview: CloudDeployPreview }) {
 export function DeployDialog({
   api,
   project,
+  newest,
   onClose,
   onDeploy,
 }: {
   api: GrpcWebOperatorApi;
   project: string;
+  /** The linked project's newest deployment, in words. */
+  newest: ReactNode;
   onClose: () => void;
   onDeploy: () => void;
 }) {
@@ -102,6 +105,8 @@ export function DeployDialog({
       )}
       {!preview && !error && <p role="status">Reading the project&apos;s flows…</p>}
       {preview && <Preview preview={preview} />}
+      {/* A project the preview cannot read has no deployment worth naming: the error says why. */}
+      {!error && newest}
       <footer>
         <button type="button" onClick={onClose}>
           Cancel

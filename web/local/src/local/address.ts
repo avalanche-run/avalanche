@@ -2,14 +2,7 @@ import type { FlowInfoMsg, OperatorUiScreen } from "@avalanche-run/operator-ui";
 import { useSyncExternalStore } from "react";
 
 /** The console's names for the tabs this UI has; Overview is `flows`. */
-export const PROJECT_TABS = [
-  "flows",
-  "runs",
-  "schedules",
-  "dataflows",
-  "deployments",
-  "settings",
-] as const;
+export const PROJECT_TABS = ["flows", "runs", "schedules", "dataflows", "settings"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export type SettingsSection = "integrations" | "env";
 
@@ -20,6 +13,13 @@ export interface ProjectView {
   section?: SettingsSection;
 }
 
+/** What the workspaces page shows: a workspace, one of its versions (else the newest) and a file. */
+export interface WorkspaceView {
+  slug?: string;
+  version?: number;
+  path?: string;
+}
+
 /** The page an address names, before the catalog says whether it exists. */
 export type Page =
   | { kind: "home" }
@@ -28,7 +28,7 @@ export type Page =
   | { kind: "flow"; project: string; flowName: string }
   | { kind: "run"; project: string; runId: string }
   | { kind: "activity"; status?: string }
-  | { kind: "workspaces"; slug?: string }
+  | ({ kind: "workspaces" } & WorkspaceView)
   | { kind: "screen"; screen: OperatorUiScreen }
   | { kind: "unknown" };
 
@@ -38,6 +38,16 @@ function projectView(query: URLSearchParams): ProjectView {
   if (tab === "settings")
     return { tab, section: query.get("section") === "env" ? "env" : "integrations" };
   return { tab, status: (tab === "runs" && query.get("status")) || undefined };
+}
+
+function workspaceView(query: URLSearchParams): WorkspaceView {
+  const version = Number(query.get("version") ?? "");
+  return {
+    slug: query.get("workspace") || undefined,
+    version:
+      query.get("version") && Number.isInteger(version) && version >= 0 ? version : undefined,
+    path: query.get("path") || undefined,
+  };
 }
 
 function decodeSegment(segment: string): string {
@@ -66,7 +76,7 @@ export function pageAt(address: string): Page {
   if (area === "activity" && segments.length === 1)
     return { kind: "activity", status: url.searchParams.get("status") || undefined };
   if (area === "workspaces" && segments.length === 1)
-    return { kind: "workspaces", slug: url.searchParams.get("workspace") || undefined };
+    return { kind: "workspaces", ...workspaceView(url.searchParams) };
   if (area === "projects" && segments.length === 1) return { kind: "projects" };
   if (area === "projects" && project !== undefined) {
     if (segments.length === 2)
@@ -78,9 +88,6 @@ export function pageAt(address: string): Page {
   }
   return { kind: "unknown" };
 }
-
-/** The projects list, also with one project, which `/` opens itself. */
-export const PROJECTS_ADDRESS = "/projects";
 
 /** The operator puts every flow in a project. */
 export function projectOf(flow: FlowInfoMsg): string {
@@ -112,10 +119,13 @@ export function activityAddress(status?: string): string {
     : `/activity?${new URLSearchParams({ status }).toString()}`;
 }
 
-export function workspacesAddress(slug?: string): string {
-  return slug === undefined
-    ? "/workspaces"
-    : `/workspaces?${new URLSearchParams({ workspace: slug }).toString()}`;
+export function workspacesAddress(view: WorkspaceView = {}): string {
+  const query = new URLSearchParams();
+  if (view.slug !== undefined) query.set("workspace", view.slug);
+  if (view.version !== undefined) query.set("version", String(view.version));
+  if (view.path !== undefined) query.set("path", view.path);
+  const search = query.toString();
+  return search ? "/workspaces?" + search : "/workspaces";
 }
 
 export function screenAddress(screen: OperatorUiScreen): string {
@@ -124,6 +134,9 @@ export function screenAddress(screen: OperatorUiScreen): string {
     ? "/integrations"
     : `/integrations?${new URLSearchParams({ integration: screen.focusName }).toString()}`;
 }
+
+/** The projects list, which `/` opens as the project itself. */
+export const PROJECTS_ADDRESS = "/projects";
 
 const listeners = new Set<() => void>();
 

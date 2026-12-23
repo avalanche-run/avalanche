@@ -1,4 +1,4 @@
-import type { CloudAccount, CloudProject } from "@avalanche-run/operator-ui";
+import type { CloudProject } from "@avalanche-run/operator-ui";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
@@ -137,7 +137,10 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
           <>
             <p>
               Sign in to use the integrations catalog here, and to link and deploy your projects
-              to Avalanche Cloud. Your flows keep running on this machine.
+              to Avalanche Cloud. Your flows keep running on this machine.{" "}
+              <a href={GUIDE} target="_blank" rel="noreferrer">
+                About hosting on Avalanche Cloud
+              </a>
             </p>
             <footer>
               <button type="button" className="shell-primary" onClick={connect}>
@@ -147,72 +150,6 @@ export function AccountDialog({ onClose }: { onClose: () => void }) {
           </>
         )
       )}
-    </Dialog>
-  );
-}
-
-const WELCOME_KEY = "avalanche.cloud-welcome-seen";
-
-/** An account that answers within this time still counts as there with the page. */
-const WITH_THE_PAGE_MS = 300;
-
-/**
- * True until the welcome card has been answered in this browser. The card comes with the
- * page or, when the account answers later than that, not before the next visit: it must
- * not interrupt someone who already clicked.
- */
-export function useWelcome(
-  account: CloudAccount | undefined,
-  pageShown: boolean,
-): [boolean, () => void] {
-  const [late, setLate] = useState(false);
-  const answered = account !== undefined;
-  useEffect(() => {
-    if (answered || !pageShown) return;
-    const timer = window.setTimeout(() => setLate(true), WITH_THE_PAGE_MS);
-    return () => window.clearTimeout(timer);
-  }, [answered, pageShown]);
-  const offered = account?.state === "signed_out" || account?.state === "not_available";
-  const [open, setOpen] = useState(() => {
-    try {
-      return window.localStorage.getItem(WELCOME_KEY) === null;
-    } catch {
-      // Storage may be disabled: a card that cannot be dismissed for good is not shown.
-      return false;
-    }
-  });
-  const dismiss = () => {
-    setOpen(false);
-    try {
-      window.localStorage.setItem(WELCOME_KEY, "1");
-    } catch {
-      // It stays closed for this session.
-    }
-  };
-  return [open && offered && !late, dismiss];
-}
-
-export function WelcomeDialog({
-  onConnect,
-  onClose,
-}: {
-  onConnect: () => void;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog title="Welcome to Avalanche" onClose={onClose}>
-      <p>
-        Your flows run on this machine. Connect to Avalanche Cloud to use its integrations
-        catalog here and to link your projects. You can do it later from the sidebar.
-      </p>
-      <footer className="shell-dialog-choices">
-        <button type="button" className="shell-primary" onClick={onConnect}>
-          Connect to Avalanche Cloud
-        </button>
-        <button type="button" onClick={onClose}>
-          Continue locally
-        </button>
-      </footer>
     </Dialog>
   );
 }

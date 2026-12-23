@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import logging
 import mimetypes
+import os
 import re
 import socket
 import struct
@@ -75,6 +76,10 @@ _HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TR
 _GRPC_HEADERS = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"}
 _OPERATOR_PORT_META = re.compile(
     rb'(<meta\b[^>]*\bcontent=")[^"]+("(?=[^>]*\bdata-avalanche-operator-port\b))'
+)
+# Deploy, Link and the cloud account stay hidden in the web UI while they are in preview.
+_CLOUD_UI_META = re.compile(
+    rb'(<meta\b[^>]*\bcontent=")off("(?=[^>]*\bdata-avalanche-cloud-ui\b))'
 )
 
 
@@ -259,6 +264,8 @@ def _serve_asset(request: Request, asset_root: Path, operator_port: int) -> Resp
         data = _OPERATOR_PORT_META.sub(
             rb"\g<1>" + str(operator_port).encode() + rb"\g<2>", data, count=1
         )
+        if os.environ.get("AVALANCHE_CLOUD_UI") == "1":
+            data = _CLOUD_UI_META.sub(rb"\g<1>on\g<2>", data, count=1)
     content_type = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
     return Response(
         data,

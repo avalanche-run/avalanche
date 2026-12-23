@@ -34,6 +34,13 @@ export interface Cloud {
   refreshLinks: () => void;
 }
 
+/**
+ * Deploy, Link and the cloud account are in preview: the page shows them only when the
+ * operator started with AVALANCHE_CLOUD_UI=1, which turns this meta tag on.
+ */
+export const CLOUD_UI =
+  document.querySelector<HTMLMetaElement>("meta[data-avalanche-cloud-ui]")?.content === "on";
+
 const CloudContext = createContext<Cloud | undefined>(undefined);
 
 export function useCloud(): Cloud {
@@ -85,6 +92,7 @@ export function useCloudAccount(api: GrpcWebOperatorApi): Cloud {
 
   // The delta command signs in and out too, so a person coming back here may find a change.
   useEffect(() => {
+    if (!CLOUD_UI) return;
     refresh();
     window.addEventListener("focus", refresh);
     return () => {

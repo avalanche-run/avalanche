@@ -8,6 +8,8 @@
   --shell-surface: #fafafb;
   --shell-hover: #f0f0f2;
   --shell-active: #e6e6e9;
+  /* As the console: a near-white page beside the off-white sidebar. */
+  --color-canvas: #fefefe;
   position: relative;
   display: grid;
   height: 100%;
@@ -190,7 +192,7 @@
   text-overflow: ellipsis;
 }
 
-/* The organization: the first row, in the console's weight. */
+/* The organization, in the console's weight. */
 .local-shell .shell-account > span {
   min-width: 0;
   flex: 1;
@@ -200,20 +202,6 @@
 
 .local-shell .shell-account[data-account="signed_in"] > span {
   font-weight: 600;
-}
-
-.local-shell .shell-sidebar .shell-link {
-  display: grid;
-  height: 24px;
-  min-width: 24px;
-  flex: none;
-  place-items: center;
-  padding: 0 6px;
-  font-size: 11px;
-}
-
-.local-shell .shell-link[data-linked] {
-  color: var(--shell-accent);
 }
 
 /* Dialogs */
@@ -310,10 +298,6 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-.local-shell .shell-dialog .shell-dialog-choices {
-  flex-direction: column;
 }
 
 .local-shell .shell-dialog footer button {
@@ -462,6 +446,23 @@
 .local-shell .shell-sidebar footer a {
   padding-right: 0;
   overflow: hidden;
+}
+
+/* The cloud account: the foot's first item, taking its width. */
+.local-shell .shell-sidebar footer .shell-account {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  color: var(--shell-ink);
+}
+
+.local-shell .shell-sidebar:not([data-expanded]) footer .shell-account {
+  flex: none;
+  justify-content: center;
+}
+
+.local-shell .shell-sidebar footer .shell-account svg {
+  flex: none;
 }
 
 .local-shell .shell-sidebar footer a > span {

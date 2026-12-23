@@ -1,9 +1,6 @@
 import {
   DataflowsScreen,
   describeCron,
-  runStatusLive,
-  RunStatus,
-  TimeAgo,
   type FlowInfoMsg,
   type GrpcWebOperatorApi,
   type OperatorUiHostPageProps,
@@ -13,19 +10,19 @@ import {
   Activity,
   CalendarClock,
   LayoutList,
-  RefreshCcwDot,
-  Rocket,
   Settings,
   Table2,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 
 import { goTo, projectAddress, type ProjectTab, type ProjectView } from "./address";
-import { Deployments } from "./Deployments";
+import { CLOUD_UI } from "./cloud";
+import { DeployButton, LinkButton } from "./DeployButton";
 import { ProjectSettings } from "./ProjectSettings";
-import { Panel, RunButton, runsOf, RunsTable } from "./RunsTable";
+import { IdText, LoadCounts, OpenLink, Panel, runsOf, StatusCounts } from "./RunsTable";
+import { RunList } from "./runList";
 import "./project.css";
 
 const TABS: { tab: ProjectTab; label: string; icon: LucideIcon }[] = [
@@ -33,7 +30,6 @@ const TABS: { tab: ProjectTab; label: string; icon: LucideIcon }[] = [
   { tab: "runs", label: "Runs", icon: Activity },
   { tab: "schedules", label: "Schedules", icon: CalendarClock },
   { tab: "dataflows", label: "Data flows", icon: Table2 },
-  { tab: "deployments", label: "Deployments", icon: Rocket },
   { tab: "settings", label: "Settings", icon: Settings },
 ];
 
@@ -49,15 +45,6 @@ type SectionProps = Pick<ProjectPageProps, "flows" | "onSelect"> & {
   runs: readonly RunSummaryMsg[];
 };
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="shell-label">{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
 function FlowName({
   flow,
   onSelect,
@@ -65,19 +52,19 @@ function FlowName({
   flow: FlowInfoMsg;
   onSelect: SectionProps["onSelect"];
 }) {
-  const Icon = flow.machineSpec ? RefreshCcwDot : Workflow;
   return (
     <div className="project-flow">
-      <Icon aria-label={flow.machineSpec ? "State machine" : undefined} />
-      <div>
-        <button
-          type="button"
-          onClick={() => onSelect({ kind: "workflow", workflowId: flow.workflowId })}
-        >
-          {flow.displayName}
-        </button>
-        <small>{flow.relativeFile}</small>
-      </div>
+      <button
+        type="button"
+        title={flow.relativeFile}
+        onClick={(event) => {
+          event.stopPropagation();
+          onSelect({ kind: "workflow", workflowId: flow.workflowId });
+        }}
+      >
+        {flow.displayName}
+      </button>
+      <IdText value={flow.flowName ?? flow.displayName} />
     </div>
   );
 }
@@ -87,9 +74,11 @@ function Triggers({ flow }: { flow: FlowInfoMsg }) {
   return (
     <div className="project-triggers">
       {flow.cron && (
-        <span title={describeCron(flow.cron)}>
+        <span
+          title={describeCron(flow.cron)}
+          data-off={flow.scheduleEnabled ? undefined : true}
+        >
           cron {flow.cron}
-          {!flow.scheduleEnabled && " · off"}
         </span>
       )}
       {flow.webhookPath && <span>webhook</span>}
@@ -97,35 +86,42 @@ function Triggers({ flow }: { flow: FlowInfoMsg }) {
   );
 }
 
-function Overview({ flows, runs, onSelect }: SectionProps) {
-  const newest = new Map<string, RunSummaryMsg>();
-  for (const run of runs) if (!newest.has(run.workflowId)) newest.set(run.workflowId, run);
-  const scheduled = flows.filter((flow) => flow.cron);
+function Overview({
+  flows,
+  runs,
+  onSelect,
+  onRuns,
+}: SectionProps & { onRuns: (status: string) => void }) {
+  const byFlow = new Map<string, RunSummaryMsg[]>();
+  for (const run of runs)
+    byFlow.set(run.workflowId, [...(byFlow.get(run.workflowId) ?? []), run]);
+  const enabled = flows.filter((flow) => flow.cron && flow.scheduleEnabled).length;
   return (
-    <>
+    <section className="project-overview">
       <dl className="project-facts">
-        <Fact label="Flows">{flows.length}</Fact>
-        <Fact label="Schedules on">
-          {scheduled.length === 0
-            ? "—"
-            : `${scheduled.filter((flow) => flow.scheduleEnabled).length} of ${scheduled.length}`}
-        </Fact>
-        <Fact label="Runs now">{runs.filter((run) => runStatusLive(run.status)).length}</Fact>
+        <div>
+          <dt className="shell-label">Flows</dt>
+          <dd>{flows.length}</dd>
+        </div>
+        <div>
+          <dt className="shell-label">Enabled schedules</dt>
+          <dd>{enabled}</dd>
+        </div>
+        <div>
+          <dt className="shell-label">Runs now</dt>
+          <dd>
+            <LoadCounts runs={runs} onOpen={onRuns} />
+          </dd>
+        </div>
       </dl>
-      <Panel label="Flows">
+      <Panel label="Flows" icon={Workflow}>
         <table aria-label="Flows">
-          <thead>
-            <tr>
-              <th scope="col">Flow</th>
-              <th scope="col">Trigger</th>
-              <th scope="col">Newest run</th>
-            </tr>
-          </thead>
           <tbody>
             {flows.map((flow) => {
-              const run = newest.get(flow.workflowId);
+              const open = () => onSelect({ kind: "workflow", workflowId: flow.workflowId });
+              const flowRuns = byFlow.get(flow.workflowId) ?? [];
               return (
-                <tr key={flow.workflowId}>
+                <tr key={flow.workflowId} className="project-row" onClick={open}>
                   <td>
                     <FlowName flow={flow} onSelect={onSelect} />
                   </td>
@@ -133,14 +129,11 @@ function Overview({ flows, runs, onSelect }: SectionProps) {
                     <Triggers flow={flow} />
                   </td>
                   <td>
-                    {run ? (
-                      <RunButton run={run} onSelect={onSelect}>
-                        <RunStatus status={run.status} />
-                        <TimeAgo className="project-quiet" at={run.triggeredAt * 1000} />
-                      </RunButton>
-                    ) : (
-                      <span className="project-quiet">No runs yet</span>
-                    )}
+                    <StatusCounts runs={flowRuns} onOpen={open} />
+                  </td>
+                  <td>{flowRuns.length > 0 && <LoadCounts runs={flowRuns} onOpen={open} />}</td>
+                  <td className="project-end">
+                    <OpenLink label={`Open flow ${flow.displayName}`} onOpen={open} />
                   </td>
                 </tr>
               );
@@ -148,7 +141,7 @@ function Overview({ flows, runs, onSelect }: SectionProps) {
           </tbody>
         </table>
       </Panel>
-    </>
+    </section>
   );
 }
 
@@ -178,19 +171,13 @@ function ScheduleRow({
         <FlowName flow={flow} onSelect={onSelect} />
       </td>
       <td>
-        {words && <span>{words}</span>}
-        <code>{flow.cron}</code>
+        <code data-off={enabled ? undefined : true}>{flow.cron}</code>
+        {words && <span className="project-quiet">{words}</span>}
       </td>
       <td>
-        {enabled && flow.nextRunAt > 0 ? (
-          <time dateTime={new Date(flow.nextRunAt * 1000).toISOString()}>
-            {new Date(flow.nextRunAt * 1000).toLocaleString()}
-          </time>
-        ) : (
-          "—"
-        )}
-      </td>
-      <td>
+        <span className="project-state" data-on={enabled ? true : undefined}>
+          {enabled ? "Enabled" : "Disabled"}
+        </span>
         <button
           type="button"
           role="switch"
@@ -201,9 +188,17 @@ function ScheduleRow({
           onClick={() => void toggle()}
         >
           <span aria-hidden="true" />
-          {enabled ? "On" : "Off"}
         </button>
         {error && <p role="alert">{error}</p>}
+      </td>
+      <td className="project-quiet">
+        {enabled && flow.nextRunAt > 0 ? (
+          <time dateTime={new Date(flow.nextRunAt * 1000).toISOString()}>
+            {new Date(flow.nextRunAt * 1000).toLocaleString()}
+          </time>
+        ) : (
+          "—"
+        )}
       </td>
     </tr>
   );
@@ -215,9 +210,9 @@ function Schedules({
 }: Pick<ProjectPageProps, "flows" | "onSelect" | "setScheduleEnabled">) {
   const scheduled = flows.filter((flow) => flow.cron);
   return (
-    <Panel label="Schedules">
+    <Panel label="Schedules" icon={CalendarClock}>
       {scheduled.length === 0 ? (
-        <p>
+        <p className="project-empty">
           No flow of this project has a schedule. Add <code>cron=</code> to a flow to run it on
           one.
         </p>
@@ -227,8 +222,8 @@ function Schedules({
             <tr>
               <th scope="col">Flow</th>
               <th scope="col">Cron</th>
+              <th scope="col">State</th>
               <th scope="col">Next run</th>
-              <th scope="col">Schedule</th>
             </tr>
           </thead>
           <tbody>
@@ -242,7 +237,7 @@ function Schedules({
   );
 }
 
-/** One project, with the cloud console's tabs. The address holds the tab and its view. */
+/** One project: the cloud console's tabs and Deploy. The address holds the tab and its view. */
 export function ProjectPage({
   api,
   project,
@@ -266,24 +261,39 @@ export function ProjectPage({
   return (
     <div key={project} className="project-page" data-project-page={project}>
       <h1 className="sr-only">{project}</h1>
-      <nav className="project-tabs" aria-label="Project sections">
-        {TABS.map(({ tab: value, label, icon: Icon }) => (
-          <button
-            key={value}
-            type="button"
-            aria-current={value === tab ? "page" : undefined}
-            onClick={() =>
-              show({ tab: value, section: value === "settings" ? "integrations" : undefined })
-            }
-          >
-            <Icon aria-hidden="true" />
-            {label}
-          </button>
-        ))}
-      </nav>
-      {tab === "flows" && <Overview flows={listed} runs={projectRuns} onSelect={onSelect} />}
+      <div className="project-header">
+        <nav className="project-tabs" aria-label="Project sections">
+          {TABS.map(({ tab: value, label, icon: Icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-current={value === tab ? "page" : undefined}
+              onClick={() =>
+                show({ tab: value, section: value === "settings" ? "integrations" : undefined })
+              }
+            >
+              <Icon aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </nav>
+        {CLOUD_UI && (
+          <div className="project-actions">
+            <LinkButton project={project} />
+            <DeployButton api={api} project={project} />
+          </div>
+        )}
+      </div>
+      {tab === "flows" && (
+        <Overview
+          flows={listed}
+          runs={projectRuns}
+          onSelect={onSelect}
+          onRuns={(next) => show({ tab: "runs", status: next })}
+        />
+      )}
       {tab === "runs" && (
-        <RunsTable
+        <RunList
           flows={listed}
           runs={projectRuns}
           onSelect={onSelect}
@@ -301,7 +311,6 @@ export function ProjectPage({
           onOpenRun={(runId, workflowId) => onSelect({ kind: "run", workflowId, runId })}
         />
       )}
-      {tab === "deployments" && <Deployments api={api} project={project} />}
       {tab === "settings" && (
         <ProjectSettings
           api={api}

@@ -6,8 +6,9 @@ import {
 import { PanelLeft } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
-import { useCloud } from "./cloud";
-import { AccountDialog, LinkDialog, useWelcome, WelcomeDialog } from "./CloudDialog";
+import { CLOUD_UI, useCloud } from "./cloud";
+import { AccountDialog } from "./CloudDialog";
+import { FlowDeployActions } from "./DeployButton";
 import { LocalBreadcrumb } from "./LocalBreadcrumb";
 import { LocalSidebar } from "./LocalSidebar";
 import "./shell.css";
@@ -29,9 +30,7 @@ export function LocalFrame(props: OperatorUiFrameProps) {
   }, [drawerOpen]);
   const expanded = pinned || hovered || drawerOpen;
   const { account, connect } = useCloud();
-  const [welcome, dismissWelcome] = useWelcome(account, connection === "live");
   const [accountOpen, setAccountOpen] = useState(false);
-  const [linking, setLinking] = useState<string>();
   const canConnect = account?.state === "signed_out";
   /** Signed out, the first click already opens the sign-in page. */
   const openAccount = () => {
@@ -71,7 +70,6 @@ export function LocalFrame(props: OperatorUiFrameProps) {
         }}
         onNavigate={() => setDrawerOpen(false)}
         onOpenAccount={openAccount}
-        onOpenLink={setLinking}
       />
       {pinned && (
         <WorkspaceDivider
@@ -99,6 +97,7 @@ export function LocalFrame(props: OperatorUiFrameProps) {
             <PanelLeft aria-hidden="true" />
           </button>
           <LocalBreadcrumb {...props} />
+          {CLOUD_UI && <FlowDeployActions />}
           <div className="connection shell-connection" data-connection={connection}>
             <span aria-hidden="true" />
             {connection === "live" ? "Live" : connection}
@@ -106,19 +105,7 @@ export function LocalFrame(props: OperatorUiFrameProps) {
         </header>
         {children}
       </div>
-      {welcome && !accountOpen && (
-        <WelcomeDialog
-          onConnect={() => {
-            dismissWelcome();
-            openAccount();
-          }}
-          onClose={dismissWelcome}
-        />
-      )}
       {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
-      {linking !== undefined && (
-        <LinkDialog project={linking} onClose={() => setLinking(undefined)} />
-      )}
     </div>
   );
 }

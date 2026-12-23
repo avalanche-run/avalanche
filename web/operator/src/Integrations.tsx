@@ -978,6 +978,11 @@ function NamedConnections({ status }: { status: IntegrationStatus }) {
 }
 
 interface IntegrationsScreenProps {
+  /**
+   * Custom connectors and the catalog on tabs of their own, the catalog as coming
+   * soon: for a host that does not offer built-in integrations yet.
+   */
+  catalogComingSoon?: boolean;
   /** Project hosts show only declarations and supply their own grant picker. */
   declaredOnly?: boolean;
   renderGrant?: (status: IntegrationStatus) => ReactNode;
@@ -1015,13 +1020,15 @@ export function IntegrationsPanel({
   catalogAccount,
   ...screen
 }: IntegrationsPanelProps) {
+  // A host whose catalog is coming soon asks no account for it.
+  const account = screen.catalogComingSoon ? undefined : catalogAccount;
   return (
     <div className="avalanche-operator-ui h-full min-h-0">
       <IntegrationsProvider
         api={api}
         catalog={revision}
         onlyProject={project}
-        catalogAccount={catalogAccount}
+        catalogAccount={account}
         offersShown
       >
         <IntegrationsScreen {...screen} className={`h-full ${screen.className ?? ""}`} />
@@ -1036,6 +1043,7 @@ export function IntegrationsScreen({
   className = "",
   onClose,
   declaredOnly = false,
+  catalogComingSoon = false,
   renderGrant,
   title = "Integrations",
   description = "The outside services the workflows declare. Built-ins can have named shared or per-user connections, assigned to this operator. Stored credentials are never shown.",
@@ -1124,6 +1132,17 @@ export function IntegrationsScreen({
     </ul>
   );
 
+  if (catalogComingSoon)
+    return (
+      <IntegrationTabs
+        className={className}
+        description={description}
+        focusName={focusName}
+        connecting={connecting}
+        onConnecting={setConnectingName}
+        onClose={onClose}
+      />
+    );
   return (
     <section
       className={`integrations-panel min-h-0 min-w-0 overflow-auto bg-canvas ${className}`}
@@ -1207,6 +1226,192 @@ export function IntegrationsScreen({
               )}
             </>
           )
+        )}
+      </div>
+    </section>
+  );
+}
+
+type IntegrationTab = "custom" | "catalog";
+
+/**
+ * Custom connectors (Connectors and MCP servers a project declares) and the
+ * catalog of built-in integrations, each on its own tab. The catalog is coming
+ * soon: it lists what the flows already ask for, with no connect action.
+ */
+function IntegrationTabs({
+  className,
+  description,
+  focusName,
+  connecting,
+  onConnecting,
+  onClose,
+}: {
+  className: string;
+  description: string;
+  focusName?: string;
+  connecting?: string;
+  onConnecting: (name: string | undefined) => void;
+  onClose?: () => void;
+}) {
+  const view = useIntegrationsView();
+  const declared = view.statuses.filter(
+    (status) => status.used_by.length > 0 || view.offered !== true,
+  );
+  const custom = declared.filter((status) => status.declaration.kind !== "catalog");
+  const catalog = declared.filter((status) => status.declaration.kind === "catalog");
+  const focused = view.statuses.find((status) => status.name === focusName);
+  const [chosen, setChosen] = useState<IntegrationTab>();
+  const tab: IntegrationTab =
+    chosen ??
+    (focused?.declaration.kind === "catalog" || (custom.length === 0 && catalog.length > 0)
+      ? "catalog"
+      : "custom");
+  const missing = custom.filter(
+    (status) => integrationAccountState(status) === "missing" && status.requires_account,
+  ).length;
+  const tabs: { value: IntegrationTab; label: string; count: number }[] = [
+    { value: "custom", label: "Custom connectors", count: custom.length },
+    { value: "catalog", label: "Catalog", count: catalog.length },
+  ];
+  return (
+    <section
+      className={`integrations-panel min-h-0 min-w-0 overflow-auto bg-canvas ${className}`}
+      aria-label="Integrations"
+      data-catalog="coming-soon"
+    >
+      <div className="mx-auto grid w-full max-w-[60rem] gap-4 px-6 py-6">
+        <header className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="m-0 text-lg font-semibold tracking-[-0.02em] text-ink">
+              Integrations
+            </h1>
+            <p className="m-0 mt-1 text-xs text-secondary">{description}</p>
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              className="icon-button grid size-[30px] shrink-0 cursor-pointer place-items-center rounded border border-line bg-panel p-0 text-secondary hover:border-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid"
+              aria-label="Close integrations"
+              onClick={onClose}
+            >
+              <X aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            </button>
+          )}
+        </header>
+        <div
+          role="tablist"
+          aria-label="Integrations"
+          className="flex gap-6 border-b border-line"
+        >
+          {tabs.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.value}
+              data-tab={item.value}
+              className={`-mb-px inline-flex cursor-pointer items-center gap-2 border-0 border-b-2 bg-transparent px-0 pb-2 text-sm focus-visible:outline-2 focus-visible:outline-acid ${tab === item.value ? "border-acid text-ink" : "border-transparent text-secondary hover:text-ink"}`}
+              onClick={() => setChosen(item.value)}
+            >
+              {item.label}
+              {item.value === "catalog" ? (
+                <span className="rounded border border-line px-1.5 py-px font-mono text-[9px] tracking-[.08em] text-secondary uppercase">
+                  Soon
+                </span>
+              ) : (
+                <span className="font-mono text-[10px] text-muted">{item.count}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        {view.error && (
+          <p
+            role="alert"
+            className="m-0 rounded border border-error-line bg-error-surface px-3 py-2 text-xs text-error-ink"
+          >
+            Integrations could not be listed: {view.error}
+          </p>
+        )}
+        {!view.loaded && !view.error ? (
+          <p role="status" className="m-0 text-xs text-muted">
+            Loading integrations…
+          </p>
+        ) : tab === "custom" ? (
+          custom.length === 0 ? (
+            <div className="rounded border border-line bg-panel px-5 py-6 text-xs text-secondary">
+              <p className="m-0 font-medium text-ink">No custom connector yet</p>
+              <p className="m-0 mt-1">
+                A step declares one with <code>integrations=[...]</code>: a Connector or an MCP
+                server your project defines. It shows here to connect.
+              </p>
+            </div>
+          ) : (
+            <>
+              <p className="m-0 font-mono text-[10px] text-muted" role="status">
+                {custom.length} custom connector{custom.length === 1 ? "" : "s"}
+                {missing > 0 ? ` · ${missing} not connected` : ""}
+              </p>
+              <ul className="m-0 list-none rounded border border-line bg-panel p-0">
+                {custom.map((status) => (
+                  <IntegrationRow
+                    key={`${view.project ?? ""}/${status.name}`}
+                    status={status}
+                    focused={status.name === focusName}
+                    connecting={status.name === connecting}
+                    onConnecting={(open) => onConnecting(open ? status.name : undefined)}
+                  />
+                ))}
+              </ul>
+            </>
+          )
+        ) : (
+          <div className="grid gap-4">
+            <div className="grid justify-items-center gap-2 rounded border border-dashed border-line-strong bg-panel px-6 py-10 text-center">
+              <span className="grid size-10 place-items-center rounded-full border border-line text-acid">
+                <Plug aria-hidden="true" className="size-5" />
+              </span>
+              <h2 className="m-0 text-sm font-semibold text-ink">The catalog is coming soon</h2>
+              <p className="m-0 max-w-[34rem] text-xs text-secondary">
+                Built-in integrations such as Slack, GitHub and Google will connect here in one
+                click, without writing a connector.
+              </p>
+            </div>
+            {catalog.length > 0 && (
+              <section aria-label="Catalog integrations your flows use" className="grid gap-2">
+                <h3 className="m-0 font-mono text-[10px] tracking-[.08em] text-muted uppercase">
+                  Your flows already use
+                </h3>
+                <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+                  {catalog.map((status) => (
+                    <li
+                      key={status.name}
+                      data-integration={status.name}
+                      className="flex min-w-0 items-center gap-3 rounded border border-line bg-panel px-3 py-2.5"
+                    >
+                      <IntegrationIcon declaration={status.declaration} className="size-5" />
+                      <span className="grid min-w-0">
+                        <strong className="truncate text-xs text-ink">
+                          {status.display_name ?? status.name}
+                        </strong>
+                        <span className="truncate text-[10px] text-muted">
+                          Used by{" "}
+                          {[
+                            ...new Set(
+                              status.used_by.map((use) => `${use.workflow} / ${use.node_id}`),
+                            ),
+                          ].join(", ")}
+                        </span>
+                      </span>
+                      <span className="ml-auto shrink-0 font-mono text-[9px] tracking-[.08em] text-muted uppercase">
+                        Coming soon
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
         )}
       </div>
     </section>
