@@ -510,7 +510,8 @@ class MCPConnections:
             if self._unavailable is not None:
                 return self._unavailable
             return MCPServerUnavailableError(
-                f"step {self._step_name!r}: catalog tool server is unavailable"
+                f"step {self._step_name!r}: the tools of {declaration.name!r} are "
+                "unavailable right now; retry the step"
             )
         step, name = self._step_name, declaration.name
         if declaration.command is not None:
@@ -651,7 +652,7 @@ class MCPConnections:
         client = server.client
         if client is None:
             if server.session is not None:
-                raise self._catalog_failure("The catalog tool server is unavailable.")
+                raise self._catalog_failure(f"The tools of {name!r} are unavailable right now.")
             why = f": {server.closed}" if server.closed else ""
             raise MCPToolError(f"{tool}: the connection to MCP server {name!r} is closed{why}")
         try:
@@ -664,7 +665,9 @@ class MCPConnections:
         except TimeoutError:
             if server.session is not None:
                 self.raise_if_unavailable()
-                raise self._catalog_failure("The catalog tool server is unavailable.") from None
+                raise self._catalog_failure(
+                    f"The tools of {name!r} are unavailable right now."
+                ) from None
             raise MCPToolError(
                 f"{tool}: MCP server {name!r} did not answer within "
                 f"{TOOL_CALL_TIMEOUT_SECONDS:g} seconds"
@@ -678,7 +681,9 @@ class MCPConnections:
         ) as exc:
             if server.session is not None:
                 self.raise_if_unavailable()
-                raise self._catalog_failure("The catalog tool server is unavailable.") from None
+                raise self._catalog_failure(
+                    f"The tools of {name!r} are unavailable right now."
+                ) from None
             raise MCPToolError(
                 f"{tool}: MCP server {name!r} failed: {_described(exc)}"
             ) from exc

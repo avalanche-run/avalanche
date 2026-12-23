@@ -112,7 +112,7 @@ from avalanche.catalog import slack
 
 @ava.agent_step(Reply, integrations=[slack])                                   # the assigned Slack connection
 @ava.agent_step(Reply, integrations=[slack(connection="support-slack")])       # one named connection
-@ava.agent_step(Reply, integrations=[slack(allow=["get_team_info"])])          # only some tools
+@ava.agent_step(Reply, integrations=[slack(allow=["get-team-info"])])          # only some tools
 ```
 
 Built-in names in `ava.catalog`: `slack`, `notion`, `hubspot`, `linear`, `github`, `jira`,

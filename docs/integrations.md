@@ -71,36 +71,26 @@ before the body without retries. Missing provider, provider not signed in,
 missing integration and unreachable provider have separate messages. Custom
 Connectors and MCP servers need no catalog provider.
 
-When using the Delta provider, the local operator and hosted runs use the same
-server-enforced tool set, one vendor endpoint per tool (read-only except
-the Google Drive write tools), returning the
-vendor's JSON as is: Slack `get-team-info` and `list-channels`, HubSpot
-`list-deals`, Linear `graphql`, Notion `search`, Jira
-`list-accessible-sites` and `list-projects`, Gmail (`catalog.gmail`)
-`get-profile`, `list-labels`, `list-messages`, `get-message` and
-`get-thread`, and Google Drive (`catalog.google_drive`), which reads and
-writes: `list-files`, `get-file` and `export-file` read; `create-folder`,
-`create-file`, `update-file` (text content), `update-file-metadata` and
-`trash-file` (to the trash, restorable for 30 days) write. Your `allow` can
-narrow that set, not expand it. A step that only reads Drive names the read
-tools:
+With the Delta provider, the local operator and hosted runs offer the same tools:
+those the service's own list has at that moment, for reading and for making changes.
+Names, arguments and outputs can change without an SDK release. Name the tools a step
+may use, to limit what its agent can do and
+[how much it is told](#how-an-agent-calls-a-service):
 
 ```python
-drive = ava.Catalog("google_drive", allow=["list-files", "get-file", "export-file"])
+drive = ava.Catalog("google_drive", allow=["find-file"])
 ```
 
-Google Drive consent asks for full Drive access whatever `allow` says,
-because Nango's managed Google app is approved for the `drive` scope only.
-`allow` limits which tools the step can call: the step's tool session
-carries its `allow`, and the relay refuses any other tool with HTTP 403
-`catalog_tool_not_allowed:<name>:<tool>`, on the local operator and on
-Delta alike. A built-in without `allow` keeps every tool. Slack consent requests `team:read`, `channels:read`,
-`groups:read`, `im:read` and `mpim:read` (all conversation types supported by
-the listing endpoint). The provider applies each vendor's scopes on connect and
-reconnect.
-Other Delta catalog names remain discoverable metadata but cannot start consent
-until a tool/scope contract is approved. These limits belong to the Delta provider,
-not to the host-neutral SDK or to custom MCP servers and Connectors.
+`allow` can narrow the tools, not add any. The step's tool session carries it, and the
+provider's relay refuses any other tool with HTTP 403
+`catalog_tool_not_allowed:<name>:<tool>`, for local and hosted runs alike. A name the
+service does not have fails the step as it starts, listing the names it has.
+
+The sign-in asks for a fixed set of permissions per service, whatever `allow` says: full
+mailbox access for Gmail, all files for Google Drive. An account that gave fewer
+permissions earlier still works; a tool that needs more says to sign in again. These
+rules belong to the Delta provider, not to the host-neutral SDK or to custom MCP servers
+and Connectors.
 
 The checked-in `catalog_entries.json` drives `scripts/generate_catalog.py`.
 Regenerate offline with `uv run python scripts/generate_catalog.py`; the
