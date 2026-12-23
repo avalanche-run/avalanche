@@ -11,6 +11,9 @@ jira = Catalog("jira")
 asana = Catalog("asana")
 gmail = Catalog("gmail")
 google_drive = Catalog("google_drive")
+google_calendar = Catalog("google_calendar")
+google_sheets = Catalog("google_sheets")
+google_tasks = Catalog("google_tasks")
 
 __all__ = [
     'slack',
@@ -22,4 +25,7 @@ __all__ = [
     'asana',
     'gmail',
     'google_drive',
+    'google_calendar',
+    'google_sheets',
+    'google_tasks',
 ]

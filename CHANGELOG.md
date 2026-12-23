@@ -8,6 +8,8 @@
   so it wrote an answer. It is no longer asked for those notes; the `run_summary` at the
   end stays. A deployed step gets the fix when its worker is upgraded, without a
   redeploy.
+- Added: `ava.catalog.google_calendar`, `ava.catalog.google_sheets` and
+  `ava.catalog.google_tasks`, for the provider that offers these built-ins.
 - Changed: in the code of a PredictRLM agent, each MCP server and built-in of its step
   is a Python object, and its tools are async methods:
   `await hubspot.list_deals(limit=10)`. `help(hubspot.list_deals)` prints a tool's
