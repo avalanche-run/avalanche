@@ -27,6 +27,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
+from itertools import islice
 from multiprocessing.connection import Connection
 from pathlib import Path
 from types import MappingProxyType
@@ -97,7 +98,13 @@ from avalanche.run_input import INPUT_INVALID, check_run_input
 from avalanche.run_keys import KEYED_RERUN_REFUSAL
 from avalanche.run_names import MAX_RUN_NAME_LENGTH
 from avalanche.run_output import OUTPUT_INVALID
-from avalanche.run_status import EMPTY_WAITING_ON, WAIT_KIND_SLOT, error_message, error_step
+from avalanche.run_status import (
+    EMPTY_WAITING_ON,
+    HUMAN_STATUSES,
+    WAIT_KIND_SLOT,
+    error_message,
+    error_step,
+)
 from avalanche.runtime import Rerun
 from avalanche.step_interface import StepInterface
 
@@ -1347,11 +1354,19 @@ class Operator:
         workflow_selector: str = "",
         *,
         project: str = "",
+        status: str | None = None,
         page_size: int = 0,
         page_token: str = "",
     ) -> RunSummaryPage:
-        """Return one page from an immutable retained structural baseline."""
+        """Return one page from an immutable retained structural baseline.
+
+        ``status`` keeps the runs with that human status; ``None`` keeps every run.
+        """
         size = _bounded_page_size(page_size)
+        if status is not None and status not in HUMAN_STATUSES:
+            raise ValueError(
+                f"Unknown run status {status!r}; use one of {', '.join(HUMAN_STATUSES)}"
+            )
         with self._lock:
             if page_token:
                 token = _decode_page_token(page_token)
@@ -1363,6 +1378,8 @@ class Operator:
                     raise ValueError("Page token workflow selector does not match request")
                 if token["project"] != project:
                     raise ValueError("Page token project does not match request")
+                if token["status"] != (status or ""):
+                    raise ValueError("Page token status does not match request")
                 baseline = self._retained_structural_baseline_locked(token["as_of_sequence"])
                 resolved_workflow_id = token["resolved_workflow_id"]
                 cursor_sequence = token["created_sequence"]
@@ -1385,15 +1402,22 @@ class Operator:
                     (-cursor_sequence, cursor_run_id),
                     key=lambda item: (-item.created_sequence, item.run_id),
                 )
-            candidates = summaries[start : start + size + 1]
+            # Reads on from the page's start only, so a whole filtered list costs one pass.
+            matching = (
+                summaries[index]
+                for index in range(start, len(summaries))
+                if status is None or summaries[index].human_status == status
+            )
+            candidates = tuple(islice(matching, size + 1))
             selected = _take_bounded_summaries(candidates, size)
             next_page_token = ""
-            if selected and start + len(selected) < len(summaries):
+            if len(selected) < len(candidates):
                 last = selected[-1]
                 next_page_token = _encode_page_token(
                     operator_instance_id=self._operator_instance_id,
                     as_of_sequence=baseline.as_of_sequence,
                     project=project,
+                    status=status or "",
                     workflow_selector=workflow_selector,
                     resolved_workflow_id=resolved_workflow_id,
                     created_sequence=last.created_sequence,
@@ -6031,6 +6055,7 @@ def _encode_page_token(
     operator_instance_id: str,
     as_of_sequence: int,
     project: str,
+    status: str,
     workflow_selector: str,
     resolved_workflow_id: str,
     created_sequence: int,
@@ -6038,10 +6063,11 @@ def _encode_page_token(
 ) -> str:
     payload = json.dumps(
         {
-            "v": 3,
+            "v": 4,
             "operator_instance_id": operator_instance_id,
             "as_of_sequence": as_of_sequence,
             "project": project,
+            "status": status,
             "workflow_selector": workflow_selector,
             "resolved_workflow_id": resolved_workflow_id,
             "created_sequence": created_sequence,
@@ -6059,12 +6085,13 @@ def _decode_page_token(page_token: str) -> dict[str, Any]:
         value = json.loads(base64.urlsafe_b64decode(page_token + padding))
     except (ValueError, TypeError):
         raise ValueError("Invalid page token") from None
-    if not isinstance(value, dict) or value.get("v") != 3:
+    if not isinstance(value, dict) or value.get("v") != 4:
         raise ValueError("Invalid page token")
     expected_types = {
         "operator_instance_id": str,
         "as_of_sequence": int,
         "project": str,
+        "status": str,
         "workflow_selector": str,
         "resolved_workflow_id": str,
         "created_sequence": int,

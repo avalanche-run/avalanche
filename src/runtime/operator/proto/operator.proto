@@ -755,6 +755,9 @@ message ListRunSummariesRequestV2 {
   // Only the runs of this project; unset lists every project. A continuation
   // repeats it.
   optional string project = 4;
+  // Only runs with this status, as RunSummaryV2.status names it; unset lists every
+  // status and another word is refused. A continuation repeats it.
+  optional string status = 5;
 }
 
 message RunSummaryPageV2 {

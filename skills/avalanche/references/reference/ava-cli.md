@@ -233,6 +233,7 @@ List runs, newest first, for all definitions or one (`--flow`).
 | --- | --- | --- |
 | `--flow FLOW` | empty | Flow or machine selector to filter by. |
 | `--project NAME` | empty | Only runs of this project. |
+| `--status STATUS` | empty | Only runs with this status: `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or `unknown`. |
 | `--connect CONNECT` | `localhost:7433` | Operator address. |
 | `--json` | off | Emit JSON. |
 

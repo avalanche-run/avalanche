@@ -333,6 +333,7 @@ def test_operator_shared_run_status(tmp_path):
 
     import grpc
 
+    from avalanche.run_status import HUMAN_STATUSES
     from runtime.operator.operator import Operator
     from runtime.operator.proto import operator_pb2 as pb
     from runtime.operator.proto import operator_pb2_grpc as rpc
@@ -485,6 +486,40 @@ def test_operator_shared_run_status(tmp_path):
         assert listed_failure["error_step"] == failed.error_step
         assert listed_failure["error_message"] == failed.error_message
         assert int(listed_failure["revision"]) == failed.revision
+        # The status filter: exactly the runs with that status, newest first, for
+        # the CLI and for pages of one run.
+        parked = op.start_run("waits3")
+        until(lambda: row(parked, "waiting", (0, 1, 1, 0, 1)))
+        until(lambda: row(run_id, "cancelled"))
+        every = json.loads(cli("run", "list", "--json").stdout)["runs"]
+        assert {item["status"] for item in every} == {
+            "waiting",
+            "failed",
+            "succeeded",
+            "cancelled",
+        }
+        for status in HUMAN_STATUSES:
+            expected = [item["run_id"] for item in every if item["status"] == status]
+            filtered = json.loads(cli("run", "list", "--status", status, "--json").stdout)
+            assert [item["run_id"] for item in filtered["runs"]] == expected
+        again = op.start_run("boom")
+        until(lambda: row(again, "failed"))
+        request = pb.ListRunSummariesRequestV2(
+            status="failed", workflow_selector="boom", project=failed.project, page_size=1
+        )
+        first = stub.ListRunSummaries(request)
+        assert [item.run_id for item in first.runs] == [again]
+        request.continuation.CopyFrom(first.next_page)
+        last = stub.ListRunSummaries(request)
+        assert [item.run_id for item in last.runs] == [boom]
+        assert not last.HasField("next_page")
+        for changed in ("succeeded", None, "success"):
+            request.ClearField("status")
+            if changed is not None:
+                request.status = changed
+            with pytest.raises(grpc.RpcError) as refused:
+                stub.ListRunSummaries(request)
+            assert refused.value.code() is grpc.StatusCode.INVALID_ARGUMENT
         detail = json.loads(cli("run", "show", boom, "--json").stdout)
         assert any("sk-test-4242" in node.get("error", "") for node in detail["nodes"])
         assert int(detail["summary"]["revision"]) == int(listed_failure["revision"])

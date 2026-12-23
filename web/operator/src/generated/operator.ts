@@ -1789,6 +1789,13 @@ export interface ListRunSummariesRequestV2 {
      * @generated from protobuf field: optional string project = 4
      */
     project?: string;
+    /**
+     * Only runs with this status, as RunSummaryV2.status names it; unset lists every
+     * status and another word is refused. A continuation repeats it.
+     *
+     * @generated from protobuf field: optional string status = 5
+     */
+    status?: string;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSummaryPageV2
@@ -8858,7 +8865,8 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
             { no: 1, name: "workflow_selector", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 3, name: "continuation", kind: "message", T: () => ContinuationRefV2 },
-            { no: 4, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 4, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "status", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListRunSummariesRequestV2>): ListRunSummariesRequestV2 {
@@ -8886,6 +8894,9 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
                 case /* optional string project */ 4:
                     message.project = reader.string();
                     break;
+                case /* optional string status */ 5:
+                    message.status = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8910,6 +8921,9 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
         /* optional string project = 4; */
         if (message.project !== undefined)
             writer.tag(4, WireType.LengthDelimited).string(message.project);
+        /* optional string status = 5; */
+        if (message.status !== undefined)
+            writer.tag(5, WireType.LengthDelimited).string(message.status);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

@@ -1708,6 +1708,7 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             page = self._op.list_run_summaries(
                 request.workflow_selector,
                 project=request.project,
+                status=request.status if request.HasField("status") else None,
                 page_size=request.page_size,
                 page_token=token,
             )

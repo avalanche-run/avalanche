@@ -281,6 +281,7 @@ def test_rest_rejects_invalid_create_documents(proxy, body):
         "/api/v1/runs?page_size=1.5",
         "/api/v1/runs?page_size=1&page_size=2",
         "/api/v1/runs?unexpected=true",
+        "/api/v1/runs?status=success",
         "/api/v1/runs?continuation=not-json",
         "/api/v1/runs?continuation=%5B%5D",
         "/api/v1/runs?continuation=%7B%22unknown%22%3A1%7D",
@@ -480,6 +481,10 @@ def test_rest_run_pages_retain_snapshot_and_reject_changed_filter(proxy):
     changed = urlencode({"continuation": continuation, "workflow_selector": "other"})
     _assert_rest_error(
         _rest(server, "GET", f"/api/v1/runs?{changed}"), 409, "FAILED_PRECONDITION"
+    )
+    changed = urlencode({"continuation": continuation, "status": "queued"})
+    _assert_rest_error(
+        _rest(server, "GET", f"/api/v1/runs?{changed}"), 400, "INVALID_ARGUMENT"
     )
 
 

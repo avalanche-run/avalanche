@@ -11,6 +11,10 @@
 - Fixed: in the browser UI, a log pane that could not load no longer also says that the
   run has no logs, and on a phone the message above the run controls is no longer
   covered by the zoom buttons.
+- Added: `ava run list --status failed` lists only the runs with that status. The REST
+  API (`GET /api/v1/runs?status=failed`) and the gRPC call `ListRunSummaries` take the
+  same `status`: `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or
+  `unknown`.
 - Changed: `ConnectionNotResolvedError` says "Assign one, then try again" instead of
   "then deploy again". A run finds a newly assigned connection without a new deploy.
 - Fixed: an OpenAIAgent step with tools could end with "I couldn't complete the task"

@@ -23,6 +23,7 @@ from starlette.routing import Match
 from starlette.types import Scope
 
 from avalanche.results import EncodedWorkflowResult, RunResult
+from avalanche.run_status import HumanStatus
 from avalanche.workspace import WorkspaceNotFound
 
 from .models import ScheduleInput
@@ -133,6 +134,9 @@ class _FlowsQuery(_PageQuery):
 class _RunsQuery(_PageQuery):
     workflow_selector: str = ""
     project: str = Field(default="", description="Only the runs of this project.")
+    status: HumanStatus | None = Field(
+        default=None, description="Only the runs with this status."
+    )
 
 
 class _ActivityQuery(_PageQuery):
@@ -402,6 +406,7 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
                     page_size=query.page_size,
                     continuation=query.continuation_message(),
                     project=query.project or None,
+                    status=query.status,
                 ),
                 timeout=_RPC_TIMEOUT_SECONDS,
             )

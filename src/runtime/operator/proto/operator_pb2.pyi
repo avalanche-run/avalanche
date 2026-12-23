@@ -1096,16 +1096,18 @@ class GetRunSummaryResponseV2(_message.Message):
     def __init__(self, summary: _Optional[_Union[RunSummaryV2, _Mapping]] = ..., cursor: _Optional[_Union[LifecycleCursorV2, _Mapping]] = ...) -> None: ...
 
 class ListRunSummariesRequestV2(_message.Message):
-    __slots__ = ("workflow_selector", "page_size", "continuation", "project")
+    __slots__ = ("workflow_selector", "page_size", "continuation", "project", "status")
     WORKFLOW_SELECTOR_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     CONTINUATION_FIELD_NUMBER: _ClassVar[int]
     PROJECT_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
     workflow_selector: str
     page_size: int
     continuation: ContinuationRefV2
     project: str
-    def __init__(self, workflow_selector: _Optional[str] = ..., page_size: _Optional[int] = ..., continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ..., project: _Optional[str] = ...) -> None: ...
+    status: str
+    def __init__(self, workflow_selector: _Optional[str] = ..., page_size: _Optional[int] = ..., continuation: _Optional[_Union[ContinuationRefV2, _Mapping]] = ..., project: _Optional[str] = ..., status: _Optional[str] = ...) -> None: ...
 
 class RunSummaryPageV2(_message.Message):
     __slots__ = ("cursor", "runs", "next_page", "scope_ref", "project_summary_cursor")

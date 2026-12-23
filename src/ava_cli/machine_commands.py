@@ -11,6 +11,7 @@ from uuid import uuid4
 import grpc
 from google.protobuf.json_format import MessageToJson
 
+from avalanche.run_status import HUMAN_STATUSES
 from runtime.operator.machine_control import MachineControlRequest
 from runtime.operator.proto import operator_pb2 as pb
 from runtime.operator.proto import operator_pb2_grpc as pb_grpc
@@ -54,6 +55,9 @@ def run_command(argv: list[str]) -> int:
             )
             parser.add_argument(
                 "--project", default="", metavar="NAME", help="only runs of this project"
+            )
+            parser.add_argument(
+                "--status", choices=HUMAN_STATUSES, help="only runs with this status"
             )
         if argv[1] == "retry":
             how = parser.add_mutually_exclusive_group(required=True)
@@ -154,6 +158,7 @@ def run_command(argv: list[str]) -> int:
                     workflow_selector=args.flow,
                     page_size=100,
                     project=args.project or None,
+                    status=args.status,
                 )
                 runs = []
                 while True:

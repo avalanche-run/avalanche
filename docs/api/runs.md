@@ -65,7 +65,9 @@ A run list holds every run, newest first, unless the answer carries a cutoff
 The local operator never sends a `floor`: its list holds every run in its state
 database, also after a restart, until you delete runs with `ava state`. Read it
 with `ava run list`, `GET /api/v1/runs` or the gRPC call `ListRunSummaries`.
-Local runs have no deployment, so there is no deployment filter.
+Each can keep only the runs of one flow, one project or one status, for example
+`ava run list --status failed`. Local runs have no deployment, so there is no
+deployment filter.
 
 `ava run list` prints the whole list. The other two return pages. All pages of
 one list come from the same moment, so a run started while you read does not
