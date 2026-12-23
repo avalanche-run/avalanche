@@ -2604,7 +2604,7 @@ class Research(ava.Signature):
         + _spelled(
             """@ava.agent_step(
     Research,
-    runtime=ava.runtimes.OpenAIAgent(model="gpt-5.4-mini", narrate=False),
+    runtime=ava.runtimes.OpenAIAgent(model="gpt-5.4-mini"),
     integrations=[
         slack(allow=["search"])(connection="acme-hq"),
         Catalog("slack", connection="partner-ws", allow=["ping"]),

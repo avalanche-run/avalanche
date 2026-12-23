@@ -119,6 +119,10 @@ class ScriptedModelApis:
             if item.get("type") == "function_call_output"
         ]
         call = self._next(offered, results)
+        if call is not None and _asks_for_notes(body):
+            # The API holds every message to the answer's schema: a model asked for a note
+            # before a tool call writes an answer instead, and ends without the call.
+            call, results = None, ["I could not complete the task."]
         if call is not None:
             name, arguments = call
             item = {
@@ -130,6 +134,8 @@ class ScriptedModelApis:
                 "status": "completed",
             }
         else:
+            schema = body.get("text", {}).get("format", {}).get("schema", {})
+            summary = {"run_summary": "Done."} if "run_summary" in str(schema) else {}
             item = {
                 "type": "message",
                 "id": "msg_answer",
@@ -138,7 +144,7 @@ class ScriptedModelApis:
                 "content": [
                     {
                         "type": "output_text",
-                        "text": json.dumps({self.answer_field: results}),
+                        "text": json.dumps({self.answer_field: results, **summary}),
                         "annotations": [],
                     }
                 ],
@@ -166,6 +172,12 @@ class ScriptedModelApis:
             ("response.completed", {"response": response}),
             numbered=True,
         )
+
+
+def _asks_for_notes(body: dict) -> bool:
+    """Whether a request with a fixed answer format also asks for text before tool calls."""
+    enforced = body.get("text", {}).get("format", {}).get("type") == "json_schema"
+    return enforced and "before each tool call" in body.get("instructions", "").lower()
 
 
 def _text(content: object) -> str:

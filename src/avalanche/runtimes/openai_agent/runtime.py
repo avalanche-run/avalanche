@@ -55,9 +55,8 @@ class OpenAIAgent(BaseModel):
     runs commands. None are enabled by default. With either, the agent works in a
     local sandbox rooted at the step's ``ava.Directory`` input, edited in place, or
     else at a temporary folder; on Linux its commands are not confined. With
-    ``narrate`` on, the instructions ask the model to note what it is about to do
-    before each tool call, and its answer must carry a ``run_summary`` that the
-    trace shows on the answering turn. ``tracing`` sends the SDK's own trace of
+    ``narrate`` on, the answer must carry a ``run_summary`` of what the model did,
+    which the trace shows on the answering turn. ``tracing`` sends the SDK's own trace of
     each call to OpenAI; it is off by default.
 
     The SDK reads ``OPENAI_API_KEY`` (and ``OPENAI_BASE_URL``) from the environment

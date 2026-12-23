@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fixed: an OpenAIAgent step with tools could end with "I couldn't complete the task"
+  before it called any tool. With `narrate` on, the default, the model was asked for a
+  note before each tool call, but OpenAI lets it write only in the shape of the answer,
+  so it wrote an answer. It is no longer asked for those notes; the `run_summary` at the
+  end stays. A deployed step gets the fix when its worker is upgraded, without a
+  redeploy.
 - Changed: in the code of a PredictRLM agent, each MCP server and built-in of its step
   is a Python object, and its tools are async methods:
   `await hubspot.list_deals(limit=10)`. `help(hubspot.list_deals)` prints a tool's

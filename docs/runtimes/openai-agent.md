@@ -42,7 +42,7 @@ class OpenAIAgent:
     max_turns: PositiveInt | None = None      # most model responses one call may take; None: 10
     builtin_tools: Sequence[Literal["filesystem", "shell"]] = ()  # sandbox tools (see below)
     system_prompt_append: str | None = None   # added after the signature's instructions
-    narrate: bool = True                      # ask the model to say what it is doing (see below)
+    narrate: bool = True                      # ask for a summary of the run (see below)
     tracing: bool = False                     # send the SDK's own trace of each call to OpenAI
 ```
 
@@ -50,16 +50,16 @@ With `narrate` on, Avalanche adds this paragraph to the agent's instructions,
 after the signature's instructions and before `system_prompt_append`:
 
 ```text
-While you work, keep a short running account of what you are doing. Before each
-tool call, write one or two plain sentences saying what you are about to do and
-why. When a result changes your plan, say how. When you submit your answer, put a
-brief summary of what you did and what you found in run_summary. Keep these notes
-short: they are a progress log for the people watching this run, not the answer.
+Use the tools you need before you write anything: every message you write is read
+as your answer. In run_summary, put a brief summary of what you did and what you
+found. It is for the people watching this run, not part of the answer.
 ```
 
-The notes before tool calls are an instruction, so the model may skip some. The
-summary is not: the answer the model must give gets a required `run_summary`
-string field, so every successful call ends with one. Avalanche removes it from
+The answer the model must give gets a required `run_summary` string field, so
+every successful call ends with one. Unlike ClaudeAgent, OpenAIAgent does not ask
+for notes between tool calls: OpenAI holds every message to the answer's schema, so
+a note could only be written as an answer, and models then stopped early. The live
+view still shows each tool call. Avalanche removes it from
 the answer before the outputs are built and shows it as the answering turn's
 `message`. A signature output named `run_summary` raises `AgentStepError` unless
 `narrate=False`. Set `narrate=False` to leave out both the paragraph and the

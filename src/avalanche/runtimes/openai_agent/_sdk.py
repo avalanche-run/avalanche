@@ -555,13 +555,12 @@ class _AnswerSchema(AgentOutputSchemaBase):
 # The answer field holding the run summary that narration asks for.
 _SUMMARY_FIELD = "run_summary"
 
+# The API holds every message to the answer's schema, so a note between tool calls could
+# only be written as an answer, which the model then takes for the outcome.
 _NARRATION = (
-    "While you work, keep a short running account of what you are doing. Before each "
-    "tool call, write one or two plain sentences saying what you are about to do and "
-    "why. When a result changes your plan, say how. When you submit your answer, put a "
-    f"brief summary of what you did and what you found in {_SUMMARY_FIELD}. Keep these "
-    "notes short: they are a progress log for the people watching this run, not the "
-    "answer."
+    "Use the tools you need before you write anything: every message you write is read as "
+    f"your answer. In {_SUMMARY_FIELD}, put a brief summary of what you did and what you "
+    "found. It is for the people watching this run, not part of the answer."
 )
 
 
