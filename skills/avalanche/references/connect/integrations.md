@@ -117,7 +117,7 @@ from avalanche.catalog import slack
 
 Built-in names in `ava.catalog`: `slack`, `notion`, `hubspot`, `linear`, `github`, `jira`,
 `asana`, `gmail`, `google_drive`, `google_calendar`, `google_sheets`,
-`google_tasks`.
+`google_tasks`, `airtable`, `clickup`, `confluence`, `todoist`, `typeform`.
 
 `ava.Catalog(name, *, allow=None, account=None)`; calling an entry, `slack(account=..., allow=...)`,
 returns a copy with those set.

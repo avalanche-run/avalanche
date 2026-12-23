@@ -14,6 +14,11 @@ google_drive = Catalog("google_drive")
 google_calendar = Catalog("google_calendar")
 google_sheets = Catalog("google_sheets")
 google_tasks = Catalog("google_tasks")
+airtable = Catalog("airtable")
+clickup = Catalog("clickup")
+confluence = Catalog("confluence")
+todoist = Catalog("todoist")
+typeform = Catalog("typeform")
 
 __all__ = [
     'slack',
@@ -28,4 +33,9 @@ __all__ = [
     'google_calendar',
     'google_sheets',
     'google_tasks',
+    'airtable',
+    'clickup',
+    'confluence',
+    'todoist',
+    'typeform',
 ]
