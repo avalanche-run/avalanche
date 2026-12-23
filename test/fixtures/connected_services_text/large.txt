@@ -1,0 +1,58 @@
+# Connected services
+
+These Python objects are already defined. Do not import them.
+
+- hubspot: HubSpot, 175 tools
+
+Each tool is an async method of its object. Call it with await.
+
+## hubspot
+
+All 175 tools, by name only. Before you call one, read its description
+and arguments with help(), for example help(hubspot.archive_call).
+To find tools by keyword, use hubspot.search_tools("keyword").
+
+approve_legacy_quote, archive_call, archive_campaign, archive_cart,
+archive_company, archive_contact, archive_crm_email,
+archive_custom_object, archive_deal, archive_email_event,
+archive_file, archive_form, archive_invoice, archive_line_item,
+archive_list_member, archive_meeting, archive_note, archive_order,
+archive_owner, archive_payment, archive_pipeline, archive_product,
+archive_property, archive_quote, archive_segment,
+archive_subscription, archive_task, archive_template, archive_ticket,
+archive_workflow, create_call, create_campaign, create_cart,
+create_company, create_contact, create_crm_email,
+create_custom_object, create_deal, create_email_event, create_file,
+create_form, create_invoice, create_line_item, create_list_member,
+create_meeting, create_note, create_order, create_owner,
+create_payment, create_pipeline, create_product, create_property,
+create_quote, create_segment, create_subscription, create_task,
+create_template, create_ticket, create_workflow, get_call,
+get_campaign, get_cart, get_company, get_contact, get_crm_email,
+get_custom_object, get_deal, get_email_event, get_file, get_form,
+get_invoice, get_line_item, get_list_member, get_meeting, get_note,
+get_order, get_owner, get_payment, get_pipeline, get_product,
+get_property, get_quote, get_segment, get_subscription, get_task,
+get_template, get_ticket, get_workflow, list_calls, list_campaigns,
+list_carts, list_companys, list_contacts, list_crm_emails,
+list_custom_objects, list_deals, list_email_events, list_files,
+list_forms, list_invoices, list_line_items, list_list_members,
+list_meetings, list_notes, list_orders, list_owners, list_payments,
+list_pipelines, list_products, list_propertys, list_quotes,
+list_segments, list_subscriptions, list_tasks, list_templates,
+list_tickets, list_workflows, search_calls, search_campaigns,
+search_carts, search_companys, search_contacts, search_crm_emails,
+search_custom_objects, search_deals, search_email_events,
+search_files, search_forms, search_invoices, search_line_items,
+search_list_members, search_meetings, search_notes, search_orders,
+search_owners, search_payments, search_pipelines, search_products,
+search_propertys, search_quotes, search_segments,
+search_subscriptions, search_tasks, search_templates, search_tickets,
+search_workflows, update_call, update_campaign, update_cart,
+update_company, update_contact, update_crm_email,
+update_custom_object, update_deal, update_email_event, update_file,
+update_form, update_invoice, update_line_item, update_list_member,
+update_meeting, update_note, update_order, update_owner,
+update_payment, update_pipeline, update_product, update_property,
+update_quote, update_segment, update_subscription, update_task,
+update_template, update_ticket, update_workflow

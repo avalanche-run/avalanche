@@ -8,6 +8,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Callable, ClassVar, Mapping
 
@@ -59,6 +60,7 @@ from ...agent.steps import (
 from ...agent.trace import RuntimeKind
 from .events import _AGENT_INVOCATION_STATE, _AgentInvocationState, _AvalancheEvidenceSink
 from .files import AgentFileBridge, mount_inputs, predict_signature
+from .services import ServiceObjects, ServicePredictRLM
 from .trace import (
     _emit_terminal_trace,
     _emit_trace_unavailable,
@@ -222,13 +224,15 @@ def _build_predictor(
     *,
     skills: tuple[Any, ...],
     tools: tuple[Callable[..., Any], ...],
+    services: ServiceObjects | None = None,
     **runtime_kwargs: Any,
 ) -> Any:
     """Build the agent predictor behind a testable, lazy import seam."""
     from predict_rlm import PredictRLM
 
+    build = PredictRLM if services is None else partial(ServicePredictRLM, services=services)
     configured_events = tuple(runtime_kwargs.pop("events", ()))
-    return PredictRLM(
+    return build(
         signature,
         skills=list(skills),
         tools=list(tools),
@@ -472,6 +476,9 @@ class PredictRLM(BaseModel):
         )
 
     def _predictor_for(self, request: AgentRequest) -> _PredictRLMPredictor:
+        if any(tool.service is not None for tool in request.tools):
+            # These tools belong to this run's connections, so nothing is reused.
+            return self._build_for(request, request.signature.dspy_signature)
         for signature, tools, predictor in self._predictors:
             if signature is request.signature and tools == request.tools:
                 return predictor
@@ -489,9 +496,21 @@ class PredictRLM(BaseModel):
         # ``verbose`` always goes through: Avalanche's default differs from PredictRLM's.
         passed = (self.model_fields_set | {"verbose"}) - {"skills"}
         options = {name: getattr(self, name) for name in passed}
+        skills = tuple(self.skills or ())
+        services = ServiceObjects.of(
+            request.tools,
+            taken=(
+                *request.signature.input_model.model_fields,
+                *request.signature.output_model.model_fields,
+                *(name for skill in skills for name in (*skill.modules, *skill.tools)),
+                *(package.replace("-", "_") for skill in skills for package in skill.packages),
+            ),
+        )
+        if services is not None:
+            overrides["services"] = services
         return _build_predictor(
             signature,
-            skills=tuple(self.skills or ()),
+            skills=skills,
             tools=tuple(tool.function for tool in request.tools),
             **{**options, **overrides},
         )

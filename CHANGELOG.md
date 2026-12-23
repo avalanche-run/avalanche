@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Changed: in the code of a PredictRLM agent, each MCP server and built-in of its step
+  is a Python object, and its tools are async methods:
+  `await hubspot.list_deals(limit=10)`. `help(hubspot.list_deals)` prints a tool's
+  arguments and `hubspot.search_tools("deal")` finds tools by keyword. The agent's
+  instructions list every service and every tool. A service with more than 20 tools
+  shows names only, unless the step picks tools with `allow=[...]`; before, every
+  tool's full description was sent with each model call.
+  A deployed step gets the new instructions when its worker is upgraded, without a
+  redeploy. What stays the same: names such as `hubspot__list_deals` still work in
+  the agent's code and in your prompts, and traces and run views still show them; a
+  deployment's digest does not change; tools of your own `ava.Connector` classes, and
+  agents on ClaudeAgent and OpenAIAgent, are offered as before. See
+  [the guide](docs/integrations.md#how-an-agent-calls-a-service).
 - Removed (operator-ui): `OrganizationConnectionsPanel` and its types. No host uses it;
   `ProjectConnectionsPanel` stays, and takes a `ConnectionLoginApi`. The local UI is
   unchanged.

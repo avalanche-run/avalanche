@@ -315,6 +315,11 @@ with use_accounts(accounts):
 - The operator's web UI has an Integrations page: every declared integration with its
   `display_name` (else `name`), `icon`, account state and the steps that use it, and actions to
   connect or disconnect. It shows the same data as `ava connect`.
+- On PredictRLM an MCP server or built-in is a Python object in the agent's code:
+  `await hubspot.list_deals(limit=10)`, `help(hubspot.list_deals)`,
+  `hubspot.search_tools("deal")`. Over 20 tools, the agent's instructions list names only;
+  `allow=[...]` shows the picked ones in full. A name the step or Python already uses
+  becomes `<name>_service`. Names such as `hubspot__list_deals` work too.
 - An agent sees each tool under `<integration>__<tool>` with the method's docstring as its
   description; those names are what appears in the agent's tool calls.
 - A step that fails for a missing or expired account shows the error text with the exact

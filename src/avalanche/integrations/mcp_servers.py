@@ -41,6 +41,7 @@ from .accounts import AccessTokenCredential, AccountLoginExpiredError, ApiKeyCre
 from .core import (
     MCP,
     Catalog,
+    ConnectedService,
     IntegrationError,
     IntegrationNotConnectedError,
     IntegrationReconnectError,
@@ -118,9 +119,15 @@ class _Server:
     """One declared server and the state of its connection."""
 
     declaration: MCP
+    # The declared name. A named account's ``declaration`` carries its slug instead.
+    service_name: str
     tool_prefix: str
     account: StepAccount | None
     session: CatalogToolSession | None = field(default=None, repr=False)
+    # The account slug a built-in was declared with.
+    slug: str | None = None
+    # The name the server gives itself for people, once connected.
+    title: str | None = None
     # Resolved with the server's tools once it is connected, or with why not.
     ready: concurrent.futures.Future[tuple[_OfferedTool, ...]] = field(
         default_factory=concurrent.futures.Future
@@ -235,15 +242,18 @@ class MCPConnections:
                             url=session.url,
                             allow=server.allow,
                         ),
+                        service_name=server.name,
                         tool_prefix=server.tool_prefix,
                         account=None,
                         session=session,
+                        slug=server.connection,
                     )
                 )
             else:
                 resolved.append(
                     _Server(
                         declaration=server,
+                        service_name=server.name,
                         tool_prefix=server.tool_prefix,
                         account=accounts.account(server.name)
                         if server.accepts_account
@@ -378,6 +388,9 @@ class MCPConnections:
                 client_info=Implementation(name="avalanche", version=version("avalanche-ai")),
             )
             await stack.enter_async_context(client)
+            info = client.server_info
+            if info is not None and info.title is not None:
+                server.title = " ".join(info.title.split())
             offered = await self._offered(server.declaration, client, server.tool_prefix)
             server.client = client
             yield offered
@@ -599,6 +612,14 @@ class MCPConnections:
             description=offered.description,
             function=call,
             input_schema=offered.input_schema,
+            service=ConnectedService(
+                name=server.tool_prefix,
+                display_name=server.declaration.display_name
+                or server.title
+                or server.service_name,
+                account=server.slug,
+                narrowed=server.declaration.allow is not None,
+            ),
         )
 
     async def _on_loop(self, call: Coroutine[None, None, JsonValue], tool: str) -> JsonValue:

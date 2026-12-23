@@ -12,9 +12,11 @@ revocation.
 
 from __future__ import annotations
 
+import contextvars
 import importlib.util
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -29,18 +31,25 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import zip_longest
 from pathlib import Path
 from typing import Literal, TypedDict
 from urllib.parse import parse_qs, urlsplit
 
 import grpc
 import pytest
+from dspy import JSONAdapter
+from dspy.utils import DummyLM
+from pydantic import SecretStr
 
+import avalanche as ava
+from avalanche.agent.steps import AgentStepExecutionError
 from avalanche.integrations import (
     ConnectorDeclaration,
     IntegrationNotConnectedError,
     MCPDeclaration,
 )
+from avalanche.integrations.providers import CatalogToolSession, install_tool_session
 from avalanche.project_file import load_project_file
 from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.models import NodeStatus, RunState, RunStatus, WorkflowInfo
@@ -50,6 +59,7 @@ from runtime.operator.registry import WorkflowRegistry
 from runtime.operator.wait_control import WaitControlRequest
 from runtime.operator.web import start_browser_server
 
+from .connected_services import ServicesServer
 from .scripted_model_apis import ScriptedModelApis
 
 _FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -782,6 +792,253 @@ def test_mcp_tools_reach_agents_on_every_runtime_and_end_with_the_step(tmp_path)
     finally:
         servers.close()
         models.close()
+
+
+class _ScriptedAgentModel(DummyLM):
+    """A model that answers with code blocks in order and keeps what it was sent."""
+
+    def __init__(self, blocks: list[str], before=None, limits=()) -> None:
+        answers = [
+            {"plan": "Follow the script.", "code": block, "execution_timeout_seconds": limit}
+            for block, limit in zip_longest(blocks, limits)
+        ]
+        super().__init__(answers, adapter=JSONAdapter())
+        self.sent: list[str] = []
+        self.before = before
+
+    def copy(self, **kwargs):
+        return self
+
+    async def aforward(self, prompt=None, messages=None, **kwargs):
+        self.sent.append("\n".join(str(message["content"]) for message in messages))
+        if self.before is not None:
+            self.before(len(self.sent))
+        return await super().aforward(prompt=prompt, messages=messages, **kwargs)
+
+
+def _run_with_services(server, connections, blocks, *, docs="Follow the script.", **options):
+    """One agent step on invented services; returns its run, answer and what it was sent."""
+    model = _ScriptedAgentModel(
+        blocks, options.pop("before", None), options.pop("limits", ())
+    )
+    inputs = options.pop("inputs", ())
+    fields = {name: (str, ava.InputField()) for name in ("topic", *inputs)}
+    signature = ava.agent.Signature(
+        {**fields, "answer": (list[str], ava.OutputField())}, docs
+    )
+
+    @ava.agent_step(
+        signature,
+        runtime=ava.runtimes.PredictRLM(
+            lm=model, sub_lm=model, max_iterations=len(blocks), **options
+        ),
+        connections=connections,
+        retries=0,
+    )
+    async def work(*, agent: ava.Agent) -> list[str]:
+        result = await agent(**dict.fromkeys(fields, "a step input"))
+        traces.append(result.trace.model_dump_json())
+        return result.outputs.answer
+
+    @ava.workflow
+    def flow():
+        return work()
+
+    traces: list[str] = []
+
+    def start():
+        # As a host does for a step it runs: the session is not workflow input.
+        install_tool_session(
+            CatalogToolSession(
+                url=server.url,
+                pass_value=SecretStr("pass"),
+                expires_at=time.time() + 600,
+                bindings={"acme-hq": "a", "partner-ws": "b"},
+            ),
+            ("google-tasks", "hubspot", "slack", "calendar"),
+        )
+        return flow().run().result()
+
+    try:
+        answer = contextvars.copy_context().run(start)
+    except AgentStepExecutionError:
+        pytest.fail(f"the script did not finish; its last turn read:\n{model.sent[-1][-6000:]}")
+    return answer, model.sent, traces[0]
+
+
+_SERVICES_TEXT = _FIXTURES / "connected_services_text"
+
+
+def test_connected_services_are_python_objects_in_the_agents_sandbox(tmp_path, monkeypatch):
+    from predict_rlm.backends import DirectPythonBackend
+    from predict_rlm.backends.jspi import JspiBackend
+
+    # DirectPythonBackend keeps its files in the working directory.
+    monkeypatch.chdir(tmp_path)
+    server = ServicesServer()
+    # The default sandbox, kept between runs: starting it is most of a run's time.
+    sandbox = JspiBackend(preinstall_packages=False)
+    tasks, hubspot, slack = map(ava.Catalog, ("google-tasks", "hubspot", "slack"))
+    done = "SUBMIT(answer=['done'])"
+    try:
+        # The whole text the agent reads, on the default sandbox, for each mix.
+        cases = {
+            "small": [tasks],
+            "large": [hubspot],
+            "mix": [tasks, hubspot],
+            "two_accounts": [slack(account="acme-hq"), slack(account="partner-ws")],
+            "allow": [hubspot(allow=["archive-call"]), slack(allow=["add-pins", "get-users"])],
+        }
+        for case, connections in cases.items():
+            # One case as an author runs it, with nothing said about the sandbox.
+            options = {} if case == "mix" else {"interpreter": sandbox}
+            answer, sent, _ = _run_with_services(server, connections, [done], **options)
+            assert answer == ["done"], case
+            # DSPy indents every instruction it sends.
+            before, _, after = sent[0].replace("\n        ", "\n").partition("# Connected")
+            expected = (_SERVICES_TEXT / f"{case}.txt").read_text().rstrip("\n")
+            text = f"# Connected{after[: len(expected) - len('# Connected')]}"
+            assert text == expected, case
+            # Nothing else in the prompt is about the services.
+            rest = before + after[len(text) - len("# Connected") :]
+            assert not re.search("hubspot|slack|google_tasks|acme_hq", rest, re.I), case
+        assert server.calls == []
+
+        # Calls, help, search, a refused argument, calls at the same time, a second
+        # block, and an author's own prompt that names a tool the older way.
+        blocks = [
+            "found = await hubspot.list_calls(limit=3)\n"
+            "print('CALL', found)\n"
+            "help(hubspot)\nhelp(hubspot.archive_call)\n"
+            "print('SEARCH', hubspot.search_tools('archive Email'))\n"
+            "print('NONE', hubspot.search_tools('spaceship'))\n"
+            "help(google_tasks.move_task)\n"
+            "try:\n    await hubspot.list_calls(limit='many')\n"
+            "except Exception as error:\n    print('REFUSED', error)",
+            "import asyncio\n"
+            "both = await asyncio.gather(\n"
+            "    acme_hq.list_channels(limit=1), partner_ws.list_channels(limit=2))\n"
+            "moved = await google_tasks.move_task('b', 't1', **{'from': 'a'})\n"
+            "older = await acme_hq__list_channels(limit=4)\n"
+            "SUBMIT(answer=[str(item) for item in (found, *both, moved, older)])",
+        ]
+        answer, sent, trace = _run_with_services(
+            server,
+            [tasks, hubspot, slack(account="acme-hq"), slack(account="partner-ws")],
+            blocks,
+            docs="First call acme_hq__list_channels to see the channels.",
+            interpreter=sandbox,
+        )
+        shown = " ".join(sent[1].split())
+        assert "'service': 'hubspot', 'tool': 'list-calls'" in shown, sent[1][-3000:]
+        for part in (
+            "HubSpot, 175 tools",
+            "archive_call - Archive a call. ",
+            "archive_call(callId: str)",
+            "callId (required): The call's identifier.",
+            "SEARCH archive_crm_email - Archive a crm email. ",
+            "NONE No tool of hubspot matches 'spaceship'.",
+            'Pass "from" as **{"from": value}.',
+            "REFUSED",
+            "invalid arguments for hubspot__list_calls: limit: 'many' is not of type 'integer'",
+        ):
+            assert part in shown, (part, sent[1][-6000:])
+        called = [
+            ("hubspot", "list-calls", {"limit": 3}),
+            ("acme-hq", "list-channels", {"limit": 1}),
+            ("partner-ws", "list-channels", {"limit": 2}),
+            ("google-tasks", "move-task", {"to": "b", "taskId": "t1", "from": "a"}),
+            ("acme-hq", "list-channels", {"limit": 4}),
+        ]
+        assert sorted(map(repr, answer)) == sorted(
+            repr(str(dict(zip(("service", "tool", "arguments"), call)))) for call in called
+        )
+        assert sorted(server.calls, key=repr) == sorted(called, key=repr)
+        # Traces keep the tools' names; the agent's code is recorded as it wrote it.
+        assert '"name":"hubspot__list_calls"' in trace
+        assert "connected services lost" not in trace and "_getframe" not in trace
+
+        # Names Python or the step already uses: the text and the object agree.
+        answer, sent, _ = _run_with_services(
+            server,
+            [ava.Catalog("calendar"), slack(allow=["get-users"])],
+            [
+                "import calendar\n"
+                "names = [calendar.__name__, slack]\n"
+                "for method in ('search_tools_', 'class_', '_2fa'):\n"
+                "    called = await getattr(calendar_service, method)()\n"
+                "    names.append(called['tool'])\n"
+                "await calendar_service.tree(root={'next': {}})\n"
+                "await calendar_service.book(7, self='me', seats=2, **{'class': 1})\n"
+                "await slack_service.get_users()\n"
+                "SUBMIT(answer=names)"
+            ],
+            inputs=("slack", "any"),
+            interpreter=sandbox,
+        )
+        assert answer == ["calendar", "a step input", "search-tools", "class", "2fa"]
+        for line in ("- calendar_service: Calendar, 6 tools", "- slack_service: Slack, 1 tool"):
+            assert line in sent[0]
+        # No rule of an unusual schema is lost.
+        shown = " ".join(sent[0].split())
+        for part in (
+            "book(token: int, self: str = None, room: object = None, **arguments)",
+            "token (required) self (optional): Who books. At most 9 characters. "
+            "class (int, optional) room (optional): Not allowed.",
+            'Rules across arguments (JSON Schema): {"additionalProperties": {"type": ',
+            '"Seats": {"type": "integer", "minimum": 10}',
+        ):
+            assert part in shown, part
+
+        # The default sandbox's process stops between two blocks: a new one starts
+        # by itself, without the agent's variables but with its services.
+        server.calls.clear()
+
+        def stop_sandbox(turn: int) -> None:
+            if turn == 2:
+                sandbox.deno_process.kill()
+                sandbox.deno_process.wait(timeout=20)
+
+        again = [
+            # An error in our words is the agent's own: its code does not run again.
+            "kept = await hubspot.list_calls(limit=1)\n"
+            "raise NameError('connected services lost')",
+            "lost = 'kept' not in globals()\n"
+            "found = await hubspot.list_calls(limit=2)\n"
+            "SUBMIT(answer=[str(lost), found['tool']])",
+        ]
+        answer, _, _ = _run_with_services(
+            server, [hubspot], again, interpreter=sandbox, before=stop_sandbox
+        )
+        assert answer == ["True", "list-calls"]
+        assert [call[2] for call in server.calls] == [{"limit": 1}, {"limit": 2}]
+
+        # The other kind of sandbox: code that ignores its time limit is stopped and
+        # only plain variables come back. The agent is not told its services are lost.
+        interpreter = DirectPythonBackend(recoverable_timeout_grace=20)
+        stuck = (
+            "import time\n"
+            "while True:\n    try:\n        time.sleep(60)\n"
+            "    except BaseException:\n        pass"
+        )
+        found = "SUBMIT(answer=[kept, (await hubspot.list_calls(limit=5))['tool']])"
+        try:
+            answer, sent, _ = _run_with_services(
+                server,
+                [hubspot],
+                ["import json\nkept = 'kept'", stuck, found],
+                interpreter=interpreter,
+                model_execution_timeout=True,
+                limits=(None, 2, None),
+            )
+        finally:
+            interpreter.shutdown()
+        assert answer == ["kept", "list-calls"]
+        (lost,) = re.findall("Lost globals / imports: (.*)", sent[2])
+        assert "json" in lost and "hubspot" not in lost
+    finally:
+        sandbox.shutdown()
+        server.close()
 
 
 class _LoginService:

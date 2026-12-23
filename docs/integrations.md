@@ -595,7 +595,8 @@ server. When the step starts, before its own code runs, Avalanche:
 3. offers each one to the agent as `<integration>__<tool>`, with the server's
    description and argument schema. Characters other than letters, digits and
    `_` in either name are written `_`: tool `list-pages` of server `acme-kb` is
-   `acme_kb__list_pages`.
+   `acme_kb__list_pages`. On PredictRLM the agent also gets
+   [an object per server](#how-an-agent-calls-a-service).
 
 A call from the agent is checked against the tool's argument schema, sent to
 the server, and its result returned to the model. Calls and failures are in
@@ -603,6 +604,48 @@ the run trace like any other tool call. The connection lives for the step.
 When the step ends, whether it succeeded, failed or was cancelled, the
 connection is closed and the process stopped; a local server is also stopped
 if the run's own process is killed.
+
+### How an agent calls a service
+
+An agent on PredictRLM, the default runtime, works by writing Python. In its code
+each MCP server and built-in of the step is an object, and each tool is an async
+method of it:
+
+```python
+deals = await hubspot.list_deals(limit=10)
+help(hubspot)                      # every tool, one line each
+help(hubspot.list_deals)           # one tool's description and arguments
+print(hubspot.search_tools("deal"))  # the tools that match a keyword
+```
+
+Avalanche defines the objects before the agent's first code runs, and again if its
+sandbox restarts. A service that offers the step no tool gets no object. The agent's instructions start with the list of services, then
+give each one's tools:
+
+- up to 20 tools, or any number picked with `allow=[...]`: every tool with its
+  arguments;
+- more than 20 tools: every tool's name. The agent reads the arguments of the
+  ones it needs with `help()`.
+
+The object has the service's name with `-` written `_`: `google-tasks` is
+`google_tasks`. A built-in declared with `account="acme-hq"` is `acme_hq`, so a step
+with two accounts of one service gets two objects. The instructions say which
+service and which account each object is.
+
+| A service or tool is named like | The agent's code uses |
+| --- | --- |
+| One of the step's inputs, outputs or tools; a Python builtin or keyword; a module agents often import, such as `calendar`, `email` or `requests` | `<name>_service`: `calendar_service` |
+| A Python keyword, for a tool: `class` | `class_` |
+| `search_tools`, for a tool | `search_tools_` |
+
+A clash of this kind never fails the step, and the instructions show the name the
+agent must use. An agent that assigns to `hubspot`, or imports a package of that
+name, replaces the object, as in any Python code.
+
+The function `hubspot__list_deals` is still defined for each tool, so a prompt that
+names it keeps working, and it is the name in traces and run views. ClaudeAgent and
+OpenAIAgent offer the tools under these names only. So does every runtime for the
+tools of an `ava.Connector`.
 
 ### Accounts for MCP servers
 

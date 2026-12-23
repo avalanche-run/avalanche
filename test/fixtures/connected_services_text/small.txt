@@ -1,0 +1,94 @@
+# Connected services
+
+These Python objects are already defined. Do not import them.
+
+- google_tasks: Google Tasks, 12 tools
+
+Each tool is an async method of its object. Call it with await.
+
+## google_tasks
+
+All 12 tools, with their arguments:
+
+await google_tasks.complete_task(taskListId: str, taskId: str)
+  Mark a task as done.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  taskId (required): The task's identifier.
+
+await google_tasks.create_task(taskListId: str, title: str, links: list[dict] = None)
+  Create a task, with its links.
+
+  The task is added at the top.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  title (required): The task's name.
+  links (optional): At most 5 items.
+    each item:
+      url (str, required): Format: uri.
+      label (str, optional): What the reader sees.
+
+await google_tasks.create_task_list(title: str)
+  Create a task list.
+  title (required): The list's name.
+
+await google_tasks.delete_task(taskListId: str, taskId: str)
+  Delete a task.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  taskId (required): The task's identifier.
+
+await google_tasks.delete_task_list(taskListId: str)
+  Delete a task list and its tasks.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+
+await google_tasks.get_task(taskListId: str, taskId: str)
+  Get a task.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  taskId (required): The task's identifier.
+
+await google_tasks.get_task_list(taskListId: str)
+  Get a task list by ID, including the connected user's default list.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+
+await google_tasks.list_task_lists(limit: int = None)
+  List the user's task lists.
+  limit (optional): How many records to return. Default: 10. From 1 to
+  100.
+
+await google_tasks.list_tasks(taskListId: str, limit: int = None, status: str = None, dueBefore: str | None = None)
+  List the tasks of a list.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  limit (optional): How many records to return. Default: 10. From 1 to
+  100.
+  status (optional): Only tasks in this state. One of: "open", "done".
+  dueBefore (optional): Only tasks due before this day.
+
+await google_tasks.move_task(to: str, taskId: str, **arguments)
+  Move a task to another list.
+  from (str, required): Opaque task-list identifier, or @default for the
+  connected user's default list.
+  to (required): Opaque task-list identifier, or @default for the
+  connected user's default list.
+  taskId (required): The task's identifier.
+  Pass "from" as **{"from": value}.
+
+await google_tasks.rename_task_list(taskListId: str, title: str)
+  Rename a task list.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  title (required): The new name.
+
+await google_tasks.update_task(taskListId: str, taskId: str, changes: dict)
+  Change a task.
+  taskListId (required): Opaque task-list identifier, or @default for
+  the connected user's default list.
+  taskId (required): The task's identifier.
+  changes (required): Rules (JSON Schema): {"not": {"required":
+  ["title", "clearTitle"]}}
+    title (str, optional): The new name.
+    clearTitle (bool, optional)

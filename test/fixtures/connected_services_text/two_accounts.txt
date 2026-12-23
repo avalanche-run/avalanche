@@ -1,0 +1,60 @@
+# Connected services
+
+These Python objects are already defined. Do not import them.
+
+- acme_hq: Slack, account "acme-hq", 81 tools
+- partner_ws: Slack, account "partner-ws", 81 tools
+
+Each tool is an async method of its object. Call it with await.
+
+## acme_hq
+
+All 81 tools, by name only. Before you call one, read its description
+and arguments with help(), for example help(acme_hq.add_channels).
+To find tools by keyword, use acme_hq.search_tools("keyword").
+
+add_bookmarks, add_channels, add_files, add_lists, add_messages,
+add_pins, add_reactions, add_reminders, add_users, archive_bookmarks,
+archive_channels, archive_files, archive_lists, archive_messages,
+archive_pins, archive_reactions, archive_reminders, archive_users,
+create_bookmarks, create_channels, create_files, create_lists,
+create_messages, create_pins, create_reactions, create_reminders,
+create_users, delete_bookmarks, delete_channels, delete_files,
+delete_lists, delete_messages, delete_pins, delete_reactions,
+delete_reminders, delete_users, get_bookmarks, get_channels,
+get_files, get_lists, get_messages, get_pins, get_reactions,
+get_reminders, get_users, list_bookmarks, list_channels, list_files,
+list_lists, list_messages, list_pins, list_reactions, list_reminders,
+list_users, remove_bookmarks, remove_channels, remove_files,
+remove_lists, remove_messages, remove_pins, remove_reactions,
+remove_reminders, remove_users, search_bookmarks, search_channels,
+search_files, search_lists, search_messages, search_pins,
+search_reactions, search_reminders, search_users, update_bookmarks,
+update_channels, update_files, update_lists, update_messages,
+update_pins, update_reactions, update_reminders, update_users
+
+## partner_ws
+
+All 81 tools, by name only. Before you call one, read its description
+and arguments with help(), for example help(partner_ws.add_channels).
+To find tools by keyword, use partner_ws.search_tools("keyword").
+
+add_bookmarks, add_channels, add_files, add_lists, add_messages,
+add_pins, add_reactions, add_reminders, add_users, archive_bookmarks,
+archive_channels, archive_files, archive_lists, archive_messages,
+archive_pins, archive_reactions, archive_reminders, archive_users,
+create_bookmarks, create_channels, create_files, create_lists,
+create_messages, create_pins, create_reactions, create_reminders,
+create_users, delete_bookmarks, delete_channels, delete_files,
+delete_lists, delete_messages, delete_pins, delete_reactions,
+delete_reminders, delete_users, get_bookmarks, get_channels,
+get_files, get_lists, get_messages, get_pins, get_reactions,
+get_reminders, get_users, list_bookmarks, list_channels, list_files,
+list_lists, list_messages, list_pins, list_reactions, list_reminders,
+list_users, remove_bookmarks, remove_channels, remove_files,
+remove_lists, remove_messages, remove_pins, remove_reactions,
+remove_reminders, remove_users, search_bookmarks, search_channels,
+search_files, search_lists, search_messages, search_pins,
+search_reactions, search_reminders, search_users, update_bookmarks,
+update_channels, update_files, update_lists, update_messages,
+update_pins, update_reactions, update_reminders, update_users

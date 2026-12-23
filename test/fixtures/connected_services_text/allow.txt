@@ -1,0 +1,30 @@
+# Connected services
+
+These Python objects are already defined. Do not import them.
+
+- hubspot: HubSpot, 1 tool
+- slack: Slack, 2 tools
+
+Each tool is an async method of its object. Call it with await.
+
+## hubspot
+
+The 1 tool this step may use, with its arguments:
+
+await hubspot.archive_call(callId: str)
+  Archive a call. It can be restored.
+  callId (required): The call's identifier.
+
+## slack
+
+The 2 tools this step may use, with their arguments:
+
+await slack.add_pins(limit: int = None)
+  Add pins.
+  limit (optional): How many records to return. Default: 10. From 1 to
+  100.
+
+await slack.get_users(limit: int = None)
+  Get users.
+  limit (optional): How many records to return. Default: 10. From 1 to
+  100.

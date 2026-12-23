@@ -867,19 +867,33 @@ def with_integrations[F: Callable[..., object]](
 
 
 @dataclass(frozen=True)
+class ConnectedService:
+    """The MCP server or built-in a tool comes from, as an agent is told about it."""
+
+    # The part of its tools' names before ``__``.
+    name: str
+    display_name: str
+    # The account a built-in was declared with; ``None`` when the step named none.
+    account: str | None
+    # Whether the step picked its tools with ``allow=[...]``.
+    narrowed: bool
+
+
+@dataclass(frozen=True)
 class IntegrationTool:
     """One integration tool as an agent runtime receives it.
 
     A Connector tool is described by its function's signature and
     ``input_schema`` is ``None``. An MCP tool has no Python signature: the
     server's JSON Schema describes its arguments, and ``function`` takes them
-    as keyword arguments.
+    as keyword arguments. ``service`` is the server it comes from.
     """
 
     name: str
     description: str | None
     function: Callable[..., object]
     input_schema: Mapping[str, JsonValue] | None = None
+    service: ConnectedService | None = None
 
 
 @asynccontextmanager

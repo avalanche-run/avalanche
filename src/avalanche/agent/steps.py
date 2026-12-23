@@ -387,6 +387,7 @@ class Agent:
                     description=tool.description,
                     function=tool.function,
                     input_schema=None if tool.input_schema is None else dict(tool.input_schema),
+                    service=tool.service,
                 )
                 for tool in self._integration_tools
             )
