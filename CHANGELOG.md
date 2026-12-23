@@ -15,14 +15,19 @@
   deployment's digest does not change; tools of your own `ava.Connector` classes, and
   agents on ClaudeAgent and OpenAIAgent, are offered as before. See
   [the guide](docs/integrations.md#how-an-agent-calls-a-service).
-- Removed (operator-ui): `OrganizationConnectionsPanel` and its types. No host uses it;
-  `ProjectConnectionsPanel` stays, and takes a `ConnectionLoginApi`. The local UI is
-  unchanged.
 - Changed: when a built-in's tools cannot be reached, the step's error names the built-in:
   `the tools of 'slack' are unavailable right now; retry the step`.
 - Deprecated: `integrations=` on a step and `connection=` on a built-in. They still
   work. `ava dev`, `ava operator` and `delta deploy` print one warning per flow file
   with the lines to change to `connections=` and `account=`; runs print nothing.
+
+## 0.20.99
+
+Releases 0.20.88 to 0.20.99 shipped from this section.
+
+- Removed (operator-ui): `OrganizationConnectionsPanel` and its types. No host uses it;
+  `ProjectConnectionsPanel` stays, and takes a `ConnectionLoginApi`. The local UI is
+  unchanged.
 - Added: a step accepts its outside services as `connections=[...]`, and a built-in
   its account as `account="..."`. `integrations=` and `connection=` are the older names
   of the same arguments and keep working. Giving both names at once is an
