@@ -6,6 +6,9 @@
   operator says "We couldn't load the timeline. Try again in a moment." instead of a raw
   error, keeps the entries it already shows, and reads again by itself once the operator
   is back. A refusal still shows its own text.
+- Fixed: a run with `ava.decision.map(..., show=fn)` over a mapped step's results never
+  ended. Its cards open now, a skipped item gets none, and a decision keeps its item's
+  number: after a skipped item 1, item 2 is answered as `reviews[2]`, not `reviews[1]`.
 - Documented: a run list holds every run, newest first, unless the answer carries a
   cutoff (`floor`). The local operator never sends one, also after a restart. See
   [run lists](docs/api/runs.md#run-lists).

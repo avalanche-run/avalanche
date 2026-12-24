@@ -71,6 +71,24 @@ def run_local_schedule(
             for item in pending.values()
         )
 
+    def show_decision(show_id: str, child: str) -> None:
+        """Open the decision whose show step completed."""
+        from .dag import _unwrap_lineaged_tree
+
+        shown = _unwrap_lineaged_tree(results[show_id])
+        if not isinstance(shown, BaseModel):
+            raise TypeError("decision.map show must return a Pydantic model")
+        if hooks and hooks.on_node_start:
+            hooks.on_node_start(child)
+        waits.arm_shown_decision(child, shown.model_dump(mode="json"))
+
+    def drop_decision(child: str) -> None:
+        """An item whose show step is skipped gets no decision."""
+        waits.drop_decision(child)
+        for group, children in map_groups.items():
+            if child in children:
+                map_groups[group] = tuple(other for other in children if other != child)
+
     if hooks is not None and hooks.resume_results is not None:
         from ._frames import annotation_has_frames, restore_step_value
         from .results import EncodedWorkflowResult, decode_workflow_result
@@ -159,6 +177,8 @@ def run_local_schedule(
                     except StepSkipped as exc:
                         # A skip is the step's own outcome: never retried, never a failure.
                         skip(node_id, exc.reason)
+                        if node_id in show_decisions:
+                            drop_decision(show_decisions[node_id])
                     except Exception as exc:
                         policy = ref.node.policy
                         if (
@@ -204,17 +224,7 @@ def run_local_schedule(
                         complete(node_id, node_ref, value)
                         completed.add(node_id)
                         if node_id in show_decisions:
-                            from .dag import _unwrap_lineaged_tree
-
-                            shown = _unwrap_lineaged_tree(results[node_id])
-                            if not isinstance(shown, BaseModel):
-                                raise TypeError(
-                                    "decision.map show must return a Pydantic model"
-                                )
-                            child = show_decisions[node_id]
-                            if hooks and hooks.on_node_start:
-                                hooks.on_node_start(child)
-                            waits.arm_shown_decision(child, shown.model_dump(mode="json"))
+                            show_decision(node_id, show_decisions[node_id])
 
                 for group, children in list(map_groups.items()):
                     if not all(waits.resolved(child) for child in children):
@@ -321,11 +331,19 @@ def run_local_schedule(
                         if spec.map_max_items is not None:
                             from .dag import _unwrap_lineaged_tree
 
+                            indexes = None
                             if spec.map_source_node_id is not None:
                                 source = ref.kwargs["items"]
                                 items = _unwrap_lineaged_tree(results[source.future_id])
                                 if source.tuple_index is not None:
                                     items = items[source.tuple_index]
+                                elif maps.is_mapped(source):
+                                    n = maps.groups[source.future_id].n
+                                    assert n is not None
+                                    indexes = [
+                                        index for index in range(n)
+                                        if f"{source.future_id}[{index}]" in completed
+                                    ]
                                 if not isinstance(items, list):
                                     raise TypeError("decision.map input must resolve to a list")
                                 wire = [
@@ -340,14 +358,27 @@ def run_local_schedule(
                                 items = ref.node.map_values
                             validated = TypeAdapter(list[JsonValue]).validate_python(wire)
                             children = waits.expand_decisions(
-                                node_id, validated, arm=show_group_id is None
+                                node_id,
+                                validated,
+                                arm=show_group_id is None,
+                                indexes=indexes,
                             )
                             map_groups[node_id] = children
                             if show_group_id is not None:
-                                n = len(children)
-                                show_ids = [f"{show_group_id}[{i}]" for i in range(n)]
-                                dependencies[node_id] = show_ids
-                                show_decisions.update(zip(show_ids, children, strict=True))
+                                show_of = {
+                                    f"{show_group_id}{child.removeprefix(node_id)}": child
+                                    for child in children
+                                }
+                                dependencies[node_id] = list(show_of)
+                                # Over a mapped step's results, an item's show step runs as
+                                # soon as that item is done: it can be ahead of this.
+                                for show_id, child in show_of.items():
+                                    if show_id in completed:
+                                        show_decision(show_id, child)
+                                    elif show_id in skipped:
+                                        drop_decision(child)
+                                    else:
+                                        show_decisions[show_id] = child
                         else:
                             waits.arm(node_id, reviewed(node_id))
                             parked.add(node_id)

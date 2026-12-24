@@ -11,7 +11,7 @@ import json
 import re
 import time
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -262,8 +262,15 @@ class LocalWaits:
         self._preloads[node] = (self._validate(slot, value), principal)
 
     def expand_decisions(
-        self, node: str, items: list[JsonValue], *, arm: bool = True
+        self,
+        node: str,
+        items: list[JsonValue],
+        *,
+        arm: bool = True,
+        indexes: Sequence[int] | None = None,
     ) -> tuple[str, ...]:
+        """Create one decision per item. ``indexes``: each item's number in the mapped
+        step it comes from, where a skipped item leaves a gap."""
         with self.condition:
             parent = self._waits[node]
             maximum = parent.spec.map_max_items
@@ -272,7 +279,8 @@ class LocalWaits:
                 raise ValueError(
                     f"map_overflow: {len(items)} items exceeds max_items={maximum}"
                 )
-            children = tuple(f"{node}[{index}]" for index in range(len(items)))
+            numbers = range(len(items)) if indexes is None else indexes
+            children = tuple(f"{node}[{index}]" for index in numbers)
             if any(
                 address.startswith(f"{node}[") and address not in children
                 for address in self._preloads
@@ -302,6 +310,11 @@ class LocalWaits:
             slot = self._waits[node]
             slot.spec = slot.spec.model_copy(update={"show": shown}, deep=True)
             self.arm(node)
+
+    def drop_decision(self, node: str) -> None:
+        """Forget an item's decision that never opens: its show step was skipped."""
+        with self.condition:
+            del self._waits[node]
 
     def add_hold(self, node: str, output_adapter: TypeAdapter) -> None:
         with self.condition:

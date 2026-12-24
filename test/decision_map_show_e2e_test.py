@@ -224,3 +224,44 @@ def test_show_transient_retry_and_bound_before_rendering():
         overflow.result(timeout=5)
     assert calls == {}
     assert overflow.waits.snapshot() == []
+
+
+def test_show_over_a_mapped_step_opens_one_card_per_item_that_was_not_skipped():
+    """An item's card text can be ready before its decision exists; a skipped item,
+    or one whose show step skips itself, has no card, and the others keep their numbers."""
+
+    def show(draft: Draft) -> ReviewCard:
+        if draft.title == "hidden":
+            ava.skip("nothing to review")
+        return ReviewCard(draft=draft, policy="v1")
+
+    @ava.step
+    def write(title: str) -> Draft:
+        if title == "skipped":
+            ava.skip("nothing to write")
+        return Draft(title=title)
+
+    @ava.workflow
+    def flow():
+        drafts = write.map(["a", "skipped", "hidden", "b"])
+        return ava.decision.map(
+            Approval, drafts, prompt="Publish?", show=show, timeout=None, slug="reviews"
+        )
+
+    run = flow().run()
+    try:
+        with run.waits.condition:
+            assert run.waits.condition.wait_for(
+                lambda: [card["state"] for card in run.waits.snapshot()] == ["waiting"] * 2,
+                timeout=5,
+            )
+        cards = run.waits.snapshot()
+        assert {card["node_id"]: card["show"]["draft"]["title"] for card in cards} == {
+            "decision_1[0]": "a",
+            "decision_1[3]": "b",
+        }
+        for index in (3, 0):
+            run.decide(f"reviews[{index}]", {"kind": "approve"}, idempotency_key=str(index))
+        assert run.result(timeout=5) == [Approval(kind="approve")] * 2
+    finally:
+        run.cancel()

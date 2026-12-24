@@ -49,6 +49,9 @@ Called in an `@ava.machine` function, `ava.decision` declares a decision state i
 | `show` | function `item -> Pydantic model` | `None` | Builds what is shown for each item. Without it the item itself is shown. |
 
 Its result is a `list` of answers in item order. Each item is answered at `<slug>[<index>]`.
+Over a mapped step's results, a skipped item gets no decision and the others keep their
+numbers: after a skipped item 1, item 2 is answered at `<slug>[2]`. The list of answers is
+then shorter than the items.
 
 ### The outcome type
 
