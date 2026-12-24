@@ -175,12 +175,9 @@ export OPENAI_API_KEY=...
 uv run ava dev
 ```
 
-To keep a key in a file, put it in `.env`, which Git ignores, and pass that file to
-`uv run`. A plain `uv run ava dev` does not read `.env` for agent steps.
-
-```bash
-uv run --env-file .env ava dev
-```
+To keep a key in a file, put it in `.env` at the project root, which Git ignores:
+`ava dev` reads it at startup, and a name the shell sets keeps the shell's value.
+Restart `ava dev` after editing it.
 
 ## Choose a runtime and model
 

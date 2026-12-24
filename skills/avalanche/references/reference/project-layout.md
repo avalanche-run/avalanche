@@ -188,7 +188,7 @@ Avalanche does not read these; the model library a runtime uses does, in the pro
 
 Rules:
 
-- Agent steps do not read `.env`. Export the key, or start the operator with `uv run --env-file .env ava dev`.
+- `ava dev` and `ava operator` read `.env` at the project root at startup, so agent steps see its keys; a name the shell sets keeps the shell's value. Restart the operator after editing it ([local.md](../run/local.md)).
 - A local MCP server (`ava.MCP(name, command=[...])`) is started with the operator's whole environment; that is how it gets its credentials.
 - An integration's key or login is never an environment variable: connect it with `ava connect` ([integrations](../connect/integrations.md)).
 - On Avalanche Cloud, set variables for runs with `delta env set` or `delta deploy --env-file` ([delta-cli.md](delta-cli.md#environment-variables-and-integrations)).
