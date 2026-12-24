@@ -286,6 +286,11 @@ export interface OperatorApi {
     path: string,
     signal?: AbortSignal,
   ): Promise<Blob>;
+  /**
+   * True when a failed read got no answer (the host is down, restarting or too slow), so the
+   * same read may work in a moment. False for an answer that refuses: its own text is shown.
+   */
+  isUnanswered?(cause: unknown): boolean;
   // Optional capabilities. Run IDs address reads; adapters resolve their host's key/scope.
   getMachineInstance?(runId: string, signal?: AbortSignal): Promise<MachineInstance>;
   getMachineHistory?(
@@ -1329,6 +1334,16 @@ export class GrpcWebOperatorApi implements OperatorApi {
       binary += String.fromCharCode(...icon.content.subarray(offset, offset + 0x8000));
     }
     return `data:${icon.mediaType};base64,${btoa(binary)}`;
+  }
+
+  isUnanswered(cause: unknown): boolean {
+    if (!(cause instanceof RpcError)) return false;
+    return (
+      cause.code === "UNAVAILABLE" ||
+      cause.code === "DEADLINE_EXCEEDED" ||
+      // The transport reports a failed fetch as INTERNAL; an operator's own INTERNAL has metadata.
+      (cause.code === "INTERNAL" && Object.keys(cause.meta).length === 0)
+    );
   }
 
   // Machine sections and controls: one ControlMachine RPC carrying typed JSON.

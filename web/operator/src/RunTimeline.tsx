@@ -196,13 +196,16 @@ export function RunTimeline({
         )}
         {error}
         {visible.length === 0 ? (
-          <p className="m-3 text-[11px] text-muted" role={loading ? "status" : undefined}>
-            {loading
-              ? "Loading the run's timeline…"
-              : filter
-                ? "No entries for this selection."
-                : "No events recorded for this run yet."}
-          </p>
+          // After a failed read nothing is known: the error stands alone.
+          error && !filter ? null : (
+            <p className="m-3 text-[11px] text-muted" role={loading ? "status" : undefined}>
+              {loading
+                ? "Loading the run's timeline…"
+                : filter
+                  ? "No entries for this selection."
+                  : "No events recorded for this run yet."}
+            </p>
+          )
         ) : (
           <>
             <div

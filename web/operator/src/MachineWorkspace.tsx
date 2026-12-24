@@ -57,9 +57,14 @@ export function useRead<T>(
   { live = false, refreshKey }: MachineReadRefresh = {},
 ) {
   const [result, setResult] = useState<{ load: typeof load; value: T }>();
-  const [failure, setFailure] = useState<{ load: typeof load; error: string }>();
+  const [failure, setFailure] = useState<{
+    load: typeof load;
+    error: string;
+    cause: unknown;
+  }>();
   const value = result?.load === load ? result?.value : undefined;
   const error = failure?.load === load ? failure?.error : undefined;
+  const cause = failure?.load === load ? failure?.cause : undefined;
   const [revision, refresh] = useState(0);
   const liveRef = useRef(live);
   const reader = useRef<{ request: () => void }>(undefined);
@@ -96,7 +101,11 @@ export function useRead<T>(
         }
       } catch (cause) {
         if (!controller.signal.aborted)
-          setFailure({ load, error: cause instanceof Error ? cause.message : "Read failed" });
+          setFailure({
+            load,
+            error: cause instanceof Error ? cause.message : "Read failed",
+            cause,
+          });
       } finally {
         reading = false;
         endedAt = Date.now();
@@ -123,7 +132,7 @@ export function useRead<T>(
       reader.current = undefined;
     };
   }, [load]);
-  return { value, error, refresh: () => refresh((current) => current + 1) };
+  return { value, error, cause, refresh: () => refresh((current) => current + 1) };
 }
 
 /** The run's machine instance, re-read on each run change (see MachineReadRefresh). */
@@ -339,6 +348,7 @@ export function useMachineStateEntryDetails(
         }
       } catch (cause) {
         detail.error = cause instanceof Error ? cause.message : "Read failed";
+        detail.cause = cause;
       } finally {
         reading = false;
         endedAt = Date.now();
@@ -346,7 +356,8 @@ export function useMachineStateEntryDetails(
       if (controller.signal.aborted) return;
       setStore((current) => {
         const map = new Map(current.runId === runId ? current.details : []);
-        map.set(entry, detail);
+        // A failed read keeps what an earlier one loaded.
+        map.set(entry, detail.error === undefined ? detail : { ...map.get(entry), ...detail });
         return { runId, details: map };
       });
       // A live state entry whose key moved during the read is read again, spaced.
@@ -399,6 +410,7 @@ export function useMachineStateEntryDetails(
           map.set(entry, {
             ...current.details.get(entry),
             error: cause instanceof Error ? cause.message : "Read failed",
+            cause,
           });
           return { runId, details: map };
         });
@@ -431,6 +443,7 @@ export function useMachineStateEntryDetails(
         update((previous) => ({
           ...previous,
           error: cause instanceof Error ? cause.message : "Read failed",
+          cause,
         }));
       }
     },

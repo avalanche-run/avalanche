@@ -112,6 +112,8 @@ export interface MachineStateEntryDetail {
   /** Continuation to older reaction runs; null or absent when all are read. */
   reactionsCursor?: string | null;
   error?: string;
+  /** What the failed read threw, for the host's `isUnanswered`. */
+  cause?: unknown;
 }
 
 // Phases inside one state entry: entry, timer arming, body (steps, events, waits), exit.

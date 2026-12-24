@@ -251,6 +251,7 @@ interface WorkflowWorkspaceSurfaceProps extends Pick<
 /** Both hosts share selection policy, graph, run controls, and the inspector column. */
 /** Room left under the floating timeline for the canvas controls (zoom, fit, orientation). */
 const TIMELINE_CONTROLS_CLEARANCE = 210;
+const TIMELINE_UNANSWERED = "We couldn't load the timeline. Try again in a moment.";
 const EMPTY_TRANSITIONS: MachineTransition[] = [];
 const TIMELINE_MIN_HEIGHT = 160;
 /**
@@ -1319,23 +1320,34 @@ export function WorkflowWorkspaceSurface({
     ? `${sentenceList(missingFacts)} aren't listed for this run.`
     : undefined;
   const stateEntryErrors = [...stateEntryDetails.details.values()].filter((item) => item.error);
-  const timelineError =
-    machineRead.error || machineHistory.error || stateEntryErrors.length > 0 ? (
-      <p role="alert" className="m-2 text-[10px] text-danger">
-        {machineRead.error ?? machineHistory.error ?? stateEntryErrors[0].error}{" "}
-        <button
-          type="button"
-          className="underline"
-          onClick={() => {
-            machineRead.refresh();
-            machineHistory.refresh();
-            stateEntryDetails.retry();
-          }}
-        >
-          Retry read
-        </button>
-      </p>
-    ) : undefined;
+  const failedTimelineRead = machineRead.error
+    ? machineRead
+    : machineHistory.error
+      ? machineHistory
+      : stateEntryErrors[0];
+  const timelineUnanswered =
+    failedTimelineRead !== undefined && api.isUnanswered?.(failedTimelineRead.cause) === true;
+  const readTimelineAgain = () => {
+    machineRead.refresh();
+    machineHistory.refresh();
+    stateEntryDetails.retry();
+  };
+  // Once per return of the update stream, never on the failure itself: no polling.
+  const [streamLive, setStreamLive] = useState(state.connection === "live");
+  useEffect(() => {
+    const live = state.connection === "live";
+    if (live === streamLive) return;
+    setStreamLive(live);
+    if (live && timelineUnanswered) readTimelineAgain();
+  });
+  const timelineError = failedTimelineRead ? (
+    <p role="alert" className="m-2 text-[10px] text-danger">
+      {timelineUnanswered ? TIMELINE_UNANSWERED : failedTimelineRead.error}{" "}
+      <button type="button" className="underline" onClick={readTimelineAgain}>
+        Retry read
+      </button>
+    </p>
+  ) : undefined;
   // The selected entry's reaction runs read so far (newest first), for the selector;
   // a selected run that no page holds yet is still listed.
   const selectedEntryDetail =
