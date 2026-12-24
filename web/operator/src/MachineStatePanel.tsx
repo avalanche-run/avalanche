@@ -4,12 +4,12 @@ import { X } from "lucide-react";
 import type { OperatorApi } from "./api";
 import { capText } from "./capText";
 import { formatElapsedSeconds } from "./elapsedDuration";
-import type {
-  HookRun,
-  MachineInstance,
-  MachineSpec,
-  MachineStateEntryNode,
-  MachineTransition,
+import {
+  stepsStatus,
+  type HookRun,
+  type MachineInstance,
+  type MachineSpec,
+  type MachineTransition,
 } from "./machine";
 import { formatDelay, reactionTrigger, stateHooks, type StateWait } from "./machineGraph";
 import {
@@ -434,18 +434,6 @@ function StateDefinition({
   );
 }
 
-/** The status of an entry hook's steps, from the state entry's record. */
-function stepsStatus(nodes: Record<string, MachineStateEntryNode>): string | undefined {
-  const states = Object.values(nodes).map((node) => node.state);
-  if (states.length === 0) return undefined;
-  if (states.includes("failed")) return "failed";
-  if (states.some((item) => ["running", "waiting", "queued", "admitted"].includes(item)))
-    return "running";
-  if (states.includes("cancelled")) return "cancelled";
-  if (states.some((item) => item === "pending")) return "pending";
-  return "succeeded";
-}
-
 function clock(at: number | null | undefined) {
   if (!at) return undefined;
   const date = new Date(at * 1000);
@@ -685,7 +673,10 @@ function StateHistory({
               )}
               {declaration.exit_work && (
                 <li className={HOOK_ROW} data-hook-run="exit">
-                  <RunStatus status={record?.exit?.outcome ?? "pending"} glyphOnly />
+                  <RunStatus
+                    status={record?.exit ? (record.exit.outcome ?? "running") : "pending"}
+                    glyphOnly
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="text-secondary">on exit </span>
                     <WorkName work={declaration.exit_work} onOpenWork={onOpenWork} />

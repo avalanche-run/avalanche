@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: in the browser UI, a state's History panel shows its entry hook's real status: a
+  hook whose first step has not started is pending, not succeeded, and one between two
+  steps is running. A running exit hook has the running mark.
 - Fixed: in the browser UI, a run's input panel and a state's History panel that get no
   answer from the operator say "We couldn't load the input. Try again in a moment." and
   "We couldn't load this state's history. Try again in a moment." instead of a raw error,

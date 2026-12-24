@@ -138,6 +138,22 @@ export interface MachineStateEntryNode {
   g: number;
   attempts: number;
 }
+/** The status of an entry hook, from its own steps in the state entry's record. */
+export function stepsStatus(nodes: Record<string, MachineStateEntryNode>): string | undefined {
+  const states = Object.values(nodes).map((node) => node.state);
+  const some = (...of: string[]) => states.some((state) => of.includes(state));
+  if (states.length === 0) return undefined;
+  if (some("failed")) return "failed";
+  // The host lost the step and cannot say how it ended.
+  if (some("indeterminate")) return "indeterminate";
+  if (some("running", "waiting", "queued", "admitted")) return "running";
+  if (some("cancelled")) return "cancelled";
+  // Steps not started yet: the hook runs once one of them has finished.
+  const pending = ["pending", "blocked", "ready", "intended"];
+  if (some(...pending))
+    return states.every((state) => pending.includes(state)) ? "pending" : "running";
+  return "succeeded";
+}
 export interface MachineStateEntry {
   /** Host-provided bounded snapshot: this run ID, only this state entry's qualified
    * nodes/topology/expansions, retained I/O/trace tokens, scoped log token and seal.
