@@ -758,6 +758,10 @@ message ListRunSummariesRequestV2 {
   // Only runs with this status, as RunSummaryV2.status names it; unset lists every
   // status and another word is refused. A continuation repeats it.
   optional string status = 5;
+  // Unset, all pages come from one snapshot, whose continuation ends with this operator
+  // instance. Set, each page reads the runs created before the last page's, as they are
+  // now, and its continuation also works after a restart. A continuation repeats it.
+  optional bool resumable = 6;
 }
 
 message RunSummaryPageV2 {

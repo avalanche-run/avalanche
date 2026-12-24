@@ -9,6 +9,14 @@
 - Documented: a run list holds every run, newest first, unless the answer carries a
   cutoff (`floor`). The local operator never sends one, also after a restart. See
   [run lists](docs/api/runs.md#run-lists).
+- Changed: a page token of `GET /api/v1/runs` keeps working after an operator restart
+  and however much has happened since; it means "older than this run". The pages of one
+  list no longer come from the same moment: each shows its runs as they are when it is
+  read. A token you kept from before this upgrade is refused with `409`, as after any
+  restart until now: start again from the first page. A token used with another flow is
+  now refused with `400`, not `409`. `ava run list` reads this way too, and the gRPC
+  call `ListRunSummaries` does with the new `resumable` field. The first page after a
+  change no longer copies every run.
 - Added: `ava.catalog.airtable`, `ava.catalog.clickup`, `ava.catalog.confluence`,
   `ava.catalog.todoist`, `ava.catalog.typeform` and `ava.catalog.calendly`, for the
   provider that offers these built-ins.

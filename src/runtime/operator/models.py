@@ -413,6 +413,11 @@ class RunState:
             )
             else self.open_waits
         )
+
+    @property
+    def human_status(self) -> str:
+        return _human_status(self)
+
     rerun_of_run_id: str | None = None
     # Kept from run_links: the run that started this one, and how many runs this
     # one started or attached to.
@@ -555,6 +560,12 @@ class NodeSnapshot:
     retry: StepRetry | None = None
 
 
+def _human_status(run: RunState | RunSummary) -> str:
+    return local_human_status(
+        run.status.value, sum(run.waiting_on or EMPTY_WAITING_ON), run.running_outside_wait
+    )
+
+
 @dataclass(frozen=True)
 class RunSummary:
     """List-safe run metadata with no logs, agent events, or trace bodies."""
@@ -579,11 +590,8 @@ class RunSummary:
 
     @property
     def human_status(self) -> str:
-        return local_human_status(
-            self.status.value,
-            sum(self.waiting_on or EMPTY_WAITING_ON),
-            self.running_outside_wait,
-        )
+        return _human_status(self)
+
     rerun_of_run_id: str | None = None
     skips: RunSkips | None = None
     # The run's name from its workflow's run-name template; None shows the run ID.

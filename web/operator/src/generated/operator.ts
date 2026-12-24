@@ -1796,6 +1796,14 @@ export interface ListRunSummariesRequestV2 {
      * @generated from protobuf field: optional string status = 5
      */
     status?: string;
+    /**
+     * Unset, all pages come from one snapshot, whose continuation ends with this operator
+     * instance. Set, each page reads the runs created before the last page's, as they are
+     * now, and its continuation also works after a restart. A continuation repeats it.
+     *
+     * @generated from protobuf field: optional bool resumable = 6
+     */
+    resumable?: boolean;
 }
 /**
  * @generated from protobuf message avalanche.operator.RunSummaryPageV2
@@ -8866,7 +8874,8 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
             { no: 2, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 3, name: "continuation", kind: "message", T: () => ContinuationRefV2 },
             { no: 4, name: "project", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "status", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "status", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "resumable", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<ListRunSummariesRequestV2>): ListRunSummariesRequestV2 {
@@ -8897,6 +8906,9 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
                 case /* optional string status */ 5:
                     message.status = reader.string();
                     break;
+                case /* optional bool resumable */ 6:
+                    message.resumable = reader.bool();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8924,6 +8936,9 @@ class ListRunSummariesRequestV2$Type extends MessageType<ListRunSummariesRequest
         /* optional string status = 5; */
         if (message.status !== undefined)
             writer.tag(5, WireType.LengthDelimited).string(message.status);
+        /* optional bool resumable = 6; */
+        if (message.resumable !== undefined)
+            writer.tag(6, WireType.Varint).bool(message.resumable);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

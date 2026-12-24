@@ -407,6 +407,7 @@ def create_rest_app(channel: grpc.Channel) -> FastAPI:
                     continuation=query.continuation_message(),
                     project=query.project or None,
                     status=query.status,
+                    resumable=True,
                 ),
                 timeout=_RPC_TIMEOUT_SECONDS,
             )

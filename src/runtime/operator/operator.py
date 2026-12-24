@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 import uuid
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import OrderedDict, deque
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future
@@ -34,7 +34,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Callable, Literal, TypeVar
 from uuid import uuid4
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, PositiveInt
 from pydantic_core import PydanticSerializationError, to_jsonable_python
 
 from avalanche._dataflow import (
@@ -862,6 +862,9 @@ class Operator:
             self._mp = multiprocessing.get_context("spawn")
             self._runs: dict[str, RunState] = {}
             self._run_created_sequences: dict[str, int] = {}
+            # (created sequence, run ID) of every stored run, oldest first. A new run's
+            # sequence is above all others, so appending keeps the order.
+            self._run_positions: list[tuple[int, str]] = []
             self._run_revisions: dict[str, int] = {}
             self._run_activity_sequences: dict[str, int] = {}
             self._node_revisions: dict[tuple[str, str], int] = {}
@@ -1059,6 +1062,7 @@ class Operator:
             loaded_runs = RunsTable.load_all(connection)
             parents, child_counts = RunCallsTable.family(connection)
             details = load_run_detail_totals(connection)
+        self._state_db_created_at = metadata.created_at
         # The catalog of this instance is the one discovery just built, as of now.
         self._sequence = metadata.update_sequence
         self._catalog_sequence = metadata.update_sequence
@@ -1071,6 +1075,7 @@ class Operator:
             run.child_run_count = child_counts.get(run.run_id, 0)
             self._runs[run.run_id] = run
             self._run_created_sequences[run.run_id] = stored.created_sequence
+            self._run_positions.append((stored.created_sequence, run.run_id))
             self._run_revisions[run.run_id] = stored.revision
             self._run_activity_sequences[run.run_id] = stored.activity_sequence
             for node_id, revision in stored.node_revisions.items():
@@ -1363,10 +1368,7 @@ class Operator:
         ``status`` keeps the runs with that human status; ``None`` keeps every run.
         """
         size = _bounded_page_size(page_size)
-        if status is not None and status not in HUMAN_STATUSES:
-            raise ValueError(
-                f"Unknown run status {status!r}; use one of {', '.join(HUMAN_STATUSES)}"
-            )
+        _validate_human_status(status)
         with self._lock:
             if page_token:
                 token = _decode_page_token(page_token)
@@ -1426,6 +1428,84 @@ class Operator:
             return RunSummaryPage(
                 operator_instance_id=self._operator_instance_id,
                 as_of_sequence=baseline.as_of_sequence,
+                runs=tuple(selected),
+                next_page_token=next_page_token,
+            )
+
+    def list_run_summaries_by_position(
+        self,
+        workflow_selector: str = "",
+        *,
+        project: str = "",
+        status: str | None = None,
+        page_size: int = 0,
+        page_token: str = "",
+    ) -> RunSummaryPage:
+        """Return the newest runs, or those created before the token's run, as they are now.
+
+        The token names a stored position, not this instance or a snapshot, so it also
+        works after a restart. Only the page's runs are summarized.
+        """
+        size = _bounded_page_size(page_size)
+        _validate_human_status(status)
+        with self._lock:
+            if page_token:
+                token = _RunPositionToken.decode(page_token)
+                if (token.workflow_selector, token.project, token.status) != (
+                    workflow_selector,
+                    project,
+                    status,
+                ):
+                    raise ValueError(
+                        "Page token does not match the request's workflow selector, "
+                        "project and status"
+                    )
+                if token.state_db_created_at != self._state_db_created_at:
+                    raise ValueError("Page token is from another state database")
+                workflow_id = token.workflow_id
+                end = bisect_left(self._run_positions, (token.created_sequence, token.run_id))
+            else:
+                workflow_id = workflow_selector and self._resolve_summary_workflow_id(
+                    tuple(
+                        run
+                        for run in self._runs.values()
+                        if not project or run.project == project
+                    ),
+                    workflow_selector,
+                    project,
+                )
+                end = len(self._run_positions)
+            older = (
+                self._runs[self._run_positions[index][1]] for index in range(end - 1, -1, -1)
+            )
+            candidates = tuple(
+                self._run_summary_locked(run)
+                for run in islice(
+                    (
+                        run
+                        for run in older
+                        if (not project or run.project == project)
+                        and workflow_id in ("", run.workflow_id or run.flow_name)
+                        and (status is None or run.human_status == status)
+                    ),
+                    size + 1,
+                )
+            )
+            selected = _take_bounded_summaries(candidates, size)
+            next_page_token = ""
+            if len(selected) < len(candidates):
+                next_page_token = _RunPositionToken(
+                    state_db_created_at=self._state_db_created_at,
+                    workflow_selector=workflow_selector,
+                    workflow_id=workflow_id,
+                    project=project,
+                    status=status,
+                    created_sequence=selected[-1].created_sequence,
+                    run_id=selected[-1].run_id,
+                ).encode()
+            return RunSummaryPage(
+                operator_instance_id=self._operator_instance_id,
+                as_of_sequence=self._sequence,
                 runs=tuple(selected),
                 next_page_token=next_page_token,
             )
@@ -2174,7 +2254,7 @@ class Operator:
 
     def _resolve_summary_workflow_id(
         self,
-        summaries: tuple[RunSummary, ...],
+        summaries: tuple[RunSummary | RunState, ...],
         workflow_selector: str,
         project: str,
     ) -> str:
@@ -2829,7 +2909,9 @@ class Operator:
                         failure.add_note(f"Removing the stored run also failed: {exc}")
                 if _machine_state_entry is None and not _resume:
                     self._runs.pop(run_id, None)
-                    self._run_created_sequences.pop(run_id, None)
+                    created_sequence = self._run_created_sequences.pop(run_id, None)
+                    if created_sequence is not None:
+                        self._run_positions.remove((created_sequence, run_id))
                     self._run_revisions.pop(run_id, None)
                     self._run_activity_sequences.pop(run_id, None)
                     if run is not None:
@@ -5739,6 +5821,8 @@ class Operator:
             rollback.restore(self, run)
             raise
         self._sequence = publication_sequence
+        if is_new:
+            self._run_positions.append((first_sequence, run.run_id))
         if run.status in TERMINAL_RUN_STATUSES:
             self._summary_reducers.pop(run.run_id, None)
         self._stream_history.extend(updates)
@@ -6048,6 +6132,41 @@ def _validated_descriptor_cursor(cursor: int, field_name: str) -> int:
     if type(cursor) is not int or cursor < 0:
         raise ValueError(f"{field_name} must be a non-negative integer")
     return cursor
+
+
+def _validate_human_status(status: str | None) -> None:
+    if status is not None and status not in HUMAN_STATUSES:
+        raise ValueError(
+            f"Unknown run status {status!r}; use one of {', '.join(HUMAN_STATUSES)}"
+        )
+
+
+class _RunPositionToken(BaseModel):
+    """The last run of a page and the filters it was read with."""
+
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    kind: Literal["run-position-1"] = "run-position-1"
+    # Positions mean something only within the database that issued them.
+    state_db_created_at: float
+    workflow_selector: str
+    workflow_id: str
+    project: str
+    status: str | None
+    created_sequence: PositiveInt
+    run_id: str
+
+    def encode(self) -> str:
+        return base64.urlsafe_b64encode(self.model_dump_json().encode()).decode().rstrip("=")
+
+    @classmethod
+    def decode(cls, token: str) -> _RunPositionToken:
+        try:
+            return cls.model_validate_json(
+                base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+            )
+        except ValueError:
+            raise ValueError("Invalid page token") from None
 
 
 def _encode_page_token(

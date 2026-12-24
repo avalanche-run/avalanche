@@ -159,6 +159,7 @@ def run_command(argv: list[str]) -> int:
                     page_size=100,
                     project=args.project or None,
                     status=args.status,
+                    resumable=True,
                 )
                 runs = []
                 while True:

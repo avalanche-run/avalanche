@@ -1697,15 +1697,26 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
     # ── Run projections ───────────────────────────────────
 
     def ListRunSummaries(self, request, context):  # noqa: N802
-        token = self._continuation_token(
-            request.continuation,
-            context,
-            stream=_EVENTS_STREAM,
-            category="run-summaries",
-            workflow_selector=request.workflow_selector,
-        )
+        if request.resumable:
+            # A position names no scope or cursor: those end with this instance.
+            if request.continuation.HasField("scope_ref"):
+                context.abort(
+                    grpc.StatusCode.FAILED_PRECONDITION,
+                    "Continuation belongs to a snapshot list; start again from the first page",
+                )
+            token = request.continuation.continuation_id
+            list_page = self._op.list_run_summaries_by_position
+        else:
+            token = self._continuation_token(
+                request.continuation,
+                context,
+                stream=_EVENTS_STREAM,
+                category="run-summaries",
+                workflow_selector=request.workflow_selector,
+            )
+            list_page = self._op.list_run_summaries
         try:
-            page = self._op.list_run_summaries(
+            page = list_page(
                 request.workflow_selector,
                 project=request.project,
                 status=request.status if request.HasField("status") else None,
@@ -1724,6 +1735,10 @@ class OperatorV2Servicer(pb_grpc.OperatorServiceV2Servicer):
             runs=self._summary_messages(page.runs),
             scope_ref=self._scope(),
         )
+        if request.resumable:
+            if page.next_page_token:
+                message.next_page.continuation_id = page.next_page_token
+            return message
         next_page = self._continuation(
             cursor,
             page.next_page_token,

@@ -464,7 +464,7 @@ def test_rest_encoded_run_identifier_remains_one_path_segment(proxy):
     assert [item["run_sequence"] for item in activity["activities"]] == ["1"]
 
 
-def test_rest_run_pages_retain_snapshot_and_reject_changed_filter(proxy):
+def test_rest_run_pages_keep_their_position_and_reject_changed_filter(proxy):
     operator, server = proxy
     for run_id in ("run-1", "run-2", "run-3"):
         _seed_rest_run(operator, run_id)
@@ -480,7 +480,7 @@ def test_rest_run_pages_retain_snapshot_and_reject_changed_filter(proxy):
     assert not second.get("next_page", {}).get("continuation_id")
     changed = urlencode({"continuation": continuation, "workflow_selector": "other"})
     _assert_rest_error(
-        _rest(server, "GET", f"/api/v1/runs?{changed}"), 409, "FAILED_PRECONDITION"
+        _rest(server, "GET", f"/api/v1/runs?{changed}"), 400, "INVALID_ARGUMENT"
     )
     changed = urlencode({"continuation": continuation, "status": "queued"})
     _assert_rest_error(

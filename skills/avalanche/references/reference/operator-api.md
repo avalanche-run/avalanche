@@ -154,7 +154,7 @@ curl -s -X POST http://127.0.0.1:7435/api/v1/runs \
 | `project` | all | only runs of this project; repeat it with a `continuation` |
 | `status` | all | only runs with this status, one of the `status` values below; repeat it with a `continuation` |
 
-Response `200`: `{cursor, runs: [...], scope_ref, next_page?}`. The list holds every stored run, newest first. A `continuation` is temporary. It is refused with `409` after an operator restart, or once enough has happened since (for example 8 newer list snapshots or 1,024 newer updates): start again from the first page and skip the run IDs you already have. Each run summary:
+Response `200`: `{cursor, runs: [...], scope_ref, next_page?}`. The list holds every stored run, newest first. A `continuation` means "older than this run" and keeps working after an operator restart; repeat the same filters, or it is refused with `400`. Pages show runs as they are when read, not one moment. One issued by an operator older than this rule is refused with `409`: start again from the first page. Each run summary:
 
 | Field | Meaning |
 | --- | --- |

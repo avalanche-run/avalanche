@@ -69,10 +69,19 @@ Each can keep only the runs of one flow, one project or one status, for example
 `ava run list --status failed`. Local runs have no deployment, so there is no
 deployment filter.
 
-`ava run list` prints the whole list. The other two return pages. All pages of
-one list come from the same moment, so a run started while you read does not
-shift them. Pass `next_page` back unchanged as `continuation`, and soon: it is
-temporary. The operator refuses it (`409` over REST, `FAILED_PRECONDITION` over
-gRPC) after a restart, or once enough has happened since, for example 8 newer
-list snapshots (reading a list after a change makes one) or 1,024 newer updates.
-Then start again from the first page and skip the run IDs you already have.
+`ava run list` prints the whole list. `GET /api/v1/runs` returns pages: pass
+`next_page` back unchanged as `continuation`, with the same filters. It means
+"older than this run", so it keeps working however long you wait, also after an
+operator restart. Runs started since the first page are not added to later pages,
+and older runs neither repeat nor go missing. Each page shows its runs as they are
+when it is read, so with a `status` filter, a run whose status changes while you
+read can be missed or included.
+
+A `continuation` belongs to one state database and one set of filters; with others
+it is refused with `400`. One from an operator older than this rule is refused with `409`: start again
+from the first page.
+
+`ListRunSummaries` pages the same way with `resumable` set. Without it, all pages
+come from one snapshot, for a client that then follows live updates. Its
+continuation is temporary: `FAILED_PRECONDITION` after a restart, or once enough has
+happened since, for example 8 newer list snapshots or 1,024 newer updates.
