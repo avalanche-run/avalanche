@@ -51,18 +51,24 @@ const READ_MIN_SPACING_MS = 250;
  * dirty, and one follow-up read starts READ_MIN_SPACING_MS after the read ends, so
  * a burst of revisions faster than the host answers still completes reads and ends
  * with a read of the latest state.
+ *
+ * `subject` names what is read (a run, one of its entries). A host may replace its `api`
+ * at any time: the value read for the same subject stays until the new `load` answers.
  */
 export function useRead<T>(
   load: ((signal: AbortSignal) => Promise<T>) | undefined,
-  { live = false, refreshKey }: MachineReadRefresh = {},
+  { live = false, refreshKey, subject }: MachineReadRefresh & { subject?: string } = {},
 ) {
-  const [result, setResult] = useState<{ load: typeof load; value: T }>();
+  const [result, setResult] = useState<{ load: typeof load; subject?: string; value: T }>();
   const [failure, setFailure] = useState<{
     load: typeof load;
     error: string;
     cause: unknown;
   }>();
-  const value = result?.load === load ? result?.value : undefined;
+  const same =
+    result?.load === load ||
+    (load !== undefined && subject !== undefined && result?.subject === subject);
+  const value = same ? result?.value : undefined;
   const error = failure?.load === load ? failure?.error : undefined;
   const cause = failure?.load === load ? failure?.cause : undefined;
   const [revision, refresh] = useState(0);
@@ -96,7 +102,7 @@ export function useRead<T>(
       try {
         const next = await readValue(controller.signal);
         if (!controller.signal.aborted) {
-          setResult({ load, value: next });
+          setResult({ load, subject, value: next });
           setFailure(undefined);
         }
       } catch (cause) {
@@ -131,8 +137,21 @@ export function useRead<T>(
       clearTimeout(timeout);
       reader.current = undefined;
     };
-  }, [load]);
+  }, [load, subject]);
   return { value, error, cause, refresh: () => refresh((current) => current + 1) };
+}
+
+/**
+ * Reads once more when the host's update stream returns, if the last read got no answer.
+ * Never on the failure itself: no polling.
+ */
+export function useReadOnReturn(live: boolean, unanswered: boolean, readAgain: () => void) {
+  const wasLive = useRef(live);
+  useEffect(() => {
+    const returned = live && !wasLive.current;
+    wasLive.current = live;
+    if (returned && unanswered) readAgain();
+  });
 }
 
 /** The run's machine instance, re-read on each run change (see MachineReadRefresh). */
@@ -145,7 +164,10 @@ export function useMachineInstance(
     (signal: AbortSignal) => api.getMachineInstance!(runId!, signal),
     [api, runId],
   );
-  return useRead(api.getMachineInstance && runId ? load : undefined, refresh);
+  return useRead(api.getMachineInstance && runId ? load : undefined, {
+    ...refresh,
+    subject: runId,
+  });
 }
 
 /** The newest window of the run's transitions; follows the run while it is the first window. */
@@ -165,6 +187,7 @@ export function useMachineHistory(
   const read = useRead(api.getMachineHistory && runId ? load : undefined, {
     live: live && first,
     refreshKey: first ? refreshKey : undefined,
+    subject: `${runId}/${current ?? ""}`,
   });
   return {
     ...read,
@@ -189,6 +212,7 @@ export function useMachineStateEntry(
   return useRead(api.getMachineStateEntry && runId && entry !== undefined ? load : undefined, {
     live,
     refreshKey,
+    subject: `${runId}/${entry}`,
   });
 }
 
@@ -209,7 +233,7 @@ export function useMachineReactionRun(
     api.getMachineReactionRun && runId && entry !== undefined && reaction !== undefined
       ? load
       : undefined,
-    { live, refreshKey },
+    { live, refreshKey, subject: `${runId}/${entry}/${reaction}` },
   );
 }
 
@@ -228,7 +252,7 @@ export function useMachineExitRun(
   );
   return useRead(
     api.getMachineExitRun && runId && entry !== undefined && selected ? load : undefined,
-    { live, refreshKey },
+    { live, refreshKey, subject: `${runId}/${entry}` },
   );
 }
 
@@ -242,7 +266,7 @@ export function useRunWaits(
   refresh: MachineReadRefresh = {},
 ) {
   const load = useCallback(() => api.listRunWaits!(runId!), [api, runId]);
-  return useRead(api.listRunWaits && runId ? load : undefined, refresh);
+  return useRead(api.listRunWaits && runId ? load : undefined, { ...refresh, subject: runId });
 }
 
 const EMPTY_STATE_ENTRY_DETAILS: ReadonlyMap<number, MachineStateEntryDetail> = new Map();

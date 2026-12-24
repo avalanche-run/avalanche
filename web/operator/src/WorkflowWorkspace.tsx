@@ -25,6 +25,7 @@ import {
   useMachineReactionRun,
   useMachineStateEntry,
   useMachineStateEntryDetails,
+  useReadOnReturn,
   useRunWaits,
 } from "./MachineWorkspace";
 import { machineStateWait, type MachineGraphView } from "./machineGraph";
@@ -1332,14 +1333,8 @@ export function WorkflowWorkspaceSurface({
     machineHistory.refresh();
     stateEntryDetails.retry();
   };
-  // Once per return of the update stream, never on the failure itself: no polling.
-  const [streamLive, setStreamLive] = useState(state.connection === "live");
-  useEffect(() => {
-    const live = state.connection === "live";
-    if (live === streamLive) return;
-    setStreamLive(live);
-    if (live && timelineUnanswered) readTimelineAgain();
-  });
+  const streamLive = state.connection === "live";
+  useReadOnReturn(streamLive, timelineUnanswered, readTimelineAgain);
   const timelineError = failedTimelineRead ? (
     <p role="alert" className="m-2 text-[10px] text-danger">
       {timelineUnanswered ? TIMELINE_UNANSWERED : failedTimelineRead.error}{" "}
@@ -2149,6 +2144,7 @@ export function WorkflowWorkspaceSurface({
                   workflow={workflow}
                   run={stateEntryRun ?? run}
                   entry={stateEntryRun ? selectedStateEntry : undefined}
+                  streamLive={streamLive}
                   nodeId={inspectedNode}
                   evaluationState={evaluationState}
                   liveEvents={state.liveEvents[liveEventDescriptorKey]}
@@ -2208,7 +2204,12 @@ export function WorkflowWorkspaceSurface({
                           instance: machineInstance,
                           wait: machineWait,
                           history: historyPage?.items ?? EMPTY_TRANSITIONS,
+                          historyFailure:
+                            !historyPage && machineHistory.error !== undefined
+                              ? { error: machineHistory.error, cause: machineHistory.cause }
+                              : undefined,
                           live: runLive,
+                          streamLive,
                           refreshKey: `${machineInstance.entry}:${machineInstance.status}:${runRevision}`,
                           facts: !runExpired,
                           reactions: machineReactions && !runExpired,

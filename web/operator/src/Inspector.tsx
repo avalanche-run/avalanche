@@ -81,6 +81,8 @@ interface InspectorProps {
   onOpenReusedSource?: (runId: string, nodeId: string) => void;
   /** The workflow's input draft, editable from the input panel. */
   inputDraft?: InputDraft;
+  /** The host's update stream is live; its return reads an unanswered input again. */
+  streamLive?: boolean;
   /** `run` is this machine state entry's snapshot; step results read through the state entry. */
   entry?: number;
   onClose: () => void;
@@ -240,6 +242,7 @@ export function Inspector(props: InspectorProps) {
         embedded={props.embedded}
         definitionLabel={props.definitionLabel}
         inputDraft={props.inputDraft}
+        streamLive={props.streamLive}
         onClose={props.onClose}
       />
     );

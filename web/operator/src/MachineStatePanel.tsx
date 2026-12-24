@@ -12,7 +12,11 @@ import type {
   MachineTransition,
 } from "./machine";
 import { formatDelay, reactionTrigger, stateHooks, type StateWait } from "./machineGraph";
-import { machineStateEntries, useMachineStateEntryDetails } from "./MachineWorkspace";
+import {
+  machineStateEntries,
+  useMachineStateEntryDetails,
+  useReadOnReturn,
+} from "./MachineWorkspace";
 import type { FlowInfoMsg } from "./model";
 import { PythonSource } from "./PythonSource";
 import { RunStatus, WaitStatus } from "./RunStatusBadge";
@@ -25,7 +29,11 @@ export interface MachineStateRun {
   wait?: StateWait;
   /** The run's transitions read so far (the timeline's window). */
   history: readonly MachineTransition[];
+  /** The transitions could not be read and none are shown: the entries are unknown. */
+  historyFailure?: { error: string; cause: unknown };
   live: boolean;
+  /** The host's update stream is live; its return reads unanswered entries again. */
+  streamLive: boolean;
   refreshKey: string;
   /** Read the entries' event facts (not once the run's history expired). */
   facts: boolean;
@@ -34,6 +42,8 @@ export interface MachineStateRun {
   /** Shows a hook run's steps: the entry hook (no `hook`), reaction run M, or the exit hook. */
   onOpenHookRun: (entry: number, hook?: HookRun) => void;
 }
+
+const HISTORY_UNANSWERED = "We couldn't load this state's history. Try again in a moment.";
 
 type Tab = "history" | "definition";
 const TAB_LABELS: Record<Tab, string> = {
@@ -497,7 +507,7 @@ function StateHistory({
   );
   const numbers = useMemo(() => entries.map((item) => item.entry), [entries]);
   const liveEntry = run.live && !instance.finished ? instance.entry : undefined;
-  const { details } = useMachineStateEntryDetails(
+  const { details, retry } = useMachineStateEntryDetails(
     api,
     run.runId,
     numbers,
@@ -506,7 +516,21 @@ function StateHistory({
     run.facts,
     run.reactions,
   );
+  const isUnanswered = (entry: number) => {
+    const detail = details.get(entry);
+    return detail?.error !== undefined && api.isUnanswered?.(detail.cause) === true;
+  };
+  const unanswered = numbers.some(isUnanswered);
+  useReadOnReturn(run.streamLive, unanswered, retry);
   const declaration = spec.states[state];
+  if (entries.length === 0 && run.historyFailure)
+    return (
+      <p role="alert" className="m-0 text-[11px] text-danger">
+        {api.isUnanswered?.(run.historyFailure.cause)
+          ? HISTORY_UNANSWERED
+          : run.historyFailure.error}
+      </p>
+    );
   if (entries.length === 0)
     return (
       <p className="m-0 text-[11px] text-muted">
@@ -520,6 +544,11 @@ function StateHistory({
         Entered {entries.length} {entries.length === 1 ? "time" : "times"} in this run, newest
         first.
       </p>
+      {unanswered && (
+        <p role="alert" className="m-0 text-[11px] text-danger">
+          {HISTORY_UNANSWERED}
+        </p>
+      )}
       {entries.map((item) => {
         const detail = details.get(item.entry);
         const record = detail?.record;
@@ -724,7 +753,7 @@ function StateHistory({
                 </ul>
               </>
             )}
-            {detail?.error && (
+            {detail?.error && !isUnanswered(item.entry) && (
               <p role="alert" className="m-0 mt-2 text-[10px] text-danger">
                 {detail.error}
               </p>

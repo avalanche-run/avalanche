@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Fixed: in the browser UI, a run's input panel and a state's History panel that get no
+  answer from the operator say "We couldn't load the input. Try again in a moment." and
+  "We couldn't load this state's history. Try again in a moment." instead of a raw error,
+  and read again by themselves once the operator is back.
+- Fixed: in the browser UI, a run's input, Timeline and state history stay on screen when
+  the list of runs changes while the operator does not answer. The History panel no longer
+  says that a run has not entered a state when it could not read the run's history.
 - Fixed: in the browser UI, a state machine run's Timeline that gets no answer from the
   operator says "We couldn't load the timeline. Try again in a moment." instead of a raw
   error, keeps the entries it already shows, and reads again by itself once the operator

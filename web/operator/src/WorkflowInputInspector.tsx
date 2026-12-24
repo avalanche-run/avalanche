@@ -3,7 +3,7 @@ import { useCallback, useMemo } from "react";
 import { LoaderCircle, Paperclip, SlidersHorizontal, X } from "lucide-react";
 
 import type { OperatorApi } from "./api";
-import { useRead } from "./MachineWorkspace";
+import { useRead, useReadOnReturn } from "./MachineWorkspace";
 import type { FlowInfoMsg, RunInputMsg, RunSnapshotMsg } from "./model";
 import type { InputDraft } from "./useInputDraft";
 import { useInputFieldEditor, type InputFieldEditor } from "./useInputFieldEditor";
@@ -35,8 +35,12 @@ interface WorkflowInputInspectorProps {
   definitionLabel?: string;
   /** The input draft Run and the schedule start with; makes the fields editable. */
   inputDraft?: InputDraft;
+  /** The host's update stream is live; its return reads an unanswered input again. */
+  streamLive?: boolean;
   onClose: () => void;
 }
+
+const INPUT_UNANSWERED = "We couldn't load the input. Try again in a moment.";
 
 type InspectedInput =
   | {
@@ -71,11 +75,13 @@ type RunInputRead =
 
 /**
  * The run's input: from its snapshot, or else read once from the host's
- * `getRunInput` while this panel is open (one request per opened run).
+ * `getRunInput` while this panel is open (one request per opened run). A run's input never
+ * changes, so once read it stays when the host replaces its `api`.
  */
 function useRunInput(
   api: OperatorApi | undefined,
   run: RunSnapshotMsg | undefined,
+  streamLive: boolean,
 ): RunInputRead {
   const runId = run?.summary?.runId;
   const fromSnapshot = run?.input;
@@ -84,12 +90,14 @@ function useRunInput(
     [api, runId],
   );
   const lazy = Boolean(run && !fromSnapshot && api?.getRunInput && runId);
-  const result = useRead(lazy ? load : undefined);
+  const result = useRead(lazy ? load : undefined, { subject: runId });
+  const unanswered = result.error !== undefined && api?.isUnanswered?.(result.cause) === true;
+  useReadOnReturn(streamLive, unanswered, result.refresh);
   if (!lazy) return { status: "snapshot", input: fromSnapshot ?? null };
-  if (result.error !== undefined) return { status: "failed", error: result.error };
-  return result.value === undefined
-    ? { status: "loading" }
-    : { status: "ready", input: result.value };
+  if (result.value !== undefined) return { status: "ready", input: result.value };
+  if (result.error !== undefined)
+    return { status: "failed", error: unanswered ? INPUT_UNANSWERED : result.error };
+  return { status: "loading" };
 }
 
 /** The run input declaration, and for a run the values it started with. */
@@ -100,12 +108,13 @@ export function WorkflowInputInspector({
   embedded = false,
   definitionLabel = "Current definition",
   inputDraft,
+  streamLive = true,
   onClose,
 }: WorkflowInputInspectorProps) {
   const rawDeclaration = run
     ? run.topology?.inputDeclarationJson
     : workflow?.inputDeclarationJson;
-  const runInputRead = useRunInput(api, run);
+  const runInputRead = useRunInput(api, run, streamLive);
   const runInput = "input" in runInputRead ? runInputRead.input : null;
   const inspected = useMemo<InspectedInput>(() => {
     try {
