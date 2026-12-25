@@ -246,8 +246,11 @@ ava schedule enable flows.py::report_open_tickets --input '{"region": "us"}'
 ## Rules
 
 - Declare `input=` with a typed model on every triggered workflow. It is the contract of every trigger.
-- Webhook senders retry. Give a webhook workflow a `key=` on the sender's event id so a redelivery
-  returns the first run instead of starting a second one.
+- Some webhook senders retry a failed delivery, others, such as GitHub, do not. Give a webhook
+  workflow a `key=` on the sender's event id so a redelivery returns the first run instead of
+  starting a second one.
+- A delivery that got an error or no answer is not kept: the sender must send it again. For
+  Avalanche Cloud, see [webhook deliveries](../run/cloud.md#webhook-deliveries).
 - A webhook on a workflow without `key=` answers `202` before the input is validated. Do not
   treat `202` as "accepted and valid"; check the run. With `key=`, an invalid body gets `409` and
   no run.

@@ -233,6 +233,50 @@ uv run delta runs download "$RUN" --out ./out
 
 All of these accept `--json`, `--org`, `--project`, `--api-url`, `--token`.
 
+### Webhook deliveries
+
+`delta webhooks get FLOW` prints the flow's public URL. A `POST` with a JSON object starts a run.
+
+| Answer | Meaning | What the sender does |
+| --- | --- | --- |
+| `202` | A new run started; the body has its `run_id`. | Nothing. |
+| `200` | This delivery already started a run; the body has that `run_id`. | Nothing. |
+| `5xx`, `429`, or no answer | Treat it as not delivered. Avalanche Cloud does not keep the delivery and does not try again. | Send it again, with the same key. |
+| Any other `4xx` | The delivery was refused. No run started, and it is not kept. | Fix the cause first, then send it again. |
+
+**The key.** Send an `Idempotency-Key` header with a value of your own for each delivery, and the
+same value when you send it again. For 7 days, the same key on the same URL never starts a second
+run. This matters when an answer is lost: the run may have started, and the repeat then returns
+its `run_id`. Without the header, every `POST` that succeeds starts a run.
+
+- 1 to 128 characters: letters, digits and `. _ ~ : / + = -`. Anything else gets `422`.
+- Without `Idempotency-Key`, the `webhook-id` header is used, then GitHub's `X-GitHub-Delivery`.
+- A workflow with its own `key=` goes by that [run key](../orchestration/retries.md#run-keys)
+  instead: a repeat returns the key's run, but starts a new one if that run failed or was cancelled.
+
+```bash
+curl -X POST "$WEBHOOK_URL" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: order-812-paid' -d '{"order_id": 812}'
+```
+
+**GitHub does not send a failed delivery again by itself**
+([GitHub's docs](https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries)).
+It also counts a delivery as failed when no answer comes within 10 seconds. You can send it again
+for 3 days. It keeps its `X-GitHub-Delivery`, so the key above works without any setup:
+
+- By hand: in the repository, **Settings** > **Webhooks** > the webhook > **Recent deliveries** >
+  the delivery > **Redeliver**
+  ([steps](https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks)).
+- By API: list the deliveries, then redeliver each one whose `status` is not `OK`
+  ([repository](https://docs.github.com/en/rest/repos/webhooks#redeliver-a-delivery-for-a-repository-webhook),
+  [organization](https://docs.github.com/en/rest/orgs/webhooks#redeliver-a-delivery-for-an-organization-webhook)).
+
+```bash
+gh api --paginate "repos/OWNER/REPO/hooks/HOOK_ID/deliveries" \
+  --jq '.[] | select(.status != "OK") | [.id, .guid, .delivered_at, .status] | @tsv'
+gh api -X POST "repos/OWNER/REPO/hooks/HOOK_ID/deliveries/DELIVERY_ID/attempts"
+```
+
 ## Example
 
 A project that already runs under `ava dev`, deployed and run once:
@@ -272,7 +316,7 @@ exclude-dependencies = ["litellm"]
 | Step time | No limit | Budget per step, 3600 seconds at most |
 | Flow addressing | Function name or `file.py::name` | Flow slug (`price-orders`) |
 | Schedules | Start disabled; `ava schedule enable` | On as soon as the flow is deployed. Turn one off in the console, or with `delta schedules disable SCHEDULE_ID --expected-revision N` (ID and revision from `delta schedules list --json`); the choice survives later deploys |
-| Webhooks | `http://127.0.0.1:7434/webhooks/...` | A public URL per flow: `delta webhooks get FLOW` |
+| Webhooks | `http://127.0.0.1:7434/webhooks/...` | A public URL per flow: `delta webhooks get FLOW`. See [webhook deliveries](#webhook-deliveries). |
 | Dependencies | Whatever the environment has | Hash-locked binary wheels from `uv.lock` |
 | Access | No authentication | Sign-in, organizations, permissions |
 
