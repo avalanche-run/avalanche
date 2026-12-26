@@ -45,6 +45,8 @@ credential holds at least one permission for; the API still checks every call.
 | Triggers | `schedules_get` | `schedule:read` |
 | Triggers | `schedules_set` (on also needs `run:create`), `schedules_disable` | `schedule:disable` |
 | Triggers | `webhooks_list` | `webhook:read` |
+| Connections | `connections_list` | `env:read` |
+| Connections | `connection_person_disconnect` | `env:write`, organization admin |
 | Variables | `env_list` | `env:read` |
 | Variables | `env_set`, `env_unset` | `env:write` |
 | Deploy | `project_download`, `bundle_upload_link`, `bundle_upload_status`, `projects_upsert` | `deployment:prepare` |
