@@ -2484,13 +2484,15 @@ def test_a_run_left_running_by_a_killed_operator_is_stopped_and_failed(flows, tm
         stdout=subprocess.PIPE,
         text=True,
     )
+    coordinator = None
     try:
         report = json.loads(killed.stdout.readline())
         coordinator = report["coordinator"]
         assert _process_alive(coordinator)
+        os.kill(coordinator, signal.SIGSTOP)  # A run process that cannot end itself.
         killed.send_signal(signal.SIGKILL)
         killed.wait(timeout=10)
-        # The coordinator runs in its own session, so it outlives the operator.
+        time.sleep(2)  # Longer than it would need to.
         assert _process_alive(coordinator)
 
         operator = _operator(flows, state_db)
@@ -2517,6 +2519,8 @@ def test_a_run_left_running_by_a_killed_operator_is_stopped_and_failed(flows, tm
     finally:
         if killed.poll() is None:
             killed.kill()
+        if coordinator is not None and _process_alive(coordinator):
+            os.killpg(coordinator, signal.SIGKILL)
         killed.stdout.close()
         killed.stdin.close()
 

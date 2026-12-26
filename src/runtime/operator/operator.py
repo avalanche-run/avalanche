@@ -9,7 +9,6 @@ import json
 import logging
 import math
 import multiprocessing
-import multiprocessing.reduction
 import os
 import queue
 import signal
@@ -2746,11 +2745,7 @@ class Operator:
                             if item.dataflow_spec_json
                         ),
                         "principal_name": self._principal_name,
-                        "run_lock": None
-                        if self._state_store.run_lock is None
-                        else multiprocessing.reduction.DupFd(
-                            self._state_store.run_lock.descriptor
-                        ),
+                        "run_lock": self._state_store.run_lock,
                     },
                     name=f"avalanche-run-{run_id}",
                     daemon=False,

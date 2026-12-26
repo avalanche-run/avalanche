@@ -391,10 +391,13 @@ def test_operator_cli_keeps_runs_results_and_schedules_across_kill_9(tmp_path):
 
         operator.send_signal(signal.SIGKILL)
         operator.wait(timeout=10)
-        assert _process_group_alive(coordinator_group)
+        # The run's processes end by themselves: no new operator is there to stop them.
+        deadline = time.monotonic() + 10
+        while _process_group_alive(coordinator_group):
+            assert time.monotonic() < deadline, "the run outlives its operator"
+            time.sleep(0.1)
 
         operator = _start_operator(flow, state_db, port)
-        # Startup stops the leftover run processes before it serves anything.
         assert not _process_group_alive(coordinator_group)
         interrupted = _wait_for_run(port, long_id, lambda run: True)
         assert interrupted.status is RunStatus.FAILED

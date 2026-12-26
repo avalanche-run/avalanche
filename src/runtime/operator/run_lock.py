@@ -3,8 +3,8 @@
 The database's own lock belongs to the operator alone, so it is free the moment the
 operator dies, while a run process may still be working: in another container the next
 operator can neither see nor stop it. Every run process therefore holds this second
-lock too. It is one ``flock`` on one open file that the operator hands to each run
-process, and the system frees it when the last of them is gone, however it ended. So
+lock too. It is one ``flock`` on one open file that each run process inherits as it is
+spawned, and the system frees it when the last of them is gone, however it ended. So
 it cannot go stale, and nothing is checked while runs work.
 
 What a step starts must not keep it. It is closed on exec, and in a child made by
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import time
+from multiprocessing.context import assert_spawning
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -109,11 +110,17 @@ class RunLock:
             os.close(descriptor)
             raise
 
-    @classmethod
-    def adopt(cls, descriptor: int) -> RunLock:
-        """In a run process: keep the operator's lock for as long as this process lives."""
-        os.set_inheritable(descriptor, False)
-        return cls(descriptor)
+    def __reduce__(self):
+        """Hand the lock to a run process, which inherits it as it is spawned.
+
+        Only while spawning: any other time ``DupFd`` makes a copy in this process, which
+        would keep the lock until a run process fetched it, so for good if that was
+        stopped first.
+        """
+        from multiprocessing.reduction import DupFd  # not on Windows, which has no lock
+
+        assert_spawning(self)
+        return _adopt, (DupFd(self.descriptor),)
 
     def record(self, run_id: str, process: RunProcess) -> None:
         line = _Holder(run_id=run_id, process=process).model_dump_json() + "\n"
@@ -123,6 +130,13 @@ class RunLock:
         if self.descriptor in _open_locks:
             _open_locks.remove(self.descriptor)
             os.close(self.descriptor)
+
+
+def _adopt(inherited) -> RunLock:
+    """In a run process: keep the operator's lock for as long as this process lives."""
+    descriptor = inherited.detach()
+    os.set_inheritable(descriptor, False)
+    return RunLock(descriptor)
 
 
 def _visible(path: Path) -> list[_Holder]:

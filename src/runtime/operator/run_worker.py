@@ -133,7 +133,7 @@ def run_worker(
     table_holder: str,
     table_owners: dict[str, str],
     principal_name: str,
-    run_lock: Any = None,
+    run_lock: RunLock | None = None,
 ) -> None:
     """Detach exactly one inode-bound bundle capability and close it on exit.
 
@@ -147,10 +147,9 @@ def run_worker(
     root of the run's rerun chain, or the machine instance) holds the versions
     the run reads, so its reruns read them too. ``table_owners`` names the data
     flow of each data-flow table, which only that data flow's refresh writes.
+    ``run_lock`` is held from this process's start to its end, so that no later
+    operator overlaps with it.
     """
-    if run_lock is not None:
-        # Held until this process ends, so that no later operator overlaps with it.
-        RunLock.adopt(run_lock.detach())
     bundle_descriptor: int | None = None
     store: RecordedFrameStore | None = None
     try:

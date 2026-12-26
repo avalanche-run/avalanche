@@ -18,6 +18,7 @@ from runtime.operator.models import (
     RunStatusChanged,
     TerminalSealAppended,
 )
+from runtime.operator.run_lock import RunLock
 
 
 def _wait_terminal(operator: Operator, run_id: str, timeout: float = 8.0):
@@ -275,6 +276,9 @@ def test_close_stops_run_without_requesting_user_cancellation(tmp_path):
     )
     assert snapshot is not None and snapshot.summary.status != RunStatus.CANCELLED
     assert operator._active_runs == {}
+    # Nothing holds the data folder any more, this process included.
+    if os.name != "nt":
+        RunLock.acquire(db, wait=0).close()
     restarted = Operator([str(workflow)], watch=False, schedule=False, state_db=db)
     try:
         assert restarted.get_run(run_id).status == RunStatus.FAILED
