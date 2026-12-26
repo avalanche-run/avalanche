@@ -26,6 +26,7 @@ import {
   type NodeSnapshotMsg,
   type RunSnapshotMsg,
 } from "./model";
+import { WAITING_FOR_PLACE_REASON } from "./waitingSteps";
 import { OpenDefinitionButton } from "./OpenDefinitionButton";
 import { StepRerunActions } from "./RerunDialog";
 import { PythonSource } from "./PythonSource";
@@ -48,6 +49,8 @@ interface ClassifierInspectorProps {
   nodeId: string;
   workflow?: FlowInfoMsg;
   run?: RunSnapshotMsg;
+  /** It could run now but has not started (waitingSteps). */
+  waiting?: boolean;
   declaration?: ClassifierDeclaration;
   declarationError?: string;
   liveEvents?: ClassifierEventDescriptorMsg[];
@@ -108,12 +111,14 @@ function emptyHistory(api: OperatorApi): HistoryState {
 function ClassifierHistory({
   api,
   run,
+  waiting,
   node,
   nodeId,
   liveEvents,
 }: {
   api: OperatorApi;
   run: RunSnapshotMsg;
+  waiting?: boolean;
   node?: NodeSnapshotMsg;
   nodeId: string;
   liveEvents: ClassifierEventDescriptorMsg[];
@@ -462,9 +467,11 @@ function ClassifierHistory({
       )}
       {state.loaded && !state.error && !events.length && (
         <p role="status" className="m-0 px-3 py-4 text-[11px] text-muted">
-          {node
-            ? "Classifier not invoked in this run."
-            : "This node has no execution data yet."}
+          {waiting
+            ? WAITING_FOR_PLACE_REASON
+            : node
+              ? "Classifier not invoked in this run."
+              : "This node has no execution data yet."}
         </p>
       )}
       <div ref={tableScroll} className="min-h-0 flex-1 overflow-auto overscroll-contain">
@@ -794,6 +801,7 @@ export function ClassifierInspector({
   nodeId,
   workflow,
   run,
+  waiting,
   declaration,
   declarationError,
   liveEvents = EMPTY_EVENTS,
@@ -910,6 +918,7 @@ export function ClassifierInspector({
             key={scope}
             api={api}
             run={run}
+            waiting={waiting}
             node={node}
             nodeId={nodeId}
             liveEvents={liveEvents}

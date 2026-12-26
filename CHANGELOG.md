@@ -8,6 +8,12 @@
 - Fixed: when a local operator is killed hard (`kill -9`, a crash), its run processes end
   within seconds, whatever their step is doing. They used to live on; one waiting on
   `ava.sleep` then used a full CPU core once the sleep was over, until it was killed.
+- Changed: in the browser UI, a step that could run now but has not started says why: "Waiting
+  for a free place. This step starts by itself." This covers an item over a map's
+  `max_parallel` and a step the host has no room for yet. Its card says so after three
+  seconds, and the word beside its name is "waiting", not "blocked" or "intended". A mapped
+  step reads "running" while an item runs. A step whose earlier steps are not done keeps
+  "This step has not run yet."
 - Fixed: in the browser UI, a state's History panel shows its entry hook's real status: a
   hook whose first step has not started is pending, not succeeded, and one between two
   steps is running. A running exit hook has the running mark.

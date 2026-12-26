@@ -73,6 +73,7 @@ import {
 import { arcMatches, type GraphHighlight } from "./timelineEntries";
 import type { FlowInfoMsg, NodeSnapshotMsg, TriggerKind, WorkflowTopologyMsg } from "./model";
 import { skipLabel } from "./skipLabel";
+import { stepStatusLabel, useStillWaiting, WAITING_FOR_PLACE } from "./waitingSteps";
 import { AGENT_COULD_NOT_FINISH_LABEL, agentCouldNotFinish } from "./stepFailure";
 import {
   AgentDeclaration as AgentDeclarationSchema,
@@ -164,6 +165,10 @@ interface CardData extends Record<string, unknown> {
   onOpenReusedSource?: () => void;
   /** Status "skipped" only: why; unset when the run stopped before the step ran. */
   skipReason?: string;
+  /** The status as words, where they differ from it (stepStatusLabel). */
+  statusLabel?: string;
+  /** It could run now but has not started for a few seconds. */
+  waitingForPlace?: boolean;
   /** The current attempt and the most the host will run, when the host reports them. */
   attempt?: number;
   maxAttempts?: number;
@@ -663,7 +668,7 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           <span className="node-card-meta absolute top-[19px] right-0 inline-flex items-center font-mono text-[8px]">
             {!isCompact && <RetryBadge attempt={data.attempt} max={data.maxAttempts} />}
             <span className="node-status uppercase text-[color:var(--node-state-color)]">
-              {capText(<>{data.status}</>)}
+              {capText(<>{data.statusLabel ?? data.status}</>)}
             </span>
           </span>
         )}
@@ -774,6 +779,13 @@ const WorkflowNodeCard = memo(({ data, selected }: NodeProps<Node<CardData>>) =>
           title={data.skipReason}
         >
           {skipLabel(data.skipReason)}
+        </span>
+      )}
+      {data.waitingForPlace && (
+        <span
+          className={`node-waiting-for-place pointer-events-none relative z-[3] font-mono text-secondary ${isCompact ? "text-sm" : "text-[9px]"}`}
+        >
+          {WAITING_FOR_PLACE}
         </span>
       )}
       {data.mapItems && <MapItemDots items={data.mapItems} />}
@@ -1348,6 +1360,8 @@ interface GraphCanvasProps {
   runNodes?: NodeSnapshotMsg[];
   waits?: readonly WaitCard[];
   expansions?: Record<string, number>;
+  /** Steps that could run now but have not started (waitingSteps). */
+  waitingNodes?: readonly string[];
   /** How the displayed run started, such as "manual" or "scheduled". */
   runTriggeredBy?: TriggerKind;
   evaluations?: Record<string, EvaluationRecord>;
@@ -1391,6 +1405,8 @@ interface GraphCanvasProps {
   onDecide?: (nodeId: string) => void;
 }
 
+const NO_NODES: readonly string[] = [];
+
 function GraphCanvasView({
   machine,
   workflow,
@@ -1398,6 +1414,7 @@ function GraphCanvasView({
   runNodes = [],
   waits = [],
   expansions = {},
+  waitingNodes = NO_NODES,
   runTriggeredBy,
   evaluations,
   integrationsWorkflow,
@@ -1687,8 +1704,10 @@ function GraphCanvasView({
       ),
     [integrationsWorkflow],
   );
+  const stillWaiting = useStillWaiting(waitingNodes);
   const nodes = useMemo(() => {
     if (!topology) return [];
+    const waitingLong = new Set(stillWaiting.split("\n"));
     const runtimeNodes = Object.fromEntries(runNodes.map((node) => [node.nodeId, node]));
     for (const [wait, start] of Object.entries(foldedCalls)) {
       const state = callNodeState(runtimeNodes[start], runtimeNodes[wait]);
@@ -1784,6 +1803,14 @@ function GraphCanvasView({
               : undefined,
           error: runtimeNode?.error,
           skipReason: runtimeNode?.skipReason,
+          statusLabel: stepStatusLabel(
+            { nodes: runNodes, expansions },
+            nodeId,
+            runtimeNode?.status,
+            waitingNodes,
+          ),
+          waitingForPlace:
+            waitingLong.has(nodeId) || waitingLong.has(foldedCalls[nodeId] ?? nodeId),
           attempt: runtimeNode?.attempt,
           maxAttempts: runtimeNode?.maxAttempts,
           startedAt: runtimeNode?.startedAt || undefined,
@@ -1885,6 +1912,8 @@ function GraphCanvasView({
     runNodes,
     waits,
     expansions,
+    stillWaiting,
+    waitingNodes,
     foldedCalls,
     groupedTopology,
     highlight,
@@ -2284,6 +2313,7 @@ export const GraphCanvas = memo(
     left.workflow === right.workflow &&
     left.runTopology === right.runTopology &&
     left.expansions === right.expansions &&
+    left.waitingNodes?.join("\n") === right.waitingNodes?.join("\n") &&
     left.runTriggeredBy === right.runTriggeredBy &&
     left.evaluations === right.evaluations &&
     left.integrationsWorkflow === right.integrationsWorkflow &&

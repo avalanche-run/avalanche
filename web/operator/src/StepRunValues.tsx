@@ -6,6 +6,7 @@ import { findFrames } from "./framePreview";
 import { FramePreviewView } from "./FramePreviewView";
 import { useRead } from "./MachineWorkspace";
 import type { JsonValue } from "./machine";
+import { WAITING_FOR_PLACE_REASON } from "./waitingSteps";
 import type { NodeSnapshotMsg } from "./model";
 import type { StepValuePreview } from "./stepIo";
 import { ValueView } from "./ValueView";
@@ -113,10 +114,13 @@ export function StepRunValues({
   api,
   node,
   result,
+  waiting = false,
 }: {
   api?: OperatorApi;
   node?: NodeSnapshotMsg;
   result?: StepResultRead;
+  /** It could run now but has not started (waitingSteps). */
+  waiting?: boolean;
 }) {
   const stepIo = node?.stepIo;
   const output: StepValuePreview | undefined =
@@ -139,9 +143,11 @@ export function StepRunValues({
   if (!stepIo) {
     return (
       <p className="m-0 text-[11px] text-muted" role="status">
-        {!node || node.status === "pending"
-          ? "This step has not run yet."
-          : "No inputs or output were captured for this step."}
+        {waiting
+          ? WAITING_FOR_PLACE_REASON
+          : !node || node.status === "pending"
+            ? "This step has not run yet."
+            : "No inputs or output were captured for this step."}
       </p>
     );
   }

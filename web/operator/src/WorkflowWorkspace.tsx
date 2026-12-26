@@ -36,6 +36,7 @@ import { Inspector } from "./Inspector";
 import { RerunDialog } from "./RerunDialog";
 import { canRerunRun, type RerunRequest } from "./rerun";
 import type { FlowInfoMsg, InputFileAttachment, RunSnapshotMsg } from "./model";
+import { waitingSteps } from "./waitingSteps";
 import {
   runCostLabel,
   runCostTitle,
@@ -773,6 +774,14 @@ export function WorkflowWorkspaceSurface({
   // hook's) are shown exactly like a flow run's.
   const stateEntryRun =
     selectedHookRun === undefined ? stateEntry?.snapshot : reactionRun?.snapshot;
+  // An earlier state entry is over: a step it never started will not start.
+  const waitingNodes = useMemo(
+    () =>
+      stateEntryRun && selectedStateEntry !== machineInstance?.entry
+        ? []
+        : waitingSteps(stateEntryRun ?? run),
+    [machineInstance?.entry, run, selectedStateEntry, stateEntryRun],
+  );
   // Retention removed this state entry's steps; say so instead of drawing another graph.
   const stateEntryExpired = stateEntry?.disposition === "expired";
   // The key-to-run link outlives history: the run stays, its history reads `expired`.
@@ -1912,6 +1921,7 @@ export function WorkflowWorkspaceSurface({
                     }
                     waits={waitCards}
                     expansions={stateEntryRun ? stateEntryRun.expansions : run?.expansions}
+                    waitingNodes={waitingNodes}
                     runTriggeredBy={previewWorkflow ? undefined : run?.summary?.triggeredBy}
                     inspectionDisabled={requestingRun}
                     evaluations={evaluationState.records}
@@ -2144,6 +2154,7 @@ export function WorkflowWorkspaceSurface({
                   workflow={workflow}
                   run={stateEntryRun ?? run}
                   entry={stateEntryRun ? selectedStateEntry : undefined}
+                  waitingNodes={waitingNodes}
                   streamLive={streamLive}
                   nodeId={inspectedNode}
                   evaluationState={evaluationState}

@@ -6,6 +6,7 @@ import type { OperatorApi, QuarantinedCommit } from "./api";
 import type { NodeSnapshotMsg, RunSnapshotMsg } from "./model";
 import { RunStatus, stepTone } from "./RunStatusBadge";
 import { agentCouldNotFinish } from "./stepFailure";
+import { WAITING_FOR_PLACE_REASON } from "./waitingSteps";
 
 const NAV_BUTTON =
   "inline-flex cursor-pointer items-center gap-1 rounded border border-line bg-panel px-1.5 py-1 font-mono text-[10px] text-secondary hover:border-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-acid disabled:cursor-not-allowed disabled:opacity-45";
@@ -29,11 +30,14 @@ export function mapItemRuns(run: RunSnapshotMsg | undefined, parentId: string | 
 export function MapRunIo({
   run,
   parentId,
+  waitingNodes,
   renderItem,
   api,
 }: {
   run: RunSnapshotMsg;
   parentId: string;
+  /** Steps and items that could run now but have not started (waitingSteps). */
+  waitingNodes?: readonly string[];
   renderItem: (item: NodeSnapshotMsg) => ReactNode;
   /** A host that can force-retry quarantined input commits (streaming tables). */
   api?: Pick<OperatorApi, "listQuarantine" | "retryInputCommit">;
@@ -167,7 +171,11 @@ export function MapRunIo({
             {item.error}
           </p>
         )}
-        {item ? (
+        {waitingNodes?.includes(`${parentId}[${index}]`) ? (
+          <p className="m-0 text-[11px] text-muted" role="status">
+            {WAITING_FOR_PLACE_REASON}
+          </p>
+        ) : item ? (
           renderItem(item)
         ) : (
           <p className="m-0 text-[11px] text-muted" role="status">

@@ -57,6 +57,7 @@ import { MapRunIo } from "./MapRunIo";
 import { StepRunValues, useStepResult } from "./StepRunValues";
 import { decodeStepInterface } from "./stepInterface";
 import { skipLabel } from "./skipLabel";
+import { stepStatusLabel, WAITING_FOR_PLACE_REASON } from "./waitingSteps";
 import { WorkflowInputInspector } from "./WorkflowInputInspector";
 import type { InputDraft } from "./useInputDraft";
 import { INPUT_NODE_ID } from "./workflowInput";
@@ -85,6 +86,8 @@ interface InspectorProps {
   streamLive?: boolean;
   /** `run` is this machine state entry's snapshot; step results read through the state entry. */
   entry?: number;
+  /** Run views only: steps that could run now but have not started (waitingSteps). */
+  waitingNodes?: readonly string[];
   onClose: () => void;
 }
 
@@ -259,6 +262,7 @@ export function Inspector(props: InspectorProps) {
         nodeId={nodeId}
         workflow={workflow}
         run={run}
+        waiting={props.waitingNodes?.includes(nodeId)}
         declaration={parsedDeclaration?.declaration}
         declarationError={parsedDeclaration?.error}
         liveEvents={props.liveClassifierEvents}
@@ -285,6 +289,7 @@ function AgentAndStepInspector({
   definitionLabel = "Current definition",
   onOpenDefinition,
   entry,
+  waitingNodes,
   onRerunFromStep,
   onOpenReusedSource,
   onClose,
@@ -333,6 +338,7 @@ function AgentAndStepInspector({
     runNode && callStart && callStart.status === "skipped"
       ? { ...runNode, status: "skipped", skipReason: callStart.skipReason }
       : runNode;
+  const waiting = nodeId !== undefined && Boolean(waitingNodes?.includes(nodeId));
   const runId = run?.summary?.runId;
   const operatorInstanceId = run?.operatorInstanceId ?? "";
   const asOfEventUlid = run?.asOfEventUlid ?? "";
@@ -897,6 +903,7 @@ function AgentAndStepInspector({
             : node?.status === "skipped"
               ? "text-run-status-skipped"
               : "text-muted";
+  const statusLabel = run && stepStatusLabel(run, nodeId, node?.status, waitingNodes ?? []);
   const nodeName = run
     ? run.topology?.displayNames[nodeId] || node?.name || nodeId
     : workflow?.displayNames[nodeId] || nodeId;
@@ -951,11 +958,11 @@ function AgentAndStepInspector({
             </span>
             <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
               <h2 className="m-0 min-w-0 text-lg [overflow-wrap:anywhere]">{nodeName}</h2>
-              {node?.status && (
+              {statusLabel && (
                 <span
                   className={`avalanche-cap-center node-status font-mono text-[8px] uppercase ${nodeStatusClass}`}
                 >
-                  {capText(<>{node.status}</>)}
+                  {capText(<>{statusLabel}</>)}
                 </span>
               )}
               {nodeRunning ? (
@@ -1023,6 +1030,11 @@ function AgentAndStepInspector({
                 title={node.skipReason}
               >
                 {skipLabel(node.skipReason)}
+              </p>
+            )}
+            {isAgentNode && waiting && (
+              <p className="mt-2 mb-0 text-[11px] text-secondary" role="status">
+                {WAITING_FOR_PLACE_REASON}
               </p>
             )}
             {run && onOpenDefinition && (
@@ -1121,6 +1133,7 @@ function AgentAndStepInspector({
                     <MapRunIo
                       run={run}
                       parentId={nodeId}
+                      waitingNodes={waitingNodes}
                       api={api}
                       renderItem={(item) =>
                         agentRunIo({
@@ -1373,6 +1386,7 @@ function AgentAndStepInspector({
                   <MapRunIo
                     run={run}
                     parentId={nodeId}
+                    waitingNodes={waitingNodes}
                     api={api}
                     renderItem={(item) => (
                       <MapItemStepValues
@@ -1385,7 +1399,7 @@ function AgentAndStepInspector({
                     )}
                   />
                 ) : (
-                  <StepRunValues api={api} node={node} result={stepResult} />
+                  <StepRunValues api={api} node={node} result={stepResult} waiting={waiting} />
                 )
               ) : definitionUnavailable ? (
                 <p className="px-5 text-[11px] text-muted">{definitionUnavailable}</p>
