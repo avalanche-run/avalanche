@@ -14,6 +14,8 @@
   seconds, and the word beside its name is "waiting", not "blocked" or "intended". A mapped
   step reads "running" while an item runs. A step whose earlier steps are not done keeps
   "This step has not run yet."
+- Fixed: the help of `ava connect --project` and `ava disconnect --project` no longer says
+  that the option is needed for several projects: an operator serves one project.
 - Fixed: in the browser UI, a state's History panel shows its entry hook's real status: a
   hook whose first step has not started is pending, not succeeded, and one between two
   steps is running. A running exit hook has the running mark.

@@ -20,7 +20,7 @@ from avalanche.integrations.declaration import (
 from runtime.operator.client import GrpcStateProvider, OperatorCallError
 from runtime.operator.integration_accounts import IntegrationStatus
 
-_PROJECT_HELP = "local project of a built-in; needed when several projects use built-ins"
+_PROJECT_HELP = "local project of a built-in; not needed, an operator serves one project"
 
 
 def add_connect_command(
