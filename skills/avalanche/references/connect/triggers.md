@@ -249,7 +249,8 @@ ava schedule enable flows.py::report_open_tickets --input '{"region": "us"}'
 - Some webhook senders retry a failed delivery, others, such as GitHub, do not. Give a webhook
   workflow a `key=` on the sender's event id so a redelivery returns the first run instead of
   starting a second one.
-- A delivery that got an error or no answer is not kept: the sender must send it again. For
+- A delivery that got an error or no answer is not kept: the sender must send it again. One that
+  got `202` is, also when its run can only start later. For
   Avalanche Cloud, see [webhook deliveries](../run/cloud.md#webhook-deliveries).
 - A webhook on a workflow without `key=` answers `202` before the input is validated. Do not
   treat `202` as "accepted and valid"; check the run. With `key=`, an invalid body gets `409` and

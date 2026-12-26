@@ -239,15 +239,26 @@ All of these accept `--json`, `--org`, `--project`, `--api-url`, `--token`.
 
 | Answer | Meaning | What the sender does |
 | --- | --- | --- |
-| `202` | A new run started; the body has its `run_id`. | Nothing. |
+| `202`, `state: started` | A new run started; the body has its `run_id`. | Nothing. |
+| `202`, `state: pending` | No run can start right now. The call is kept and starts later, for up to a day. `run_id` may be `null`. | Nothing. |
 | `200` | This delivery already started a run; the body has that `run_id`. | Nothing. |
-| `5xx`, `429`, or no answer | Treat it as not delivered. Avalanche Cloud does not keep the delivery and does not try again. | Send it again, with the same key. |
+| `5xx`, `429`, or no answer | Treat it as not delivered. It is not kept. | Send it again, with the same key. |
 | Any other `4xx` | The delivery was refused. No run started, and it is not kept. | Fix the cause first, then send it again. |
+
+Every accepted answer has a `call_id`. For a pending call,
+`GET /v1/orgs/ORG/projects/PROJECT/webhooks/FLOW/calls/CALL_ID` says whether it still waits, started
+a run, or was given up. The run of such a call shows when the call arrived. A call is given up after a
+day, or when its flow no longer has the webhook. `delta webhooks get FLOW` and the flow's page in the
+console count those calls and list the last ones, with the reason but without the body.
+
+Up to 200 calls per webhook and 1,000 per organization are kept, each up to 256 KB. Beyond that the
+sender gets an error and must send the call again.
 
 **The key.** Send an `Idempotency-Key` header with a value of your own for each delivery, and the
 same value when you send it again. For 7 days, the same key on the same URL never starts a second
 run. This matters when an answer is lost: the run may have started, and the repeat then returns
-its `run_id`. Without the header, every `POST` that succeeds starts a run.
+its `run_id`. Without the header, every `POST` that is accepted starts a run of its own, also when a
+sender repeats it.
 
 - 1 to 128 characters: letters, digits and `. _ ~ : / + = -`. Anything else gets `422`.
 - Without `Idempotency-Key`, the `webhook-id` header is used, then GitHub's `X-GitHub-Delivery`.
