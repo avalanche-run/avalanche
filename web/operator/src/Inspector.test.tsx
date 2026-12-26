@@ -2804,7 +2804,9 @@ describe("classifier inspection", () => {
       expect(table.getByLabelText("Input state")).toHaveTextContent("input-2"),
     );
     expect(readJsonDetail).toHaveBeenCalledTimes(2);
-  });
+    // Three pages of tables take under a second on a free machine, but 23 s were measured on a busy
+    // GitHub runner. This test is about order and state, not speed.
+  }, 60_000);
 
   it("keeps history pageable and terminal evidence authoritative over an older running page", async () => {
     const api = createApi({
