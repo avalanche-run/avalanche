@@ -1,9 +1,15 @@
 """Shared pytest configuration for the avalanche test suite."""
 
 import shutil
+import signal
 import subprocess
 
 import pytest
+
+# A shell that starts a job in the background makes it ignore SIGINT, and so every
+# process it starts: tests that stop something with SIGINT would then wait for ever.
+if signal.getsignal(signal.SIGINT) is signal.SIG_IGN:
+    signal.signal(signal.SIGINT, signal.default_int_handler)
 
 
 @pytest.fixture(scope="session", autouse=True)

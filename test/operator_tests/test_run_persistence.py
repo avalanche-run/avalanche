@@ -172,7 +172,7 @@ def test_native_call_restart_reattaches_one_child(tmp_path, stop_signal, child_k
     db = tmp_path / "calls.sqlite"
     journal = tmp_path / "delivery"
     script = """
-import json, signal, sys, time
+import json, select, signal, sys, time
 from runtime.operator.operator import Operator
 op = Operator([sys.argv[1]], watch=False, schedule=False, state_db=sys.argv[2],
               webhook_port=0)
@@ -195,9 +195,10 @@ try:
         raise RuntimeError('parent did not park')
     # Python runs signal handlers only on the main thread, between bytecodes.
     # When the kernel delivers the stop signal to an operator thread, a main
-    # thread blocked in read() never wakes; a short sleep lets it run.
-    while True:
-        time.sleep(.05)
+    # thread blocked in read() never wakes; a short wait lets it run.
+    # The test holds stdin open: it closes when the test process is gone.
+    while not select.select([sys.stdin], [], [], .05)[0]:
+        pass
 finally:
     op.close()
 """
