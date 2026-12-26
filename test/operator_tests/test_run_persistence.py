@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
 import re
+import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -1225,6 +1228,118 @@ sys.stdin.read()
         for group in groups.values():
             if process_group_has_live_members(group):
                 os.killpg(group, signal.SIGKILL)
+
+
+_DAEMON_FLOWS = """
+import multiprocessing, os, subprocess, time
+import avalanche as ava
+
+def linger(path):
+    os.setsid()
+    with open(path, "a") as out:
+        out.write(f"{os.getpid()}\\n")
+    time.sleep(120)
+
+@ava.step
+def leave_daemons() -> str:
+    path = os.environ["DAEMONS"]
+    # Both outlive the step, the run and the operator, in groups of their own.
+    subprocess.Popen(["/bin/sh", "-c", 'echo $$ >> "$0"; exec sleep 120', path],
+                     start_new_session=True, close_fds=False)
+    multiprocessing.get_context("fork").Process(target=linger, args=(path,)).start()
+    while len(open(path).read().split()) < 2:
+        time.sleep(.02)
+    return "left"
+
+@ava.step
+def spin(left: str) -> str:
+    while True:
+        time.sleep(.01)
+
+@ava.workflow
+def daemons():
+    return spin(leave_daemons())
+"""
+
+
+def _stored_rows(state_db, folder):
+    """Every row, read from a copy: opening the database itself would touch it."""
+    folder.mkdir()
+    for path in state_db.parent.glob("state.db*"):
+        if path.is_file():
+            shutil.copy(path, folder)
+    with contextlib.closing(sqlite3.connect(folder / state_db.name)) as connection:
+        return list(connection.iterdump())
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX locks")
+def test_a_new_operator_waits_for_run_processes_but_not_for_what_a_step_started(
+    tmp_path, monkeypatch
+):
+    from runtime.operator import run_lock
+    from runtime.operator.run_lock import RunsStillWorkingError
+
+    fixture, state_db = tmp_path / "daemons.py", tmp_path / "state.db"
+    fixture.write_text(_DAEMON_FLOWS)
+    listed = tmp_path / "daemons.txt"
+    listed.touch()
+    script = """
+import json, sys, time
+from runtime.operator.operator import Operator
+op = Operator([sys.argv[1]], watch=False, schedule=False, state_db=sys.argv[2], webhook_port=0)
+run = op.start_run("daemons")
+deadline = time.monotonic() + 60
+while sum(node.status.value == "success" for node in op.get_run(run).nodes.values()) < 1:
+    assert time.monotonic() < deadline
+    time.sleep(.02)
+print(json.dumps({"run": run, "group": op._active_runs[run].process.pid}), flush=True)
+sys.stdin.read()
+"""
+    operator = subprocess.Popen(
+        [sys.executable, "-c", script, str(fixture), str(state_db)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "DAEMONS": str(listed)},
+    )
+    group = None
+    try:
+        report = json.loads(operator.stdout.readline())
+        group = report["group"]
+        os.kill(group, signal.SIGSTOP)  # Its own watch cannot end it now.
+        operator.kill()
+        operator.wait(timeout=10)
+
+        # As from another container: the holder is not one this operator can see.
+        lock_file = state_db.with_name("state.db-runs.lock")
+        lines = lock_file.read_text()
+        monkeypatch.setattr(run_lock, "current_boot", lambda: "another container")
+        monkeypatch.setattr(run_lock, "WAIT_SECONDS", 1.0)
+        before = _stored_rows(state_db, tmp_path / "before")
+        with pytest.raises(RunsStillWorkingError, match="probably in another container"):
+            Operator([str(fixture)], watch=False, state_db=state_db, webhook_port=0)
+        assert _stored_rows(state_db, tmp_path / "after") == before
+        assert lock_file.read_text() == lines
+        assert _process_alive(group)
+
+        # Seen here: stopped, as before. The programs it left do not hold the lock.
+        monkeypatch.undo()
+        op = Operator([str(fixture)], watch=False, state_db=state_db, webhook_port=0)
+        try:
+            assert not _process_alive(group)
+            assert op.get_run(report["run"]).status == RunStatus.FAILED
+            daemons = [int(pid) for pid in listed.read_text().split()]
+            assert len(daemons) == 2 and all(map(_process_alive, daemons))
+        finally:
+            op.close()
+    finally:
+        operator.kill()
+        operator.wait(timeout=10)
+        operator.stdin.close()
+        operator.stdout.close()
+        for pid in [group, *map(int, listed.read_text().split())]:
+            if pid is not None and _process_alive(pid):
+                os.kill(pid, signal.SIGKILL)
 
 
 _KILLED_MACHINE_OPERATOR = """

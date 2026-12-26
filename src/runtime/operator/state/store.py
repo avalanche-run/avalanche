@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..run_lock import RunLock
 from ._transaction import sqlite_transaction
 from .errors import StateStoreError, StateStoreLockedError
 from .migrations import migrate
@@ -43,8 +44,10 @@ class OperatorStateStore:
     Opening a file takes an exclusive SQLite lock that is held until
     :meth:`close`, so a second operator or ``ava state`` command on the same
     file fails at once with :class:`StateStoreLockedError`. The operating
-    system releases the lock when the owning process exits, even on
-    ``kill -9``. ``:memory:`` opens a private, unlocked, throwaway database.
+    system releases the lock when the owning process exits, even on ``kill -9``.
+    Opening then waits for that operator's run processes to end, which hold their own
+    lock (:class:`~runtime.operator.run_lock.RunLock`). ``:memory:`` opens a private,
+    unlocked, throwaway database.
 
     Every statement runs through :meth:`transaction`, which serializes access
     from all threads with one lock. The operator calls it while holding its own
@@ -52,10 +55,13 @@ class OperatorStateStore:
     is always operator, then store.
     """
 
-    def __init__(self, connection: sqlite3.Connection, path: Path | None) -> None:
+    def __init__(
+        self, connection: sqlite3.Connection, path: Path | None, run_lock: RunLock | None = None
+    ) -> None:
         """Wrap an already opened, locked and migrated connection; use :meth:`open`."""
         self._connection = connection
         self._path = path
+        self.run_lock = run_lock
         self._lock = threading.RLock()
         self._closed = False
 
@@ -74,7 +80,7 @@ class OperatorStateStore:
 
         resolved = Path(path).expanduser().resolve()
         try:
-            connection = _open_locked_file(resolved)
+            connection, run_lock = _open_locked_file(resolved)
         except StateStoreError:
             raise
         except (sqlite3.DatabaseError, OSError) as exc:
@@ -82,7 +88,7 @@ class OperatorStateStore:
             raise StateStoreError(
                 f"Could not open operator state database {resolved}: {exc}"
             ) from exc
-        return cls(connection, resolved)
+        return cls(connection, resolved, run_lock)
 
     @property
     def path(self) -> Path | None:
@@ -136,11 +142,14 @@ class OperatorStateStore:
                 return
             self._closed = True
             self._connection.close()
+            if self.run_lock is not None:
+                self.run_lock.close()
 
 
-def _open_locked_file(path: Path) -> sqlite3.Connection:
+def _open_locked_file(path: Path) -> tuple[sqlite3.Connection, RunLock | None]:
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = _connect(str(path))
+    run_lock = None
     try:
         try:
             # The lock is taken by the first statement that touches the file and, in
@@ -159,12 +168,16 @@ def _open_locked_file(path: Path) -> sqlite3.Connection:
                 f"Operator state database {path} could not use WAL journaling "
                 f"(SQLite chose {mode!r}). Put it on a local filesystem."
             )
+        # Before anything is changed: a run process of a dead operator may still work.
+        run_lock = RunLock.acquire(path)
         _configure(connection)
         migrate(connection, str(path))
     except BaseException:
+        if run_lock is not None:
+            run_lock.close()
         connection.close()
         raise
-    return connection
+    return connection, run_lock
 
 
 def _connect(database: str) -> sqlite3.Connection:

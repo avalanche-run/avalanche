@@ -161,10 +161,17 @@ curl -s http://127.0.0.1:7435/api/v1/flows
 - Schedules start disabled. Turn each one on once with `ava schedule enable SELECTOR
   [--input JSON]`; the choice is stored. `--schedules-enabled` applies to one start only.
 - Stop with `SIGINT` or `SIGTERM`: the operator shuts down and releases the database lock.
-  After `kill -9` the OS releases the lock, the run processes end within seconds, and the
-  next start stops any that are left and marks their runs failed.
+  After `kill -9` the run processes end within seconds. The next start stops any it can see,
+  waits up to 10 seconds for the rest, then marks their runs failed.
+- `Run processes of an earlier operator still use ...` means one is still alive, probably in
+  another container. Nothing was changed and the exit code is not 0, so a service manager can
+  try again. Stop that process or its container. Do not delete the `-runs.lock` file.
+- Run one operator per data folder or volume, on one machine and a local disk. The locks do
+  not protect a network volume or a second machine.
 - In a container, make the operator process 1 (or let the container end with it) and stop the
   old container before a new one uses the same data.
+- A program that a step started in its own session or process group can outlive the run and
+  work beside the next one. Stop it in the step.
 - If any workflow file fails to import at startup, the operator exits with code 1 and prints
   the file and the exception. Fix the file; a broken file is not skipped. The exception:
   the file of a machine that has unfinished instances does not block startup.

@@ -97,7 +97,7 @@ def identify_run_process(pid: int) -> RunProcess | None:
     leader = _process(pid)
     if leader is None or not leader.live:
         return None
-    return RunProcess(process_group=pid, started=leader.started, booted=_booted())
+    return RunProcess(process_group=pid, started=leader.started, booted=current_boot())
 
 
 def stop_run_process(process: RunProcess, *, grace: float) -> bool:
@@ -111,7 +111,7 @@ def stop_run_process(process: RunProcess, *, grace: float) -> bool:
     """
     if os.name == "nt":
         return False
-    if _booted() != process.booted:
+    if current_boot() != process.booted:
         return False
     members = _live_members(process.process_group)
     if not members:
@@ -207,7 +207,7 @@ def _all_processes() -> tuple[_ProcessInfo, ...]:
     return _ps_processes("-ax")
 
 
-def _booted() -> str:
+def current_boot() -> str:
     """Identify the current boot of the machine (or container)."""
     if sys.platform == "linux":
         # The kernel's boot ID, which stays fixed until a reboot (unlike its boot

@@ -83,6 +83,7 @@ from .result_store import (
     publish_workflow_result,
 )
 from .results import encode_workflow_result
+from .run_lock import RunLock
 from .run_processes import end_with_parent
 from .state.machines import InstanceRecord
 from .state.step_outputs import ReusedOutputRecord
@@ -132,6 +133,7 @@ def run_worker(
     table_holder: str,
     table_owners: dict[str, str],
     principal_name: str,
+    run_lock: Any = None,
 ) -> None:
     """Detach exactly one inode-bound bundle capability and close it on exit.
 
@@ -146,6 +148,9 @@ def run_worker(
     the run reads, so its reruns read them too. ``table_owners`` names the data
     flow of each data-flow table, which only that data flow's refresh writes.
     """
+    if run_lock is not None:
+        # Held until this process ends, so that no later operator overlaps with it.
+        RunLock.adopt(run_lock.detach())
     bundle_descriptor: int | None = None
     store: RecordedFrameStore | None = None
     try:
