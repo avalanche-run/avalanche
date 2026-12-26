@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: when a local operator is killed hard (`kill -9`, a crash), its run processes end
+  within seconds, whatever their step is doing. They used to live on; one waiting on
+  `ava.sleep` then used a full CPU core once the sleep was over, until it was killed.
 - Fixed: in the browser UI, a state's History panel shows its entry hook's real status: a
   hook whose first step has not started is pending, not succeeded, and one between two
   steps is running. A running exit hook has the running mark.

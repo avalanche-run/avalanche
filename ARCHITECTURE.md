@@ -399,7 +399,9 @@ On a restart, including after a crash or `kill -9`:
   left behind (recorded when the run started, with checks against process ID
   reuse and machine reboots), then marks the run and its unfinished steps failed
   with "Operator restarted before the run finished; it was not resumed". A trace
-  still recording is closed with the same error. On Windows no process group is
+  still recording is closed with the same error. Until then nothing is left
+  running for long: a run process that finds its operator gone ends itself and
+  its process group within seconds, whatever its step is doing. On Windows no process group is
   recorded: the run processes belong to the operator's kill-on-close Job Object
   and end with it.
 - Evaluations still pending are marked failed with the same reason.

@@ -3,9 +3,10 @@
 Each run coordinator starts its own session, so its process ID is also the ID of
 the process group holding the run's whole process tree. The operator records
 that ID together with the coordinator's start time when the run starts. After a
-crash or ``kill -9`` the coordinator outlives the operator, so the next operator
-stops the group before it marks the run failed. The start time tells the
-recorded coordinator apart from an unrelated process that later reused its ID.
+crash or ``kill -9`` the coordinator ends itself and its group
+(``end_with_parent``). The next operator still stops what is left of the group
+before it marks the run failed. The start time tells the recorded coordinator
+apart from an unrelated process that later reused its ID.
 
 On Windows a run's processes belong to a kill-on-close Job Object owned by the
 operator, so the operating system already ends them when the operator dies and
@@ -17,11 +18,14 @@ Other POSIX systems (macOS) run the ``ps`` found on ``PATH``.
 
 from __future__ import annotations
 
+import contextlib
+import multiprocessing
 import os
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +38,9 @@ DEFAULT_CANCEL_GRACE_SECONDS = 5.0
 """How long a run's processes get between SIGTERM and SIGKILL by default."""
 
 _POLL_INTERVAL_SECONDS = 0.05
+# Short: a new operator in another container cannot see this group and may already
+# be starting the run again.
+_ORPHAN_GRACE_SECONDS = 1.0
 # A fixed locale and time zone, so the same process always reports the same start.
 _PS_ENVIRONMENT = {"LC_ALL": "C", "TZ": "UTC"}
 
@@ -133,6 +140,37 @@ def stop_run_process(process: RunProcess, *, grace: float) -> bool:
         f"Run process group {process.process_group} left by a previous operator is still "
         "alive after SIGKILL. Stop it, then start the operator again."
     )
+
+
+def end_with_parent(*, grace: float = _ORPHAN_GRACE_SECONDS) -> None:
+    """In a run coordinator: end this process group soon after the operator is gone.
+
+    Nothing takes over a run whose operator died, so whatever a step still does is
+    lost work. What the run started gets SIGTERM, then the whole group SIGKILL. The
+    next operator stops the group too, but there may never be one.
+    Call after ``os.setsid``. Windows' Job Object already does this.
+    """
+    parent = multiprocessing.parent_process()
+    if parent is None or os.name == "nt" or os.getpgrp() != os.getpid():
+        return
+
+    def watch() -> None:
+        parent.join()  # returns once the operator has exited, however it ended
+        group = os.getpid()
+        try:
+            others = [info.pid for info in _live_members(group) if info.pid != group]
+            for pid in others:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(pid, signal.SIGTERM)
+            deadline = time.monotonic() + grace
+            while others and time.monotonic() < deadline:
+                time.sleep(_POLL_INTERVAL_SECONDS)
+                live = {info.pid for info in _live_members(group)}
+                others = [pid for pid in others if pid in live]
+        finally:
+            os.killpg(group, signal.SIGKILL)
+
+    threading.Thread(target=watch, name="avalanche-operator-watch", daemon=True).start()
 
 
 def process_group_has_live_members(process_group: int) -> bool:

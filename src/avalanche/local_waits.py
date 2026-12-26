@@ -207,6 +207,10 @@ class LocalWaits:
         with self.condition:
             self.condition.notify_all()
 
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
     def close(self) -> None:
         with self.condition:
             self._closed = True

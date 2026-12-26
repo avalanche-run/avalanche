@@ -161,8 +161,10 @@ curl -s http://127.0.0.1:7435/api/v1/flows
 - Schedules start disabled. Turn each one on once with `ava schedule enable SELECTOR
   [--input JSON]`; the choice is stored. `--schedules-enabled` applies to one start only.
 - Stop with `SIGINT` or `SIGTERM`: the operator shuts down and releases the database lock.
-  After `kill -9` the OS releases the lock, and the next start stops leftover run processes
-  and marks their runs failed.
+  After `kill -9` the OS releases the lock, the run processes end within seconds, and the
+  next start stops any that are left and marks their runs failed.
+- In a container, make the operator process 1 (or let the container end with it) and stop the
+  old container before a new one uses the same data.
 - If any workflow file fails to import at startup, the operator exits with code 1 and prints
   the file and the exception. Fix the file; a broken file is not skipped. The exception:
   the file of a machine that has unfinished instances does not block startup.

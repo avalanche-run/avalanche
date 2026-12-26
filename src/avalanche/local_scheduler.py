@@ -159,8 +159,8 @@ def run_local_schedule(
             with waits.condition:
                 if (
                     (remaining or parked or map_groups)
-                    and cancel_requested is not None
-                    and cancel_requested()
+                    # Closed waits never resolve: a due timer would be polled forever.
+                    and (waits.closed or (cancel_requested is not None and cancel_requested()))
                 ):
                     cancelled = True
                 if failure is not None or cancelled:

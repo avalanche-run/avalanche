@@ -83,6 +83,7 @@ from .result_store import (
     publish_workflow_result,
 )
 from .results import encode_workflow_result
+from .run_processes import end_with_parent
 from .state.machines import InstanceRecord
 from .state.step_outputs import ReusedOutputRecord
 from .step_io import preview_step_inputs, preview_value, step_signatures
@@ -240,6 +241,7 @@ def _run_worker(
             os.setsid()
         except OSError:
             pass
+        end_with_parent()
     root = Path(import_root)
     _log_attempt.set(uuid4().hex)
     stdout = _QueueStream(event_queue, "operator", logging.INFO)

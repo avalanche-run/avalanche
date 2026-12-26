@@ -1133,6 +1133,100 @@ def test_declared_artifact_start_and_send_keep_the_producers_local_references(tm
         op.close()
 
 
+_UNFINISHED_FLOWS = """
+import subprocess, time
+from datetime import timedelta
+import avalanche as ava
+
+@ava.step
+def begin() -> str:
+    return "begun"
+
+@ava.step
+def spin(begun: str) -> str:
+    while True:
+        pass
+
+@ava.step
+def wait_for_helper(begun: str) -> str:
+    # Its own child ignores SIGTERM.
+    subprocess.run(["/bin/sh", "-c", "trap '' TERM; while :; do sleep 1; done"])
+    return begun
+
+@ava.workflow
+def busy():
+    return spin(begin())
+
+@ava.workflow
+def helped():
+    return wait_for_helper(begin())
+
+@ava.workflow
+def due_soon():
+    # Due only after the operator is gone: nobody is left to resolve it.
+    waiting = ava.sleep(timedelta(seconds=4))
+    done = begin()
+    waiting >> done
+    return done
+
+@ava.workflow
+def due_tomorrow():
+    waiting = ava.sleep(timedelta(days=1))
+    done = begin()
+    waiting >> done
+    return done
+"""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_run_processes_end_soon_after_the_operator_is_killed(tmp_path):
+    """No new operator starts here, so only the run processes can end themselves."""
+    from runtime.operator.run_processes import process_group_has_live_members
+
+    fixture = tmp_path / "unfinished.py"
+    fixture.write_text(_UNFINISHED_FLOWS)
+    script = """
+import json, sys, time
+from runtime.operator.operator import Operator
+op = Operator([sys.argv[1]], watch=False, schedule=False, state_db=sys.argv[2], webhook_port=0)
+runs = {name: op.start_run(name) for name in sys.argv[3:]}
+def begun(run):
+    return any(node.status.value == "running" for node in op.get_run(run).nodes.values())
+deadline = time.monotonic() + 60
+while not all(begun(run) for run in runs.values()):
+    assert time.monotonic() < deadline
+    time.sleep(.02)
+print(json.dumps({n: op._active_runs[r].process.pid for n, r in runs.items()}), flush=True)
+sys.stdin.read()
+"""
+    names = ["busy", "helped", "due_soon", "due_tomorrow"]
+    operator = subprocess.Popen(
+        [sys.executable, "-c", script, str(fixture), str(tmp_path / "state.db"), *names],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    groups = {}
+    try:
+        groups = json.loads(operator.stdout.readline())
+        operator.kill()
+        operator.wait(timeout=10)
+        left = dict(groups)
+        deadline = time.monotonic() + 15
+        while left and time.monotonic() < deadline:
+            left = {n: g for n, g in left.items() if process_group_has_live_members(g)}
+            time.sleep(0.1)
+        assert left == {}
+    finally:
+        operator.kill()
+        operator.wait(timeout=10)
+        operator.stdin.close()
+        operator.stdout.close()
+        for group in groups.values():
+            if process_group_has_live_members(group):
+                os.killpg(group, signal.SIGKILL)
+
+
 _KILLED_MACHINE_OPERATOR = """
 import json, sys, time
 from pathlib import Path
